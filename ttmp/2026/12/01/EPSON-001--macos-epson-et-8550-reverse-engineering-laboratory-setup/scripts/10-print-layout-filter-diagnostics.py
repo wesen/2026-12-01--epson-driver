@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import signal
+import shutil
 import subprocess
 import sys
 import time
@@ -138,7 +139,11 @@ def main() -> int:
             _, matches = process_snapshot()
             now = datetime.now(timezone.utc).isoformat()
             timeline.append({"time": now, "processes": matches})
-            for pid, line in matches.items():
+            ordered = sorted(
+                matches.items(),
+                key=lambda item: "rastertoescpII" not in item[1],
+            )
+            for pid, line in ordered:
                 if pid not in seen:
                     seen.add(pid)
                     collect_pid(diagnostics, pid, line)
@@ -221,6 +226,11 @@ def main() -> int:
                 ],
                 timeout=30,
             )
+            reports = Path("/Library/Logs/DiagnosticReports")
+            for report in reports.glob("rastertoescpII-*.ips"):
+                modified = datetime.fromtimestamp(report.stat().st_mtime, timezone.utc)
+                if started <= modified <= ended:
+                    shutil.copy2(report, diagnostics / report.name)
 
     if not restored:
         return 2

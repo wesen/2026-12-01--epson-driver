@@ -1,6 +1,6 @@
 # Open questions
 
-1. Why do native Epson CUPS jobs remain processing without observable filter/backend processes while a raw job succeeds through the same queue?
+1. Which missing or malformed print-ticket dictionary entry causes `rastertoescpII` 13.51 to dereference null in `CRasterToESCP::InitializeSkipPageSettings()`?
 2. What initializes PrintParameter before pdftopdf2::DoThrowPassMode? The null dereference is reproduced; missing settings are only a hypothesis.
 3. Does the Epson driver require IPP device metadata or auto-setup state that the copied PPD/AppSocket queue lacks?
 4. What language does the macOS driver actually emit? No native capture exists yet.
@@ -12,4 +12,4 @@ User priority: image printing. Epson Driver and Utilities 13.51 is now installed
 
 Print Layout can load and process a known JPEG, but it binds to the registered Epson queue and does not expose the copied research queue distinctly. Registered-queue transport redirection is proven safe but both driver versions stall before reaching that transport.
 
-Temporarily redirecting the registered queue itself did not resolve the stall: jobs 2914 under 13.50 and 2915 under 13.51 produced no AppSocket bytes. Queue identity and the 13.50-to-13.51 update are therefore not sufficient fixes. Apple Print Center also crashes while its SwiftUI job list changes during cancellation, which complicates observation but is distinct from the Epson filter failure. The next justified work is read-only inspection of the CUPS filter chain, job control files, driver logs, and Epson initialization state before building a more faithful IPP destination or testing a repaired queue registration.
+Temporarily redirecting the registered queue itself did not resolve the stall: jobs 2914 under 13.50 and 2915 under 13.51 produced no AppSocket bytes. Jobs 2916 and 2917 now identify the direct cause: `rastertoescpII` 13.51 crashes while reading skip-page settings before it emits output. Apple Print Center's separate SwiftUI crash complicates observation but does not cause the filter failure. The next justified work is to identify the expected skip-page print-ticket keys, compare historical job tickets or Epson presets, and determine whether queue re-registration supplies the missing dictionary. A more faithful transport emulator will not help until this filter crash is fixed or bypassed.
