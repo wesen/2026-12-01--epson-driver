@@ -333,3 +333,13 @@ Traced the ET-8550 PPD machine bundle through CommandType 3 to its ESC/P-R Lv5 m
 - scripts/26-analyze-et8550-command-path.py — Model-selected manager analyzer
 - tests/test_escprctl.py — CMY offset and sign regression tests
 - tools/escprctl.py — Offline p-setq CMY patcher
+
+## 2026-12-01 - Expose guarded native CMY image mode
+
+Added explicit native p-setq CMY flags to the offline ESC/P-R image builder. Native and local CMY modes are mutually exclusive, and the existing explicit physical-submission guard remains unchanged.
+
+### Related Files
+
+- reference/01-diary.md — Step 44 CLI integration record
+- tests/test_epson_native.py — Native/local double-adjustment guard
+- tools/epson_native.py — Explicit native p-setq CMY builder mode

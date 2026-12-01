@@ -42,6 +42,7 @@ RelatedFiles:
       Note: |-
         Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
         Step 39 media/source CLI choices (commit 1fd5b16).
+        Step 44 explicit native p-setq CMY mode.
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -65,6 +66,8 @@ RelatedFiles:
       Note: Step 42 static frame, CMY offset, and sign regression coverage.
     - Path: repo://tests/test_macos_command_path.py
       Note: Step 43 ET-8550 PPD-to-command-manager selection coverage.
+    - Path: repo://tests/test_epson_native.py
+      Note: Step 44 native/local CMY mode guard coverage.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
       Note: |-
         records evidence-backed ET-8550 control-field map
@@ -3375,3 +3378,85 @@ stopping at an interesting but unproven universal-driver branch.
   `0xa7c1c` for p-setq construction, and `0xa818c` for the CMY/tonal setter.
 - The p-setq frame begins at absolute offset 0: CMY parameters 19–21 map to
   payload offsets 9–11 because the ESC/P-R header is ten bytes long.
+
+## Step 44: Expose guarded native CMY in the image CLI
+
+Added an explicit no-submit native-CMY option to the generated ESC/P-R image
+workflow, keeping the existing local CMY rendering as a separate mode.
+
+### Prompt Context
+
+**User prompt (verbatim):** "let's make progress."
+
+**Assistant interpretation:** Turn the recovered ET-8550 protocol mapping
+into an inspectable tool path while preserving the existing submission guard.
+
+**Inferred user intent:** Prepare a real image-printing workflow for native
+CMY testing without conflating it with the earlier local approximation.
+
+### What I did
+
+- Added `--native-cyan`, `--native-magenta`, and `--native-yellow` to
+  `tools/epson_native.py`.
+- After the isolated Linux filter produces an ESC/P-R stream, these options
+  write a second `output-native-cmy.escpr` by calling the static-proofed
+  `p-setq` patcher.
+- Kept `--cyan`, `--magenta`, and `--yellow` as local image transforms, and
+  made the CLI reject attempts to use local and native CMY together.
+- Added focused tests for mode selection and the double-adjustment guard.
+
+### Why
+
+- Native CMY is now a model-selected byte mapping, so the CLI can expose it
+  as a distinct, reviewable artifact before physical submission.
+- Applying both forms would silently double the adjustment and make a future
+  print comparison uninterpretable.
+
+### What worked
+
+- The CLI exposes all three native flags and reports `cmy_mode` as
+  `native-p-setq`, `local-render`, or `none`.
+- It still returns `submission: not submitted` unless `--confirm-submit` is
+  explicitly passed to the existing guarded submission script.
+- The focused tests passed: `24 passed in 0.08s`.
+
+### What didn't work
+
+- No image stream was built or submitted in this step, because the existing
+  physical printer job remains active and no native CMY fixture has been
+  reviewed for a physical test.
+
+### What I learned
+
+- The safest native-control API is a separate named mode, not a silent change
+  to the established local `--cyan/--magenta/--yellow` behavior.
+
+### What was tricky to build
+
+- The generator's final stream is created by an offline capture harness. The
+  native patch must therefore operate only after that stream exists and write
+  a separate filename so both the neutral and patched evidence remain
+  available for comparison.
+
+### What warrants a second pair of eyes
+
+- Review the final neutral/CMY stream diff before authorizing the next
+  physical job, especially if a non-default Print Layout color-management
+  mode is intended.
+
+### What should be done in the future
+
+- Once the active printer job clears, generate one small image fixture with
+  a single native-CMY axis and use the guarded IPPS submit path only after
+  inspecting its p-setq record.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epson_native.py tests/test_escprctl.py`.
+- Run `uv run python tools/epson_native.py --help` and confirm native CMY is
+  explicit and `--confirm-submit` remains opt-in.
+
+### Technical details
+
+- `resolve_cmy_mode` prevents local/native CMY coexistence; the actual wire
+  mutation stays in `escprctl.patch_page_quality`.

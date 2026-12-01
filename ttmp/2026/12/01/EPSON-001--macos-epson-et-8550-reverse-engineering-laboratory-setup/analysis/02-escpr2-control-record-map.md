@@ -153,8 +153,10 @@ decoder convention.
 
 `tools/escprctl.py` now patches those fields in every complete `p-setq`
 record with the recovered slider range and sign. It never submits the result.
-`tools/epson_native.py` deliberately retains local CMY rendering until a
-controlled native fixture is ready for a guarded physical test.
+`tools/epson_native.py` exposes that patcher through explicit
+`--native-cyan`, `--native-magenta`, and `--native-yellow` flags. It writes a
+separate patched stream, rejects mixing local and native CMY, and still needs
+`--confirm-submit` for the existing guarded physical route.
 
 ### Retained ESC/Page S04 reference fixture
 
