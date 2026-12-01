@@ -240,3 +240,11 @@ Captured contrast, saturation, and cyan options with no upstream raster change; 
 ### Related Files
 
 - tools/epsonctl.py — renderer, tests/test_epsonctl.py:verification, README.md:usage, reference/01-diary.md:Step 30
+
+## 2026-12-01 - Complete CMY color-control boundary evidence
+
+Verified magenta and yellow, joining brightness, contrast, saturation, and cyan: every tested continuous Epson adjustment leaves the upstream AirPrint raster unchanged and must be rendered locally.
+
+### Related Files
+
+- reference/01-diary.md — Step 31 records loopback jobs 2932-2933

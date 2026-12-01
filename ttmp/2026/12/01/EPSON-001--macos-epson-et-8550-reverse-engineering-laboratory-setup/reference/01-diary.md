@@ -40,6 +40,7 @@ RelatedFiles:
         Bounded exact-job CUPS completion polling
         Opt-in paper-specific Epson ICC rendering
         local shadow and highlight rendering for the working AirPrint path
+        implements locally effective CMY controls for AirPrint after complete loopback evidence
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -76,6 +77,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2186,3 +2188,59 @@ Extended the loopback protocol from brightness to contrast, saturation, and cyan
 
 - Local curve: `v + shadows*255/100*(1-v/255)^2 + highlights*255/100*(v/255)^2`, clamped and rounded to `[0,255]`.
 - The transform follows the existing brightness, contrast, saturation, and CMY processing and precedes optional ICC conversion.
+
+## Step 31: Complete the CMY downstream boundary check
+
+Completed the remaining one-variable captures for `EPIJ_Mage` and `EPIJ_Yell`. Like cyan, brightness, contrast, and saturation, both settings leave the Apple CUPS raster exactly unchanged before the final Epson filter.
+
+### Prompt Context
+
+**User prompt (verbatim):** (active goal continuation)
+
+**Assistant interpretation:** Finish the controlled evidence needed to justify local CMY adjustment in the working AirPrint path.
+
+**Inferred user intent:** Avoid a CLI that silently relies on vendor settings which have no effect in its usable printing route.
+
+### What I did
+
+- Submitted two 720-dpi Letter photo tickets through the trusted `rastertopwg` loopback harness, adding only `EPIJ_Mage=25` or `EPIJ_Yell=25` to the neutral baseline options.
+- Compared each captured printer-bound raster to the neutral capture using SHA-256 and `cmp`.
+
+### Why
+
+- Cyan alone did not prove the full CMY family. Epson could have routed individual channels differently, so magenta and yellow required independent evidence.
+
+### What worked
+
+- Loopback-only jobs 2932 (magenta) and 2933 (yellow) each generated a complete 20,794,306-byte `UNIRAST` stream.
+- Each has the neutral SHA-256 `8cc1fd88f5a0f43af956e6375ac9e536073cee589d684a359765ae3d0838556f`; both byte comparisons returned `0`.
+- The temporary capture queue was removed after every run, with its URI checked against `socket://127.0.0.1:19101`.
+
+### What didn't work
+
+- Neither setting changes data before the final Epson filter. This negative result is the purpose of the experiment, not a capture failure.
+
+### What I learned
+
+- All six tested continuous controls—brightness, contrast, saturation, cyan, magenta, and yellow—are downstream of the Apple raster stage. The `epsonctl` local RGB model is therefore the only implementation path that makes those values effective when using the confirmed AirPrint backend.
+
+### What was tricky to build
+
+- The CUPS capture harness produces a randomized capture filename; validation must discover the `.prn` file rather than rely on a fixed name.
+
+### What warrants a second pair of eyes
+
+- The tests establish pipeline placement, not visual equivalence. A calibration target printed through both a functioning vendor filter and AirPrint would still be needed to tune the local CMY scale to Epson's output.
+
+### What should be done in the future
+
+- Add high-level named media/source/quality selections, then produce and inspect a physical calibration target through the AirPrint route.
+
+### Code review instructions
+
+- Inspect ignored evidence in `artifacts/cups-pwg-magenta/20261201-01/` and `artifacts/cups-pwg-yellow/20261201-01/`.
+- Confirm their captures match the Step 21 baseline hash and that both capture session files state `physical_destination: null`.
+
+### Technical details
+
+- Epson PPD aliases: `EPIJ_Mage` is magenta and `EPIJ_Yell` is yellow; each uses integer values from `-25` to `25`.
