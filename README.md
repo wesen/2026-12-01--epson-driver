@@ -13,3 +13,9 @@ python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-labor
 ```
 
 The collector only reads host state. CUPS queries may require execution outside the agent sandbox. It records command failures rather than interpreting them as missing printers. It does not print, change queues, or install software.
+
+## Capture work
+
+See [tools/README.md](tools/README.md), [RESEARCH_PLAN.md](RESEARCH_PLAN.md), [PROGRESS.md](PROGRESS.md), and [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). The two original ChatGPT resources are saved verbatim in [research/sources](research/sources/README.md).
+
+Clone source references with `git submodule update --init --recursive`. Install the locked environment with `UV_CACHE_DIR=artifacts/uv-cache uv sync --locked --python /opt/homebrew/bin/python3.12` on this Mac. Upstream source pins are recorded as Git submodules, not copied into the project.

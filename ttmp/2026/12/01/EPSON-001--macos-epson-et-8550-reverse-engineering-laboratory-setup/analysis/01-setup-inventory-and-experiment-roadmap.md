@@ -75,3 +75,7 @@ The offline probe now defaults to listing the chain. `--execute` explicitly repr
 6. Generate deterministic image fixtures and collect one-setting-at-a-time native streams. Protocol decoding and upstream research validation follow successful capture.
 
 The repository and observation tools are ready. Native stream capture, a virtual printer, protocol decoding, and physical experiments remain future work.
+
+## Update after transport milestone
+
+See root PROGRESS.md and diary Step 4. A dedicated unshared native research queue now exists but is paused. Raw CUPS → mitmproxy → file capture is verified; native PDF CLI and Preview submissions stalled and were canceled. The system PDF fixture proved to be gzip-compressed despite its filename; corrected scripts decompress it. A corrected-input standalone retry reproduced the same pdftopdf2 null access, so that failure remains unresolved. No physical jobs were submitted.

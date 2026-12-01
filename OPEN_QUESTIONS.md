@@ -1,0 +1,11 @@
+# Open questions
+
+1. Why do native Epson CUPS jobs remain processing without observable filter/backend processes while a raw job succeeds through the same queue?
+2. What initializes PrintParameter before pdftopdf2::DoThrowPassMode? The null dereference is reproduced; missing settings are only a hypothesis.
+3. Does the Epson driver require IPP device metadata or auto-setup state that the copied PPD/AppSocket queue lacks?
+4. What language does the macOS driver actually emit? No native capture exists yet.
+5. Which GUI settings map to PPD options, and which require Apple print-ticket metadata? Preview exposes the native Epson panel reliably; Print Layout's custom controls remain less accessible.
+
+Next experiment: inspect the Epson initialization path and copied queue metadata read-only, then decide whether to supply missing setup state or implement an IPP capability-emulating destination. Avoid repeated identical crashing invocations.
+
+User priority: image printing. Next check Epson Software Updater for compatible driver 13.51 and focus on image submissions/Print Layout. PNG job 2912 also stalled; no more identical PDF probes.

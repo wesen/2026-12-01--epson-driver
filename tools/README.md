@@ -25,3 +25,9 @@ Tests require loopback socket permissions. No certificate is installed into a tr
 - Gutenprint: ef2690a47e495c48bf6b61843d262f7e10f348e3, tag msg-20250719. Source reference only; not built or installed. `src/testpattern/printraw.c` implements five-channel raw TIFF input; this does not prove a calibrated six-channel ET-8550 implementation.
 
 Gitlinks pin revisions; do not update them implicitly during experiments.
+
+## Host experiment status
+
+`ET8550_Research` exists and is currently paused. Raw transport job 2909 succeeded byte-for-byte; native CLI and Preview PDF jobs stalled and were canceled. No native stream has been captured yet. The default printer was restored to Brother_HL_L2460DW after Preview changed it.
+
+Ticket scripts 04–06 retain queue creation, verified-destination PDF submission, and sentinel verification. The system PDF fixture is gzip-compressed despite its name; script 05 now decompresses it before submission. Start a new capture run before deliberately resuming the research queue with `cupsenable ET8550_Research`.

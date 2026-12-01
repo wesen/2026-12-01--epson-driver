@@ -6,5 +6,6 @@
 - [x] Query live printer capabilities
 - [x] Probe offline capture and document matching crash reports
 - [ ] Determine required Epson filter initialization parameters
-- [ ] Build and validate capture-only destination and research queue
+- [x] Build and validate loopback capture transport and dedicated research queue
+- [ ] Obtain first native Epson-rendered capture
 - [ ] Verify individual GUI settings with deterministic fixtures

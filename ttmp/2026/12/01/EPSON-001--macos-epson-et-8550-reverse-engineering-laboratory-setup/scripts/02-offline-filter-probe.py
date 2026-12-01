@@ -2,6 +2,8 @@
 """Run the installed CUPS filter chain into a local file; never invoke a backend."""
 import argparse
 import sys
+import uuid
+import gzip
 import hashlib
 import json
 import subprocess
@@ -12,9 +14,14 @@ parser.add_argument('--execute', action='store_true', help='Run filters; known t
 args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[6]
-out = root / 'artifacts/offline-filter'
+out = root / 'artifacts/offline-filter' / uuid.uuid4().hex
 out.mkdir(parents=True, exist_ok=True)
-source = Path('/usr/share/cups/ipptool/document-letter.pdf')
+stored = Path('/usr/share/cups/ipptool/document-letter.pdf').read_bytes()
+fixture = gzip.decompress(stored) if stored.startswith(b'\x1f\x8b') else stored
+if not fixture.startswith(b'%PDF-'):
+    raise SystemExit('Fixture is not a PDF')
+source = out / 'input.pdf'
+source.write_bytes(fixture)
 command = ['/usr/sbin/cupsfilter', '-p', '/etc/cups/ppd/EPSON_ET_8550_Series.ppd',
            '-i', 'application/pdf', '-m', 'printer/EPSON_ET_8550_Series', '-e', str(source)]
 meta = {'argv': command, 'input_sha256': hashlib.sha256(source.read_bytes()).hexdigest()}

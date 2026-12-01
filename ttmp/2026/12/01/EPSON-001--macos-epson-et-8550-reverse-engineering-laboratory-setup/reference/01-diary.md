@@ -18,12 +18,15 @@ RelatedFiles:
       Note: Offline capture probe and known crash
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/03-query-printer.py
       Note: Bounded live discovery and attributes query
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/07-image-capture-probe.py
+      Note: Bounded image probe and cleanup
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 # Diary
@@ -168,6 +171,8 @@ The user supplied the complete setup plan and existing-research survey as attach
 
 **Inferred user intent:** Build a reproducible research workspace that retains the original context and avoids repeated retrieval.
 
+**Commit (code):** 287bee4 — "Pin upstream research and add tested mitmproxy capture-only transport"
+
 ### What I did
 - Read both supplied source documents, including the offline capture fallback and later protocol/firmware/ink-control milestones; saved exact copies with provenance hashes.
 - Added upstream/escpr2-tools at b93bf6a070e3f8030c95334f666981f3d000abeb and upstream/gutenprint at ef2690a47e495c48bf6b61843d262f7e10f348e3.
@@ -219,3 +224,131 @@ The user supplied the complete setup plan and existing-research survey as attach
 - Listener: 127.0.0.1:19100. Sink: 127.0.0.1 on a dynamic port. No physical upstream parameter.
 - Capture idle timeout 30 seconds; per-connection limit 256 MiB; generated config/captures are ignored.
 - Upstream tests emitted two pyasn1/ldap3 deprecation warnings but passed.
+
+## Step 4: Validate CUPS transport, correct the fixture, and isolate native rendering
+
+Created an unshared ET8550_Research queue using the existing native Epson PPD and loopback AppSocket destination. A raw sentinel completed through CUPS, mitmproxy, and the sink with exact byte equality. Native PDF submissions through both the CLI and Preview stalled without sending data; each was canceled rather than left queued.
+
+Preview exposed a flaw in the earlier fixture assumption: the system file named document-letter.pdf contains gzip data. Corrected both fixture scripts to decompress and check the PDF header, then confirmed the valid PDF opens in Preview. A single justified standalone retry still crashed at the same initialization symbol, so compression was a real input issue but not the sole explanation for the failure.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 3). The user additionally supplied the crash report for pdftopdf2 PID 33208 without textual instructions.
+
+**Assistant interpretation:** Continue the agreed capture experiment and incorporate the latest diagnostic evidence.
+
+**Inferred user intent:** Establish a useful native capture laboratory and retain evidence rather than repeat unproductive probes.
+
+### What I did
+- Created ET8550_Research using lpadmin, with socket://127.0.0.1:19100/?waiteof=true, native PPD, sharing disabled, and stop-printer error policy. Original physical queue configurations were untouched.
+- Recorded creation in script 04, fixture submission with URI/PPD/hash checks in script 05, and flow/sentinel verification in script 06.
+- Submitted original fixture as job 2908; canceled after no bytes. Raw sentinel job 2909 completed and captured 35 bytes exactly.
+- Decompressed the system fixture, validated it in Preview, and submitted corrected first-page CLI job 2910; canceled after it stalled.
+- Used Computer Use to select ET-8550 Capture Only in Preview, page range 1–1, US Letter, portrait, 100% scale. Opened native Printer Options → Print Settings: Auto Select source, Plain Paper / Bright White Paper, Manual Settings color, Normal quality. Preview job 2911 also stalled and was canceled.
+- Retried standalone cupsfilter once with the valid PDF, preserving output under a unique run directory; saved the user-supplied matching crash report locally.
+- Paused the research queue, stopped the capture service, verified no pending research jobs, and restored the original Brother default after observing macOS had selected the research printer as default.
+
+### Why
+- A raw job separates transport failures from rendering failures; Preview exercises the normal Apple print dialog and native Epson panel.
+- Correcting fixture encoding is necessary before drawing conclusions from driver failures.
+- Unique run directories preserve earlier evidence instead of overwriting it.
+
+### What worked
+- Raw job 2909 produced exactly `ET8550-LAB-TRANSPORT-ONLY-SENTINEL\n`, 35 bytes; both .prn and reconstructed mitmproxy flow match SHA256 e2fb9885b1ca3d96a3d2b4393bdf9484ffa5855191742ddce7f55a5c3e6c35df.
+- Decompressed PDF is 488245 bytes, four pages, SHA256 13e32b5f7d67c34476c5793f8bcb4b47d5f40d3e19c1636f1e7aaa6206cf3f95. Preview loaded it successfully.
+- Preview exposes native Epson options through accessibility, unlike Print Layout's custom UI.
+- Capture service and production printer remain separate; no physical job submitted.
+
+### What didn't work
+- lpadmin warned: `Printer drivers are deprecated and will stop working in a future version of CUPS.` Queue creation succeeded.
+- Native jobs stayed `processing` / `job-printing` with no captured bytes, no useful job-printer-state-message, and no filter/backend processes observed in snapshots. This is not proof of a specific root cause.
+- First Get-Job-Attributes used the printer URI and returned `client-error-bad-request`; corrected to `ipp://localhost:631/jobs/2908` (and later 2911).
+- Preview initial launch: `Computer Use server error -10005: timeoutReached`; inventory showed it running and reselecting succeeded. One grouped file-dialog action returned `noWindowsAvailable`; fresh state and individual actions recovered.
+- Preview rejected the original file: `The file “document-letter.pdf” could not be opened. It may be damaged or use a file format that Preview doesn’t recognize.` File inspection identified gzip; decoding resolved this.
+- Corrected standalone run: pdftopdf2 PID 33208 crashed on signal 11; rastertoescpII status 148; cgpdftoraster status 3; zero output. User crash report confirms PrintParameter::GetPrintModeManager +0, address 0x20, x0=0.
+- macOS changed the default destination to ET8550_Research after Preview used it. Restored with `lpoptions -d Brother_HL_L2460DW`; verified with lpstat -d.
+
+### What I learned
+- File extensions are not sufficient fixture validation. CUPS appears to detect/decompress the system fixture, but standalone invocation and Preview do not accept it as an ordinary PDF.
+- Transport is established. Native driver rendering/initialization remains unresolved, including the normal Preview submission path.
+- Selecting a printer in macOS can change the default even without an explicit default-setting operation.
+
+### What was tricky to build
+- Retaining historical evidence while correcting the input required changing the offline probe to unique run directories; original failure files remain intact.
+- Distinguishing CLI submission success from actual capture requires job status plus nonempty, hashed output. A CUPS request ID alone is insufficient.
+
+### What warrants a second pair of eyes
+- The native job stall may involve auto-setup, Apple ticket metadata, or scheduling; no causal claim is established.
+- The current TCP sink does not emulate IPP device attributes or native Epson status responses.
+
+### What should be done in the future
+- Inspect pdftopdf2 initialization and research queue setup metadata before any further crash-producing invocation.
+- Decide whether IPP capability emulation is needed; do not start automated native capture batches yet.
+
+### Code review instructions
+- Inspect scripts 02 and 04–06, PROGRESS.md, and OPEN_QUESTIONS.md.
+- Run script 06 against artifacts/captures/native-001 to independently verify the raw transport evidence.
+- Inspect artifacts/offline-filter/a056ec478e22427ba884755f8c52c0e6 and artifacts/crashes/corrected-pdf-outside-sandbox.txt for the corrected-input failure.
+
+### Technical details
+- Original stored gzip: 476604 bytes, SHA256 952d120bdee70d923a41af4f444f7f8318d8e858e1ce1984d6c8f545b03f138d.
+- Local run artifacts/captures/native-001 contains the raw sentinel plus CUPS/Preview diagnostics, not a native Epson document.
+- Final state: research queue paused, service stopped, no queued research jobs, Brother_HL_L2460DW default restored.
+
+## Step 5: Check driver updates and prioritize image printing
+
+Checked official Epson listings and exact crash-symbol searches, then switched to a deterministic RGB PNG following the user's priorities. The image submission also stalled at the research queue without a captured stream, so further PDF-specific retries are deferred.
+
+### Prompt Context
+
+**User prompt (verbatim):** "maybe we need a driver update or there is something on the internet about this?"
+
+**User prompt (verbatim):** "i mostly care about printing images anyway right now, so give it a try or two but don't get obsessed about the pdf"
+
+**Assistant interpretation:** Check for an update or known failure, make a bounded image-path attempt, and avoid extended PDF debugging.
+
+**Inferred user intent:** Establish useful photo/image printing and capture quickly.
+
+### What I did
+- Searched for pdftopdf2 with GetPrintModeManager and DoThrowPassMode; no exact indexed matches surfaced.
+- Found Epson Ireland/Europe listings for driver 13.51, dated 20-Nov-2026, 74.09 MB DMG. Installed filters are 13.50. Release notes say only “Feature improvements”; no claim that this crash is fixed.
+- Retained script 07 to generate a 256×256 RGB PNG, verify the loopback destination and empty queue, submit once, poll four times at five-second intervals, cancel, and pause the queue.
+- Submitted job ET8550_Research-2912. It remained queued throughout the observation window and sent no captured bytes.
+- Stopped the capture service and verified research queue disabled, no pending jobs, and Brother default unchanged.
+
+### Why
+- Image printing is the user's priority. A PNG tests a different application input without spending more time on the standalone PDF crash.
+
+### What worked
+- Generated deterministic image and recorded SHA256 e5fbab00f77954e0f66cceb198339acd4b1768c21c31654410ab46891044a66c.
+- Found a newer official driver listing; no global driver installation performed.
+
+### What didn't work
+- PNG job stalled just like the PDF submissions; transport.flows remained zero bytes.
+- OS-specific Ireland URL returned an inaccessible-page result; generic page rendering omitted desktop drivers, while indexed official Ireland, Europe, France, and Netherlands listings consistently showed 13.51. Host compatibility/download should be confirmed through Epson Software Updater before installation.
+- A sandboxed ps snapshot returned `operation not permitted: ps`; final CUPS state was checked with host access.
+
+### What I learned
+- The observed queue failure is not confined to the PDF fixture. PNG input may still traverse PDF internally, so this does not isolate the failing filter.
+- An update exists as a lead, not a demonstrated fix.
+
+### What was tricky to build
+- Kept the experiment isolated by checking the exact loopback URI immediately before enabling the research queue, rejecting preexisting jobs, and using finally cleanup.
+- The observation window is bounded, but individual CUPS subprocess calls currently have no timeout; future automation should add these if needed.
+
+### What warrants a second pair of eyes
+- Driver update compatibility with this Mac must be confirmed; regional indexing alone is insufficient to choose an installer.
+- No native stream exists yet; image input success must be measured by capture completion, not merely a CUPS job ID.
+
+### What should be done in the future
+- Check Epson Software Updater for the compatible 13.51 package, then test the image path after a deliberate update or queue-setup correction.
+- Prefer image fixtures and Epson Print Layout; defer standalone PDF investigation.
+
+### Code review instructions
+- Inspect script 07, especially destination validation and finally cleanup.
+- Inspect artifacts/image-probes/1aca58f400d04cd082a2918196561fbc/result.json and artifacts/captures/image-001.
+
+### Technical details
+- Official listing: https://www.epson.ie/en_IE/support/sc/epson-ecotank-et-8550/s/s1864
+- Corroborating listing: https://www.epson.eu/en_EU/support/sc/epson-ecotank-et-8550/s/s1864
+- Lookup date: 2026-12-01. No physical printing and no driver replacement performed.
