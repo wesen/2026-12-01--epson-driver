@@ -60,10 +60,12 @@ After reviewing a `plan`, submit an image to a chosen CUPS queue explicitly:
 ```sh
 uv run python tools/epsonctl.py --queue EPSON_ET_8550_Series_2 \
   --input adjusted.png --preset photo-matte-adobe-rgb \
-  --confirm-submit submit
+  --confirm-submit --wait-seconds 60 submit
 ```
 
 `submit` will not invoke `lp` unless `--confirm-submit` is present. The
 AirPrint queue is the current working image path; Epson-vendor options are
 still being validated through loopback captures before relying on them for a
-physical vendor-driver job.
+physical vendor-driver job. With `--wait-seconds`, the CLI reports `completed`
+only when CUPS lists that exact job as completed; a vanished job is reported as
+`no-longer-active` rather than assumed successful.

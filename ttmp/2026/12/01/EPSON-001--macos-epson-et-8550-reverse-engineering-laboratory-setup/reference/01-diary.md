@@ -25,6 +25,7 @@ RelatedFiles:
         Preset ticket coverage
         Renderer adjustment coverage
         Submission guard coverage
+        Job completion polling coverage
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -32,6 +33,7 @@ RelatedFiles:
         Captured high-quality photo ticket preset and strict validation
         Local deterministic image adjustment renderer
         Explicitly confirmed validated CUPS submission boundary
+        Bounded exact-job CUPS completion polling
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -66,6 +68,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1845,3 +1848,67 @@ This proves the current tool can render and physically print an image from the c
 - Input: `/private/tmp/epsonctl-render.png` (512×576 RGB PNG from Step 23).
 - Job ID: `EPSON_ET_8550_Series_2-2926`.
 - Queue state transitions observed: printing with `Finished page 1.` → idle.
+
+## Step 26: Add exact-job completion polling
+
+Added optional bounded polling to `epsonctl submit`. A caller can now use `--wait-seconds N` to have the CLI track the specific CUPS request id returned by `lp`, instead of treating command acceptance as completion.
+
+The result is intentionally conservative: `completed` requires CUPS' completed-job listing to contain the exact request id. If the job disappears from active jobs but is not listed as completed, the CLI reports `no-longer-active`; it does not invent a success state.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation; see Step 25)
+
+**Assistant interpretation:** Make the actual printing CLI report useful delivery evidence instead of only a queued request id.
+
+**Inferred user intent:** Know whether an image job actually reached a terminal CUPS state after using the CLI.
+
+### What I did
+
+- Added `--wait-seconds` to `epsonctl submit`.
+- Parsed CUPS' returned request id and polled only that job through `lpstat`.
+- Added explicit completion statuses: `completed`, `no-longer-active`, and `timeout`.
+- Added a mocked unit test for a specific completed job.
+
+### Why
+
+- Step 25 required manual status polling to prove job 2926 completed. The CLI should provide that evidence itself.
+- Queue-wide state cannot reliably identify one CLI invocation when other jobs may exist.
+
+### What worked
+
+- `uv run pytest tests/test_epsonctl.py` passed eight tests.
+- The mocked completion sequence produced `{\"job_id\": \"queue-42\", \"status\": \"completed\"}` after the active-job query became empty and the completed-job query contained the same id.
+- Calling submit without confirmation still failed before CUPS interaction.
+
+### What didn't work
+
+- No additional physical job was submitted to test polling. Step 25 remains the physical delivery evidence; this step verifies the polling state machine without consuming paper or ink.
+
+### What I learned
+
+- CUPS' request id is the correct handle for a bounded delivery check; queue idle alone is insufficient evidence when multiple jobs can share a queue.
+
+### What was tricky to build
+
+- Absence from `not-completed` does not prove success. The second completed-job lookup is needed to distinguish a completed job from cancellation, history removal, or another abnormal disappearance.
+
+### What warrants a second pair of eyes
+
+- Review retention behavior on this macOS CUPS installation: a completed job could eventually age out and become `no-longer-active`, which is intentionally not presented as success.
+
+### What should be done in the future
+
+- Add an integration test against a loopback CUPS queue that exercises real `lpstat` output without a physical page.
+- Include CUPS job-state reasons in the final JSON when available.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Review `wait_for_job()` and confirm it polls only the parsed job id, never all queue jobs.
+- Verify the README statement that `no-longer-active` is not success.
+
+### Technical details
+
+- The poll uses `lpstat -W not-completed -o JOB` followed by `lpstat -W completed -o JOB` when the job leaves the active set.
+- Timeout is bounded by the caller's integer `--wait-seconds` and uses one-second poll intervals.

@@ -108,3 +108,14 @@ def test_submit_plan_requires_confirmation_and_runs_validated_args(monkeypatch):
     result = epsonctl.submit_plan(plan, True)
     assert calls[0][0] == plan["lp_args"]
     assert result["submission"] == "submitted"
+
+
+def test_submit_plan_can_report_exact_completed_job(monkeypatch):
+    responses = iter([
+        SimpleNamespace(returncode=0, stdout="request id is queue-42 (1 file(s))\n", stderr=""),
+        SimpleNamespace(returncode=0, stdout="", stderr=""),
+        SimpleNamespace(returncode=0, stdout="queue-42 user 1 done\n", stderr=""),
+    ])
+    monkeypatch.setattr(epsonctl.subprocess, "run", lambda *args, **kwargs: next(responses))
+    result = epsonctl.submit_plan({"lp_args": ["lp", "-d", "queue", "image.png"]}, True, wait_seconds=1)
+    assert result["completion"] == {"job_id": "queue-42", "status": "completed"}

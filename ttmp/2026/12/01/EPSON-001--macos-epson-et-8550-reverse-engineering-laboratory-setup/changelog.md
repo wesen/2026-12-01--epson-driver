@@ -206,3 +206,12 @@ Submitted the locally rendered RGB image through the AirPrint queue with epsonct
 
 - tools/epsonctl.py — Confirmed render-plan-submit CLI path
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Physical AirPrint verification
+
+## 2026-12-01 - Step 26: add exact-job completion polling
+
+Added optional bounded polling of the exact CUPS job id, with explicit completed, no-longer-active, and timeout states.
+
+### Related Files
+
+- tests/test_epsonctl.py — Polling test
+- tools/epsonctl.py — Exact-job CUPS polling

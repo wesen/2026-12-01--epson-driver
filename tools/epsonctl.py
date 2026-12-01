@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from collections import OrderedDict
 from pathlib import Path
 from PIL import Image, ImageEnhance
@@ -129,13 +130,30 @@ def render_image(input_file: Path, output_file: Path, brightness: int = 0, contr
             "note": "local RGB adjustment; not a claim of Epson LUT equivalence"}
 
 
-def submit_plan(plan: dict[str, object], confirmed: bool) -> dict[str, object]:
+def wait_for_job(job_id: str, timeout_seconds: int) -> dict[str, object]:
+    """Poll CUPS for one job without treating disappearance as success."""
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        active = subprocess.run(["lpstat", "-W", "not-completed", "-o", job_id], text=True, capture_output=True, check=False)
+        if job_id not in active.stdout:
+            completed = subprocess.run(["lpstat", "-W", "completed", "-o", job_id], text=True, capture_output=True, check=False)
+            return {"job_id": job_id, "status": "completed" if job_id in completed.stdout else "no-longer-active"}
+        if time.monotonic() >= deadline:
+            return {"job_id": job_id, "status": "timeout"}
+        time.sleep(1)
+
+
+def submit_plan(plan: dict[str, object], confirmed: bool, wait_seconds: int = 0) -> dict[str, object]:
     """Submit a previously validated plan only after an explicit CLI opt-in."""
     if not confirmed:
         raise ValueError("submit requires --confirm-submit")
     result = subprocess.run(plan["lp_args"], text=True, capture_output=True, check=False)
-    return {**plan, "submission": "submitted", "returncode": result.returncode,
-            "stdout": result.stdout, "stderr": result.stderr}
+    output = {**plan, "submission": "submitted", "returncode": result.returncode,
+              "stdout": result.stdout, "stderr": result.stderr}
+    match = re.search(r"request id is (\S+)", result.stdout)
+    if wait_seconds > 0 and result.returncode == 0 and match:
+        output["completion"] = wait_for_job(match.group(1), wait_seconds)
+    return output
 
 
 def main() -> int:
@@ -147,6 +165,7 @@ def main() -> int:
     parser.add_argument("--input", type=Path, help="image or document for a print plan; never submitted")
     parser.add_argument("--output", type=Path, help="output image for render")
     parser.add_argument("--confirm-submit", action="store_true", help="allow the submit command to invoke lp")
+    parser.add_argument("--wait-seconds", type=int, default=0, help="after submit, poll this job for at most N seconds")
     parser.add_argument("--preset", choices=tuple(PRESETS), help="verified Epson/CUPS ticket preset for a print plan")
     parser.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE", help="validated Epson PPD setting; repeat as needed")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow"):
@@ -172,7 +191,7 @@ def main() -> int:
             parser.error(f"{args.command} requires --input")
         try:
             plan = print_plan(args.queue, args.input, args.settings, manifest["options"], args.preset)
-            output = submit_plan(plan, args.confirm_submit) if args.command == "submit" else plan
+            output = submit_plan(plan, args.confirm_submit, args.wait_seconds) if args.command == "submit" else plan
         except ValueError as exc:
             parser.error(str(exc))
     elif args.command == "color":
