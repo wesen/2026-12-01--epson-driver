@@ -22,12 +22,15 @@ RelatedFiles:
       Note: Bounded image probe and cleanup
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/08-compare-cups-queues.py
       Note: Read-only evidence for Print Layout queue identity investigation
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/09-print-layout-registered-capture.py
+      Note: Fail-safe registered queue capture orchestration
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -433,3 +436,75 @@ The Print Layout printer chooser showed the registered Epson device but did not 
 - Offered updater versions: Driver and Utilities 13.51; firmware OP09QA. Firmware remained unchecked.
 - Final state: EPSON_ET_8550_Series enabled and idle; ET8550_Research disabled; no queued Epson jobs; Brother_HL_L2460DW default.
 - The follow-up redirect experiment could not start because Computer Use reported: `The Mac is locked and automatic unlock could not unlock it.` No queue mutation was made after that report.
+
+## Step 7: Preserve the registered queue identity during capture
+
+Redirected only the registered Epson queue's transport to the loopback capture service while retaining its production name and byte-identical native PPD. Epson Print Layout submitted JPEG job 2914 to the expected queue, but the job again remained processing and produced no captured bytes. This rules out the copied research queue's name as the sole cause of the native stall.
+
+The supplied crash report corresponds to Apple Print Center crashing while its SwiftUI job list changed during cancellation. It is separate from the Epson pdftopdf2 crashes. The queue and job required careful cleanup because a normal cancel left the processing job visible after the physical DNS-SD URI was restored.
+
+### Prompt Context
+
+**User prompt (verbatim):** (same as Step 6: `continue`)
+
+**Assistant interpretation:** Resume the planned Print Layout capture after unlocking the Mac, without accepting Epson's license agreement implicitly.
+
+**Inferred user intent:** Keep advancing the image-printing investigation through Epson Print Layout while preventing accidental physical output.
+
+The user also supplied the Print Center crash report for PID 35360 without textual instructions.
+
+### What I did
+- Refreshed the read-only queue snapshot with script 08 and confirmed the registered Epson queue was enabled/idle with its original DNS-SD URI.
+- Started a new loopback capture run at `artifacts/captures/print-layout-registered-001`.
+- Changed only EPSON_ET_8550_Series's device URI to `socket://127.0.0.1:19100/?waiteof=true`; retained its queue name and native PPD.
+- Submitted the already-loaded JPEG from Epson Print Layout as job 2914.
+- Observed job 2914 remain processing with 187392 spooled bytes while the capture flow file stayed empty.
+- Issued cancel and restored the original DNS-SD URI. Because the job still appeared as processing, immediately disabled the physical queue, purged the job with `cancel -x`, verified it disappeared, then re-enabled the queue.
+- Verified the production Epson queue enabled/idle, no pending Epson jobs, Brother default unchanged, and capture service stopped.
+- Saved the supplied report as ignored `artifacts/crashes/print-center-job-2914.txt`, SHA256 `8ac0075796be98d684da680ab63bcdc9a54ac44455a84b573a9134234ee70bf3`.
+- Searched for the exact Print Center crash symbols on Apple Developer and Apple Discussions; no indexed matches were found.
+- Added script 09 to encode the corrected safety ordering for future manual Print Layout captures. It restores the physical URI only after experiment jobs are absent; otherwise it leaves the queue disabled on loopback.
+
+### Why
+- Preserving the registered queue identity tested whether Print Layout or the Epson filter requires the original queue name and metadata.
+- A loopback URI ensured that any completed output could not reach the physical printer.
+
+### What worked
+- Print Layout submitted through the registered queue while its transport pointed exclusively at loopback.
+- The original URI was restored exactly: `dnssd://EPSON%20ET-8550%20Series._ipps._tcp.local./?uuid=cfe92100-67c4-11d4-a45f-64c6d25adbed`.
+- The safety hold and purge prevented the lingering job from being delivered after restoration.
+
+### What didn't work
+- Job 2914 produced no connection or bytes; `transport.flows` remained zero bytes.
+- Ordinary `cancel EPSON_ET_8550_Series-2914` returned without clearing the processing job. `/var/log/cups/error_log` recorded `[Job 2914] Unable to cancel print job.`
+- Apple Print Center PID 35360 crashed with `EXC_BREAKPOINT (SIGTRAP)` in `KEY_TYPE_OF_DICTIONARY_VIOLATES_HASHABLE_REQUIREMENTS`, reached through SwiftUI `ForEachState.item` and `OutlineListCoordinator.diffRows`.
+- Unified log search for the job/filter processes produced no matching entries.
+
+### What I learned
+- Queue name and copied-queue identity are not the sole causes; the same stall occurs on the registered queue when only transport changes.
+- Print Center's crash is a first-party SwiftUI job-list failure, not the Epson pdftopdf2 `GetPrintModeManager` null dereference.
+- Canceling a processing CUPS job can be asynchronous or fail. Restoring a physical URI before the job disappears creates a delivery risk.
+
+### What was tricky to build
+- The restoration order matters. The safe sequence is: disable queue, purge experiment jobs, verify no jobs, restore physical URI, verify again, then enable. The initial ordinary cancel did not clear job 2914 before URI restoration, so the queue was immediately safety-disabled and purged.
+- Print Center crashing during list reconciliation obscures UI status; command-line CUPS state must remain authoritative.
+
+### What warrants a second pair of eyes
+- Review whether pdftopdf2 or Print Layout is holding the CUPS document connection open, which could explain a processing job with no backend connection.
+- Driver 13.51 is the next clean behavioral comparison, but installation requires the user's acceptance of Epson's license agreement.
+
+### What should be done in the future
+- Do not repeat the same 13.50 Print Layout submission.
+- If driver 13.51 is authorized, install only Driver and Utilities, leave firmware OP09QA unchecked, verify versions, and repeat one JPEG capture with the safer cleanup ordering.
+- Treat Print Center as an unreliable observer; record job state through IPP/lpstat and keep the physical queue disabled until job absence is proven.
+
+### Code review instructions
+- Inspect PROGRESS.md and OPEN_QUESTIONS.md for the revised causal boundary.
+- Review script 09's `finally` block before using it with the registered queue.
+- Inspect ignored `artifacts/captures/print-layout-registered-001` and `artifacts/crashes/print-center-job-2914.txt`.
+- Confirm queue restoration with `lpstat -v EPSON_ET_8550_Series` and no pending jobs with `lpstat -o EPSON_ET_8550_Series`.
+
+### Technical details
+- Experiment job: EPSON_ET_8550_Series-2914, 187392 spooled bytes.
+- Capture result: no `.prn`; zero-byte `transport.flows`.
+- Final state: registered Epson queue enabled/idle on its original DNS-SD URI; research queue paused; Brother_HL_L2460DW default.

@@ -31,3 +31,5 @@ Gitlinks pin revisions; do not update them implicitly during experiments.
 `ET8550_Research` exists and is currently paused. Raw transport job 2909 succeeded byte-for-byte; native CLI and Preview PDF jobs stalled and were canceled. No native stream has been captured yet. The default printer was restored to Brother_HL_L2460DW after Preview changed it.
 
 Ticket scripts 04–06 retain queue creation, verified-destination PDF submission, and sentinel verification. The system PDF fixture is gzip-compressed despite its name; script 05 now decompresses it before submission. Start a new capture run before deliberately resuming the research queue with `cupsenable ET8550_Research`.
+
+Ticket script 09 wraps the manual Epson Print Layout registered-queue experiment. It refuses an unexpected production URI or preexisting jobs, redirects to loopback, and restores the physical URI only after newly created jobs have been purged. If a job will not disappear, it deliberately leaves the queue disabled on loopback for operator recovery.
