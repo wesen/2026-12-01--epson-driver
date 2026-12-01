@@ -1,0 +1,195 @@
+{
+  "host": [
+    {
+      "argv": [
+        "sw_vers"
+      ],
+      "returncode": 0,
+      "stdout": "ProductName:\t\tmacOS\nProductVersion:\t\t15.7.7\nBuildVersion:\t\t24G720\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "uname",
+        "-m"
+      ],
+      "returncode": 0,
+      "stdout": "arm64\n",
+      "stderr": ""
+    }
+  ],
+  "applications": [
+    {
+      "path": "/Applications/Epson Software/Epson Connect Printer Setup.app",
+      "id": "com.epson.EpsonConnectPrinterSetup",
+      "version": "2.2.0"
+    },
+    {
+      "path": "/Applications/Epson Software/Epson Photo+.app",
+      "id": "com.epson.PhotoPlus",
+      "version": "4.0.4.0"
+    },
+    {
+      "path": "/Applications/Epson Software/Epson Print Layout.app",
+      "id": "com.epson.printlayout",
+      "version": "1.5.9"
+    },
+    {
+      "path": "/Applications/Epson Software/Epson Remote Print Utility.app",
+      "id": "com.epson.ijprinter.RemotePrintUtility",
+      "version": "12.64"
+    },
+    {
+      "path": "/Applications/Epson Software/Epson Scan 2 Utility.app",
+      "id": "com.epson.Epson-Scan-2-Utility",
+      "version": "6.7.84"
+    },
+    {
+      "path": "/Applications/Epson Software/Epson Scan 2.app",
+      "id": "com.epson.Epson-Scan-2",
+      "version": "6.7.84"
+    },
+    {
+      "path": "/Applications/Epson Software/Epson ScanSmart.app",
+      "id": "com.epson.scan.Epson-ScanSmart",
+      "version": "3.7.17"
+    },
+    {
+      "path": "/Applications/Epson Software/Epson Software Updater.app",
+      "id": "com.epson.EpsonSoftwareUpdater",
+      "version": "3.0.1"
+    },
+    {
+      "path": "/Applications/Epson Software/EpsonPhotoPlusTool.app",
+      "id": "com.epson.PhotoPlusTool",
+      "version": "4.0.4.0"
+    },
+    {
+      "path": "/Applications/Epson Software/Event Manager.app",
+      "id": "com.epson.ProjectManager",
+      "version": "2.51.93"
+    },
+    {
+      "path": "/Applications/Epson Software/Uninstaller.app",
+      "id": "com.epson.Uninstaller",
+      "version": "1.3.2"
+    },
+    {
+      "path": "/Applications/Epson Software/Using Epson Scan 2.app",
+      "id": "com.epson.Using-Epson-Scan-2",
+      "version": "1.0"
+    }
+  ],
+  "ppds": [
+    {
+      "path": "/etc/cups/ppd/EPSON_ET_8550_Series.ppd",
+      "sha256": "b95c6427b35723301ed6fb7fab7f2b03a017a6914fba91afac228de400e31053",
+      "identity": [
+        "*PCFileName: \"EPET-8550 Series.PPD\"",
+        "*ModelName: \"EPSON ET-8550 Series\"",
+        "*NickName: \"EPSON ET-8550 Series\"",
+        "*cupsFilter: \"application/vnd.cups-raster 0 /Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII\"",
+        "*cupsFilter: \"application/vnd.cups-command 0 /Library/Printers/EPSON/InkjetPrinter2/Filter/commandtoescp.app/Contents/MacOS/commandtoescp\""
+      ]
+    },
+    {
+      "path": "/etc/cups/ppd/EPSON_ET_8550_Series_2.ppd",
+      "sha256": "2a14c1bca0d3fe986b4bf647544003b2a7e94ead8b772e9247a8700a6ef322e4",
+      "identity": [
+        "*PCFileName: \"APEPSONE.PPD\"",
+        "*ModelName: \"EPSON ET-8550 Series\"",
+        "*NickName: \"EPSON ET-8550 Series-AirPrint\"",
+        "*cupsFilter2: \"image/urf image/urf 10 -\"",
+        "*cupsFilter: \"image/urf 10 -\"",
+        "*cupsFilter2: \"image/jpeg image/jpeg 0 maxsize(16777216) -\"",
+        "*cupsFilter: \"image/jpeg 0 -\""
+      ]
+    }
+  ],
+  "tools": {
+    "git": "/usr/local/bin/git",
+    "python3": "/Users/manuel/.pyenv/versions/3.10.3/bin/python3",
+    "docmgr": "/Users/manuel/go/bin/docmgr",
+    "cupsfilter": "/usr/sbin/cupsfilter",
+    "ipptool": "/usr/bin/ipptool",
+    "tcpdump": "/usr/sbin/tcpdump",
+    "otool": "/usr/bin/otool",
+    "dns-sd": "/usr/bin/dns-sd",
+    "brew": "/opt/homebrew/bin/brew",
+    "uv": "/opt/homebrew/bin/uv",
+    "tshark": "/opt/homebrew/bin/tshark",
+    "ghidra": null,
+    "frida": null
+  },
+  "key_binaries": [
+    {
+      "path": "/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2",
+      "sha256": "25db412af7fb1735c46d64bca64a3209118d0f3a86f7fe61b6ef89966120c9cf",
+      "file": {
+        "argv": [
+          "file",
+          "/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2"
+        ],
+        "returncode": 0,
+        "stdout": "/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64:Mach-O 64-bit executable arm64]\n/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2 (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2 (for architecture arm64):\tMach-O 64-bit executable arm64\n",
+        "stderr": ""
+      },
+      "dependencies": {
+        "argv": [
+          "otool",
+          "-L",
+          "/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2"
+        ],
+        "returncode": 0,
+        "stdout": "/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2 (architecture x86_64):\n\t/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 54.0.0)\n\t/usr/lib/libcups.2.dylib (compatibility version 2.0.0, current version 2.14.0)\n\t/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 164.0.0)\n\t/usr/lib/libcupsimage.2.dylib (compatibility version 2.0.0, current version 2.3.0)\n\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 904.4.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1292.60.1)\n\t/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync (compatibility version 1.0.0, current version 4.7.0)\n\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1770.255.0)\n\t/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1463.2.1)\n\t/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1122.11.0)\n\t/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 1.0.0)\n\t/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)\n/Library/Printers/EPSON/InkjetPrinter2/Filter/pdftopdf2.app/Contents/MacOS/pdftopdf2 (architecture arm64):\n\t/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 54.0.0)\n\t/usr/lib/libcups.2.dylib (compatibility version 2.0.0, current version 2.14.0)\n\t/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 164.0.0)\n\t/usr/lib/libcupsimage.2.dylib (compatibility version 2.0.0, current version 2.3.0)\n\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 904.4.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1292.60.1)\n\t/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync (compatibility version 1.0.0, current version 4.7.0)\n\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1770.255.0)\n\t/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1463.2.1)\n\t/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1122.11.0)\n\t/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText (compatibility version 1.0.0, current version 1.0.0)\n\t/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)\n",
+        "stderr": ""
+      }
+    },
+    {
+      "path": "/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII",
+      "sha256": "5b663550103b1a7fb316def7a7268a9573038ad7c3121dde9ff427d0d4d26917",
+      "file": {
+        "argv": [
+          "file",
+          "/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII"
+        ],
+        "returncode": 0,
+        "stdout": "/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64:Mach-O 64-bit executable arm64]\n/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII (for architecture x86_64):\tMach-O 64-bit executable x86_64\n/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII (for architecture arm64):\tMach-O 64-bit executable arm64\n",
+        "stderr": ""
+      },
+      "dependencies": {
+        "argv": [
+          "otool",
+          "-L",
+          "/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII"
+        ],
+        "returncode": 0,
+        "stdout": "/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII (architecture x86_64):\n\t/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 164.0.0)\n\t/usr/lib/libcups.2.dylib (compatibility version 2.0.0, current version 2.14.0)\n\t/usr/lib/libcupsimage.2.dylib (compatibility version 2.0.0, current version 2.3.0)\n\t/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 54.0.0)\n\t/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration (compatibility version 1.0.0, current version 1109.60.2)\n\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 904.4.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1292.60.1)\n\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1770.255.0)\n\t/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1463.2.1)\n\t/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1122.11.0)\n\t/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)\n/Library/Printers/EPSON/InkjetPrinter2/Filter/rastertoescpII.app/Contents/MacOS/rastertoescpII (architecture arm64):\n\t/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 164.0.0)\n\t/usr/lib/libcups.2.dylib (compatibility version 2.0.0, current version 2.14.0)\n\t/usr/lib/libcupsimage.2.dylib (compatibility version 2.0.0, current version 2.3.0)\n\t/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 54.0.0)\n\t/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration (compatibility version 1.0.0, current version 1109.60.2)\n\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 904.4.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1292.60.1)\n\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1770.255.0)\n\t/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics (compatibility version 64.0.0, current version 1463.2.1)\n\t/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1122.11.0)\n\t/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO (compatibility version 1.0.0, current version 1.0.0)\n",
+        "stderr": ""
+      }
+    },
+    {
+      "path": "/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2",
+      "sha256": "bbf542d1361118f2fa2c256e29465559e0adcb840bb28d29cd27a46922f97924",
+      "file": {
+        "argv": [
+          "file",
+          "/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2"
+        ],
+        "returncode": 0,
+        "stdout": "/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit dynamically linked shared library x86_64] [arm64:Mach-O 64-bit dynamically linked shared library arm64]\n/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2 (for architecture x86_64):\tMach-O 64-bit dynamically linked shared library x86_64\n/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2 (for architecture arm64):\tMach-O 64-bit dynamically linked shared library arm64\n",
+        "stderr": ""
+      },
+      "dependencies": {
+        "argv": [
+          "otool",
+          "-L",
+          "/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2"
+        ],
+        "returncode": 0,
+        "stdout": "/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2 (architecture x86_64):\n\t/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2 (compatibility version 1.0.0, current version 1.0.0)\n\t/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 164.0.0)\n\t/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 54.0.0)\n\t/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration (compatibility version 1.0.0, current version 1109.60.2)\n\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 904.4.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1292.60.1)\n\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1770.255.0)\n\t/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1122.11.0)\n/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2 (architecture arm64):\n\t/Library/Printers/EPSON/Libraries/EPIJPrDrvLib2.framework/Versions/A/EPIJPrDrvLib2 (compatibility version 1.0.0, current version 1.0.0)\n\t/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon (compatibility version 2.0.0, current version 164.0.0)\n\t/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices (compatibility version 1.0.0, current version 54.0.0)\n\t/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration (compatibility version 1.0.0, current version 1109.60.2)\n\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 904.4.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1292.60.1)\n\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 1770.255.0)\n\t/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices (compatibility version 1.0.0, current version 1122.11.0)\n",
+        "stderr": ""
+      }
+    }
+  ]
+}

@@ -9,13 +9,22 @@ Topics:
 DocType: reference
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://README.md
+      Note: Repository entry point
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
+      Note: Host inventory collector
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
+      Note: Offline capture probe and known crash
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/03-query-printer.py
+      Note: Bounded live discovery and attributes query
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 # Diary
 
@@ -72,3 +81,64 @@ Initialized Git and docmgr in the empty workspace, created EPSON-001, and connec
 
 ### Technical details
 - Print Layout screenshot: Premium Presentation Pape… media, US Letter, Rear Paper Feeder - Standard, High quality, Landscape, Scale to Fit, Printer Manages Color, Adobe RGB. No image loaded and no print submitted.
+
+## Step 2: Inventory the native pipeline and test capture feasibility
+
+The first milestone was committed as `f854577` (Initialize Epson laboratory, docmgr ticket, diary, and inventory collector). A host-access inventory distinguished native Epson and AirPrint queues, collected versions and hashes, and exposed the CUPS options. Bonjour and IPP confirmed the printer is reachable.
+
+The offline filter experiment hit a reproducible Epson initialization crash. The user supplied both corresponding crash reports, which let us identify the failing symbol and distinguish the failure from sandbox restrictions. The probe now lists filters by default; reproducing execution requires `--execute`.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1). The user additionally supplied two pdftopdf2 crash reports without further textual instructions.
+
+**Assistant interpretation:** Incorporate the reports into the ongoing setup investigation and explain the failure.
+
+**Inferred user intent:** Understand the crash dialogs caused by the setup probes and retain useful evidence.
+
+### What I did
+- Reran the read-only inventory outside the sandbox; collected 137 binary/library entries, app versions, PPD hashes, and CUPS options.
+- Wrote `02-offline-filter-probe.py`; resolved the three-stage native chain and executed it twice, once inside and once outside the sandbox.
+- Resolved Bonjour with `dns-sd -L 'EPSON ET-8550 Series' _ipps._tcp local.`; stopped the discovery process after receiving its answer.
+- Queried `ipptool -T 10 -tv ipp://EPSON5ADBED.local.:631/ipp/print /usr/share/cups/ipptool/get-printer-attributes.test`; PASS.
+- Added bounded discovery/query script, curated baseline, setup analysis, and local copies of user crash evidence.
+
+### Why
+- Establish which driver path experiments exercise and whether offline native output can be obtained before building a capture queue.
+
+### What worked
+- Native and AirPrint paths have distinct PPDs. IPP returned model, idle state, formats, resolutions, and media capabilities.
+- `cupsfilter --list-filters` works and identifies pdftopdf2 → cgpdftoraster → rastertoescpII.
+- Computer Use screenshot shows Print Layout’s ET-8550 controls.
+
+### What didn’t work
+- `cupsfilter --help`: `cupsfilter: Unknown option “-”.` The tool still emitted its usage; used the displayed options.
+- Initial Bonjour query: `DNSServiceResolve failed -65563 (Service Not Running)`; outside-sandbox retry resolves successfully.
+- Offline filter: `pdftopdf2 ... crashed on signal 11`, `rastertoescpII ... stopped with status 148`, `cgpdftoraster ... stopped with status 3`, and zero output bytes. Same outcome outside the sandbox.
+- GUI color-dropdown coordinate click produced no visible change; individual control interaction remains unverified.
+
+### What I learned
+- Both supplied crash reports show pdftopdf2 13.50 ARM64 null access at 0x20 in PrintParameter::GetPrintModeManager, called during CPDFtoPDF initialization.
+- Driver presence and valid filter planning are insufficient to guarantee standalone filter execution. Required macOS job metadata may be missing; this remains a hypothesis.
+- lpoptions can emit an error on stderr while returning zero; inventory consumers must inspect both.
+
+### What was tricky to build
+- The original offline probe reported its subprocess failure in JSON but exited successfully itself. It now exits nonzero for failed/empty execution and defaults to plan-only to avoid repeated crash dialogs.
+- GUI accessibility does not enumerate Print Layout’s custom controls. Screenshots provide evidence, but coordinate clicks need state-change verification.
+
+### What warrants a second pair of eyes
+- Review the capture architecture before any queued experiments. No successful native output was captured, and no exact protocol has been identified.
+- Avoid interpreting the PPD’s generic ink labels as this model’s ink configuration.
+
+### What should be done in the future
+- Determine required Epson print parameters, build a capture-only destination, and validate GUI control interactions with a deterministic fixture.
+
+### Code review instructions
+- Review scripts 01–03, the setup analysis, and host-baseline.json. Run script 02 without flags for a non-crashing filter plan.
+- Inspect ignored artifacts/inventory/printer-attributes.txt for the successful IPP query and artifacts/offline-filter for the failed capture metadata.
+- Run `docmgr doctor --ticket EPSON-001 --stale-after 30` and Python syntax compilation.
+
+### Technical details
+- PDF fixture SHA256: 952d120bdee70d923a41af4f444f7f8318d8e858e1ce1984d6c8f545b03f138d.
+- Native PPD SHA256: b95c6427b35723301ed6fb7fab7f2b03a017a6914fba91afac228de400e31053.
+- No printer jobs, queue modifications, firmware updates, or new software installation occurred.

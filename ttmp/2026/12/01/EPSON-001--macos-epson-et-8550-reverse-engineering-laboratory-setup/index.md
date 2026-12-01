@@ -21,7 +21,7 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+Repository and observation tools are initialized. Native Epson and AirPrint paths are inventoried; live IPP capability query passed. Standalone native capture is blocked by a reproducible pdftopdf2 initialization crash. See [setup findings](analysis/01-setup-inventory-and-experiment-roadmap.md) and [diary](reference/01-diary.md).
 
 ## Key Links
 
