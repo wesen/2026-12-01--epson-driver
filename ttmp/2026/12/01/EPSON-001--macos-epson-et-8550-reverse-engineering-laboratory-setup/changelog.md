@@ -28,3 +28,12 @@ Step 6: confirmed Print Layout JPEG processing, safely identified its physical q
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/08-compare-cups-queues.py — Queue identity evidence
 
+
+## 2026-12-01
+
+Step 7: redirected the registered Epson queue to loopback, confirmed the 13.50 Print Layout stall persists, distinguished the Print Center crash, and added fail-safe capture orchestration (commit 781a083).
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/09-print-layout-registered-capture.py — Safe registered-queue capture lifecycle
+

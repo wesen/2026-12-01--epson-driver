@@ -505,6 +505,7 @@ The user also supplied the Print Center crash report for PID 35360 without textu
 - Confirm queue restoration with `lpstat -v EPSON_ET_8550_Series` and no pending jobs with `lpstat -o EPSON_ET_8550_Series`.
 
 ### Technical details
+- **Commit (code):** 781a083 — `Capture Print Layout through registered queue safely`
 - Experiment job: EPSON_ET_8550_Series-2914, 187392 spooled bytes.
 - Capture result: no `.prn`; zero-byte `transport.flows`.
 - Final state: registered Epson queue enabled/idle on its original DNS-SD URI; research queue paused; Brother_HL_L2460DW default.
