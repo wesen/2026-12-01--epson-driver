@@ -12,7 +12,7 @@ User priority: image printing. Epson Driver and Utilities 13.51 is now installed
 
 Driverless control: RGB PNG job 2918 completed successfully through `EPSON_ET_8550_Series_2`, the existing AirPrint queue. This is the current practical image-printing route. It does not repair Epson Print Layout's vendor-filter path or prove application-level color-management behavior.
 
-Stub capture narrows question 1: job 2921 proves `pdftopdf2` and Apple's `cgpdftoraster` produce a complete, parseable 720-dpi RGB CUPS raster stream. The captured CUPS option string has no `CopyMode` token even though it contains Epson media, source, quality, color-profile, page-geometry, and Apple copy settings. The remaining question is where Epson expects `CopyMode` to be synthesized and why `GetPrintSetting()` supplies an object that crashes instead of handling the absent key.
+Stub capture narrows question 1: job 2921 proves `pdftopdf2` and Apple's `cgpdftoraster` produce a complete, parseable 720-dpi RGB CUPS raster stream. The captured CUPS option string has no `CopyMode` token even though it contains Epson media, source, quality, color-profile, page-geometry, and Apple copy settings. Static framework analysis resolves the producer: `EPConvertManager.framework` synthesizes a typed, signed-64-bit `CopyMode` from the wider CUPS printing-data dictionary. The remaining question is why that framework-to-raster-filter handoff supplies an object that crashes before the raster filter can read the value.
 
 Print Layout can load and process a known JPEG, but it binds to the registered Epson queue and does not expose the copied research queue distinctly. Registered-queue transport redirection is proven safe but both driver versions stall before reaching that transport.
 
