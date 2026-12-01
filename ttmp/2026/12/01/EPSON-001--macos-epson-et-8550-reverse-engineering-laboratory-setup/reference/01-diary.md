@@ -1135,3 +1135,67 @@ This makes the earlier raw-option theory untenable. The setting object should al
 - Relevant symbols: `CreatePrintSetting` `0x1000098d8`, `AppendPrintSetting` `0x100009bfc`, `GetPrintSetting` `0x100009fec`, `GetCUPSPrintingDataRef` `0x100027c40`.
 - The active lookup crash remains at `InitializeSkipPageSettings+0x3c`, after this initialization path has returned.
 - The installed filter has hardened runtime enabled; no dynamic interposition was attempted in this step.
+
+## Step 16: Decode Epson's dormant raster debug hook
+
+Found and decoded the filter's built-in debug mechanism without enabling it. `rastertoescpII` looks for `DebugParameter.xml` inside Epson's `EdwowLog` cache directory, parses an `ArgumentArray` plist, and substitutes that array for the normal CUPS filter arguments.
+
+The filter also has a guarded `PrintSetting.xml` export after it attaches the converted setting dictionary. That export is useful in theory, but the debug hook is not a passive logging switch: an incorrectly created plist would change the effective job arguments. The normal Epson queues remain untouched.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 14)
+
+**Assistant interpretation:** Continue finding a safe way to observe the Epson raster-filter setting handoff.
+
+**Inferred user intent:** Diagnose the vendor driver while preserving normal image printing and avoiding accidental physical output.
+
+### What I did
+
+- Read `CDebugManager::InitializeDebugSetting()` and `CRasterDataManager::InitializeDebugManager()` in the installed arm64 filter.
+- Confirmed the debug manager locates `EdwowLog/DebugParameter.xml`, parses a property list, and reads the `ArgumentArray` key into a replacement `char **` argument vector.
+- Confirmed the existing `CreatePrintSetting()` debug branch can write `PrintSetting.xml` and `AppletParameter.xml` under Epson's debug-log path.
+- Checked the filter code signature: it has hardened runtime enabled. No `DYLD_INSERT_LIBRARIES` or binary modification was attempted.
+
+### Why
+
+- A vendor-provided setting export could reveal the runtime dictionary directly, but only if enabling it does not alter the working queues or send output to the printer.
+
+### What worked
+
+- Static control-flow inspection identified the exact plist shape (`ArgumentArray`) and the point where it replaces normal CUPS arguments.
+- The investigation remained read-only; no cache file, queue, filter, or printer state changed.
+
+### What didn't work
+
+- No passive debug-enable switch was found. The built-in mechanism is a replay/argument-substitution facility, so it is not safe to enable against the normal vendor queue without an isolated CUPS context.
+
+### What I learned
+
+- Epson's existing debug code can emit the private `PrintSetting.xml`, but its activation path can replace job arguments.
+- A temporary capture-only queue is safer than placing `DebugParameter.xml` in Epson's shared cache path.
+
+### What was tricky to build
+
+- The debug code presents as a log facility because of the `EdwowLog` path, but its actual payload is a full argument array. Reading the parser was necessary to avoid treating it as a harmless boolean switch.
+
+### What warrants a second pair of eyes
+
+- Review any future temporary-queue design to ensure the debug cache is private to the test and the backend can never contact the physical printer.
+
+### What should be done in the future
+
+- Design a temporary CUPS queue with a loopback or capture-only backend before considering the vendor debug mechanism.
+- Preserve the current vendor queue and AirPrint path while that isolated test is prepared.
+
+### Code review instructions
+
+- Inspect `CDebugManager::InitializeDebugSetting()` around `0x100008364` and `CRasterDataManager::InitializeDebugManager()` around `0x100009498` in the installed arm64 binary.
+- Confirm that `ArgumentArray` is parsed before any attempt to use this finding operationally.
+
+### Technical details
+
+- Debug config name: `DebugParameter.xml`.
+- Required plist key: `ArgumentArray`.
+- Debug export names: `PrintSetting.xml` and `AppletParameter.xml`.
+- Filter signature reports hardened runtime (`flags=0x10000(runtime)`).

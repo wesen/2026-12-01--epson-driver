@@ -118,3 +118,11 @@ Step 15: traced rastertoescpII's CUPS-context setting ownership and copy path (c
 ### Related Files
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/17-analyze-raster-setting-handoff.py — Reproducible static receiver-side handoff trace
+
+## 2026-12-01
+
+Step 16: decoded the raster debug hook and documented that it substitutes full CUPS arguments
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Debug-hook safety constraint
