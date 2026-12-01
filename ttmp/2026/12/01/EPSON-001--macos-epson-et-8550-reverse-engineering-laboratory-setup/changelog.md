@@ -152,3 +152,11 @@ Added a dry-run plan command that validates canonical Epson PPD options and emit
 
 - tests/test_epsonctl.py — Planner tests
 - tools/epsonctl.py — Non-submitting Epson print planner
+
+## 2026-12-01 - Step 20: prepare normal-image raster comparison capture
+
+Added a loopback-only derived-PPD capture harness; CUPS safely rejected the user-owned stub, documenting the root-owned filter requirement for the next authenticated capture.
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/19-capture-loopback-raster.sh — Guarded derived-PPD capture harness

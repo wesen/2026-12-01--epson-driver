@@ -46,12 +46,15 @@ RelatedFiles:
       Note: Read-only static analysis of rastertoescpII print-setting ownership and copy path
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/18-cups-loopback-probe.sh
       Note: Loopback-only live Epson CUPS image probe with guarded cleanup
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/19-capture-loopback-raster.sh
+      Note: Loopback-only normal-raster comparison capture harness
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1418,3 +1421,76 @@ Extended `epsonctl` with a `plan` command. It turns a user-selected image and ve
 
 - `plan` defaults to `EPSON_ET_8550_Series` only as a string in its emitted JSON; it neither queries nor changes the queue.
 - The planner uses the PPD's canonical `EPIJ_*` key/value pairs directly in `lp -o` positions.
+
+## Step 20: Prepare a normal-image raster comparison capture
+
+Prepared and exercised a second isolated CUPS harness to capture the normal CLI image path with the same Epson settings observed in the earlier Print Layout raster capture. The queue used the loopback backend and a derived PPD intended to replace only the final raster filter with the local capture stub.
+
+The test did not reach the stub because macOS CUPS rejects user-owned filter executables. The failure is useful and exact: it establishes a host-level CUPS ownership requirement, not a new Epson driver failure. The temporary queue was verified as loopback-only and removed.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation; see Step 19)
+
+**Assistant interpretation:** Capture a conventional image job under the Print Layout paper/quality/color baseline, so the two CUPS paths can be compared.
+
+**Inferred user intent:** Recover the concrete option and raster behavior needed to make the future CLI faithfully reproduce Epson Print Layout choices.
+
+### What I did
+
+- Added `scripts/19-capture-loopback-raster.sh`.
+- The script builds the existing native raster capture stub, derives a temporary PPD by replacing exactly one `application/vnd.cups-raster` filter record, creates a queue bound only to `socket://127.0.0.1:9`, and validates that URI before cleanup.
+- Submitted Gutenprint's `colorsweep.png` with the values observed in the Print Layout capture: `EPIJ_Medi=12`, `EPIJ_FdSo=0`, `EPIJ_Qual=306`, `EPIJ_CMat=0`, `EPIJ_CCor=6`, and `EPIJ_OSColMat=1`.
+- Inspected CUPS' error log and checked the installed Epson filter directory after the capture attempt.
+
+### Why
+
+- A conventional CUPS image capture gives a real comparison target for the Print Layout job's 138 MB raster and long private option string.
+- The derived PPD leaves the production PPD and signed Epson raster executable unchanged, while the loopback backend prevents all physical output.
+
+### What worked
+
+- Shell syntax and `git diff --check` passed before execution.
+- The derived PPD contained the intended replacement filter line, and CUPS created `ET8550_Raster_Capture_Probe` with `socket://127.0.0.1:9`.
+- Job `ET8550_Raster_Capture_Probe-2923` was accepted, and the exit trap removed the queue only after confirming the loopback URI.
+- The option baseline exactly matches the key photo settings from the saved Print Layout metadata: matte media `12`, rear feeder `0`, high quality `306`, manual color `0`, Adobe RGB mode `6`, and vendor matching `1`.
+
+### What didn't work
+
+- The first harness invocation stopped before queue creation because the existing build helper was not executable: `permission denied: .../scripts/13-build-raster-filter-stub.sh`. The harness now invokes it through `/bin/zsh`.
+- The corrected invocation reached CUPS but found no capture. CUPS reported the exact failure: `File “/Users/manuel/code/wesen/2026-12-01--epson-driver/artifacts/stubs/rastertoescpII-stub” has insecure permissions (0100755/uid=501/gid=20).`
+- CUPS then reported `Unable to start filter ... - Invalid argument.` The stub was never run, so no raster was generated.
+- `sudo -n true` returned `sudo: a password is required`; no privileged installation was attempted.
+
+### What I learned
+
+- macOS CUPS requires a root-owned trusted filter executable; an executable bit and code signature alone do not make a repository-built filter eligible.
+- The limitation is at filter-launch time. It does not alter the conclusion that the PPD replacement and option set are valid, and it is independent of the Epson `CopyMode` crash.
+- The exact Print Layout photo baseline is now available as a reproducible option vector for the CLI planner and future capture.
+
+### What was tricky to build
+
+- The queue must simultaneously preserve Epson's PPD/pre-filter behavior, avoid the crashing final filter, and prevent physical transport. The derived PPD plus loopback invariant achieves those three constraints.
+- The CUPS scheduler performs its own permission check on a filter path; successful local `codesign` and command-line execution do not predict that check.
+
+### What warrants a second pair of eyes
+
+- Review whether a root-owned temporary filter in Epson's filter directory is acceptable for a future authenticated experiment. It must be installed under a distinct name, checked for owner/mode, and removed afterward; the signed vendor executable must not be overwritten.
+- Review whether a system CUPS capture filter can provide the same raw-raster evidence without any temporary root-owned installation.
+
+### What should be done in the future
+
+- In an authenticated local session, install the built capture stub under a distinct root-owned temporary name, rerun script 19, verify the capture, and remove that temporary file.
+- Compare the captured normal job's option string and raster header against the existing Print Layout capture before enabling `epsonctl` submission.
+
+### Code review instructions
+
+- Run `zsh -n ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/19-capture-loopback-raster.sh`.
+- Inspect that the script replaces exactly one raster-filter record and validates the loopback URI both on creation and cleanup.
+- Inspect `artifacts/cups-raster-baseline/20261201-02/` locally and CUPS' job 2923 error-log record; verify that no raster capture is falsely claimed.
+
+### Technical details
+
+- CUPS rejected stub mode/owner `0100755/uid=501/gid=20`; its root-owned vendor filter directory is `dr-xr-xr-x root wheel`.
+- The temporary queue's captured URI was `socket://127.0.0.1:9` and its cleanup record confirms removal.
+- The normal raster comparison remains pending a trusted temporary filter; no physical printer URI was used by this experiment.
