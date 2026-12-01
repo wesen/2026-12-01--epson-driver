@@ -103,6 +103,8 @@ RelatedFiles:
         Step 39 IPPS default transport (commit 5d60c94).
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh
       Note: Loopback-only native Epson filter capture harness for future CMY differential fixtures.
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/25-analyze-macos-cmy-path.py
+      Note: Reproducible static analysis of the installed macOS CMY command path.
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
@@ -3049,3 +3051,97 @@ native Epson controls once their wire representation is established.
   and 11 after the `ESC p ... setq` header.
 - All current CMY CLI controls remain local image transforms. No CMY protocol
   bytes were transmitted.
+
+## Step 41: Prove the macOS native CMY parameter transform
+
+Extracted and disassembled the installed ARM64 Epson `ESCPLib` slice to follow
+each CMY setting through the actual native command setter. This supersedes the
+earlier assumption that CMY should be encoded in ESC/P-R2 `p-setq`.
+
+### Prompt Context
+
+**User prompt (verbatim):** "how could we find the native cmy adjustment setq commands?"
+
+**Assistant interpretation:** Continue from the loopback capture result and
+prove the native CMY encoding from executable evidence where possible.
+
+**Inferred user intent:** Identify the real Epson command parameters, not a
+plausible but unverified mapping.
+
+### What I did
+
+- Extracted a temporary ARM64 slice of the installed `ESCPLib.framework` and
+  disassembled `CESCPageS04SetColorControl::SetRStrength`, `SetGStrength`,
+  and `SetBStrength`.
+- Added `scripts/25-analyze-macos-cmy-path.py`, which repeats that static
+  inspection and joins it to Epson's installed ticket plist. It creates only
+  an automatic temporary file and never starts a filter, creates a queue, or
+  contacts a printer.
+- Added parser-level tests for the analyser and corrected the protocol map.
+
+### Why
+
+- The prior map treated `p-setq.R/G/B_Adjustment` as the likely CMY endpoint.
+  The driver code can answer this more directly and avoids risking an invalid
+  cross-family encoder.
+
+### What worked
+
+- Cyan's setter reads `Cyan`, negates its low byte, and writes ESC/Page S04
+  parameter 17. Magenta does the same for parameter 18; Yellow uses parameter
+  19.
+- The analyser reports all three controls with their PPD option, private
+  setting name, one-byte ticket ItemID, base `-25`, and exact native transform
+  `(-slider) mod 256`.
+- `uv run pytest tests/test_macos_cmy_analysis.py tests/test_escprctl.py`
+  passed: `8 passed in 0.01s`.
+
+### What didn't work
+
+- This does not yet reveal the complete `ESCPageS04_SetColorControl` frame or
+  prove that the ET-8550 selects this universal macOS library path at runtime.
+  The loopback capture from Step 40 remains incomplete, so it cannot settle
+  that model-specific question.
+
+### What I learned
+
+- Native macOS CMY controls are not currently evidenced as ESC/P-R2 `p-setq`
+  mutations. They are statically proven to target the separate ESC/Page S04
+  SetColorControl command family.
+- +25 maps to byte 231, zero to 0, and −25 to 25 in that S04 setter path.
+  The apparent reversed sign is intentional driver code, not a UI-label guess.
+
+### What was tricky to build
+
+- The installed framework is a universal Mach-O. A generic `llvm-objdump`
+  invocation ignored address filtering across slices; extracting the ARM64
+  slice with `lipo` and selecting named function blocks made the analysis
+  precise and reproducible.
+
+### What warrants a second pair of eyes
+
+- Review the model-family selection before treating the S04 command as a
+  valid ET-8550 stream. The command parameters are proved for the installed
+  driver; the ET-8550's direct IPP ESC/P-R2 path remains a separate wire
+  family until a completed macOS capture establishes their relationship.
+
+### What should be done in the future
+
+- Disassemble `CESCPageS04Command::SetESCPageS04Parameter` and
+  `SendESCPageS04SetColorControlCommand` to recover the command framing.
+- Identify the ET-8550 model's runtime command-manager selection, then build
+  a no-submit serializer fixture before considering direct physical output.
+
+### Code review instructions
+
+- Run `uv run python .../scripts/25-analyze-macos-cmy-path.py` and compare
+  its three parameter IDs with the map.
+- Run `uv run pytest tests/test_macos_cmy_analysis.py tests/test_escprctl.py`.
+- Confirm the script has no `lp`, `lpadmin`, socket, or IPP invocation.
+
+### Technical details
+
+- Setter addresses in the inspected ARM64 library are `0x2bd64` (Cyan),
+  `0x2be10` (Magenta), and `0x2bebc` (Yellow).
+- Calls target `SetESCPageS04Parameter(unsigned int, unsigned char)` with
+  IDs `0x11`, `0x12`, and `0x13`.

@@ -18,6 +18,8 @@ RelatedFiles:
       Note: |-
         Validates q-setq decoding and byte-local patching (commit c78ecce).
         Covers p-setq CMY candidate decoding
+    - Path: repo://tests/test_macos_cmy_analysis.py
+      Note: Regression coverage for static CMY setter evidence
     - Path: repo://tools/escprctl.py
       Note: |-
         Inspects and patches only observed q-setq controls (commit c78ecce).
@@ -28,12 +30,15 @@ RelatedFiles:
       Note: Runs the network-isolated native protocol capture harness.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh
       Note: Loopback-only Epson filter native-stream capture harness
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/25-analyze-macos-cmy-path.py
+      Note: Reproducible ARM64 static CMY command-path analysis
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -81,9 +86,9 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | decoder plus native differential captures | `q-setq` confirmed as signed `i8`; Linux `-25`, `0`, and `25` captured. macOS path unverified |
 | Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
 | Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
-| Cyan (`EPIJ_Cyan`) | `p-setq.R_Adjustment` is the candidate complement channel | Installed Epson ticket map plus `ESCPLib` `SetRStrength` and `R_Adjustment` names | Candidate; final serializer dataflow and scale require a stream or code proof |
-| Magenta (`EPIJ_Mage`) | `p-setq.G_Adjustment` is the candidate complement channel | Installed Epson ticket map plus `ESCPLib` `SetGStrength` and `G_Adjustment` names | Candidate; final serializer dataflow and scale require a stream or code proof |
-| Yellow (`EPIJ_Yell`) | `p-setq.B_Adjustment` is the candidate complement channel | Installed Epson ticket map plus `ESCPLib` `SetBStrength` and `B_Adjustment` names | Candidate; final serializer dataflow and scale require a stream or code proof |
+| Cyan (`EPIJ_Cyan`) | ESC/Page S04 `SetColorControl` parameter 17 | Installed ARM64 `SetRStrength` setter | Static driver mapping confirmed; command framing and ET-8550 runtime selection remain unobserved |
+| Magenta (`EPIJ_Mage`) | ESC/Page S04 `SetColorControl` parameter 18 | Installed ARM64 `SetGStrength` setter | Static driver mapping confirmed; command framing and ET-8550 runtime selection remain unobserved |
+| Yellow (`EPIJ_Yell`) | ESC/Page S04 `SetColorControl` parameter 19 | Installed ARM64 `SetBStrength` setter | Static driver mapping confirmed; command framing and ET-8550 runtime selection remain unobserved |
 | Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` | `EscprCommandQSetb` | Field known; encoding and scale unverified |
 | Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` | same | Field known; encoding and scale unverified |
 | Maximum optical density | `q-setb.MaxOpticalDensity` | same | Field known; encoding and scale unverified |
@@ -122,20 +127,27 @@ The installed macOS Epson driver provides stronger evidence than the PPD alone:
   lower bound in the private macOS ticket.
 - The ARM64 `ESCPLib.framework` retains named methods
   `CESCPageS04SetColorControl::SetRStrength`, `SetGStrength`, and
-  `SetBStrength`; its diagnostic strings name `r_strength`, `g_strength`, and
-  `b_strength` adjacent to the `p-setq` fields `R_Adjustment`,
-  `G_Adjustment`, and `B_Adjustment`.
+  `SetBStrength`. Disassembly proves that they read `Cyan`, `Magenta`, and
+  `Yellow`, respectively; load the low byte; negate it; and pass it to
+  `CESCPageS04Command::SetESCPageS04Parameter` with parameter IDs 17, 18,
+  and 19. The command resource is named `ESCPageS04_SetColorControl.xls`.
 
-This supports the channel correspondence Cyan → R, Magenta → G, Yellow → B.
-It does **not** yet establish whether the ticket byte is copied, transformed,
-or signed before the ESC/P-R2 `p-setq` serializer writes it. The public CLI
-therefore continues to render CMY locally rather than emit guessed protocol
-bytes.
+The macOS vendor driver's concrete CMY transform is therefore
+`(-slider) mod 256`: −25 becomes 25, 0 becomes 0, and +25 becomes 231. This
+is an **ESC/Page S04** command path, not a proven `p-setq` path. `p-setq`'s
+R/G/B fields remain a structural possibility in the Linux ESC/P-R2 family,
+but they are not a safe substitute for this observed macOS driver behavior.
 
-`tools/escprctl.py --input STREAM inspect-page` now decodes every structural
-`p-setq` record and displays the three raw adjustment bytes. It has no CMY
-patch mode; a future differential capture can use it to establish the missing
-numeric mapping.
+The direct CLI currently produces Linux ESC/P-R2 jobs, so it continues to
+render CMY locally. It must not inject S04 parameters into an ESC/P-R2 stream.
+The remaining native milestone is to decode the S04 SetColorControl command
+framing and establish that the ET-8550 selects that macOS command family at
+runtime.
+
+`tools/escprctl.py --input STREAM inspect-page` decodes every structural
+`p-setq` record and displays its three raw adjustment bytes. It has no CMY
+patch mode. `scripts/25-analyze-macos-cmy-path.py` independently reproduces
+the macOS S04 evidence from the installed driver without starting a filter.
 
 The Linux public header describes brightness, contrast, and saturation as
 signed 8-bit job attributes with range `-50..50`. That is compatible with

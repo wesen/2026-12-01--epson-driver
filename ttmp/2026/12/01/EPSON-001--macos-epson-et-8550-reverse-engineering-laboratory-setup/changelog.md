@@ -301,3 +301,12 @@ Step 40: added a loopback-only native Epson filter capture harness, traced the m
 
 - tools/escprctl.py — Structural p-setq decoder
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Loopback-only capture harness
+
+## 2026-12-01
+
+Step 41: statically proved the macOS CMY path targets ESC/Page S04 SetColorControl parameters 17/18/19 with (-slider) mod 256 encoding; corrected the prior p-setq assumption.
+
+### Related Files
+
+- tests/test_macos_cmy_analysis.py — Analyzer regression coverage
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/25-analyze-macos-cmy-path.py — Native CMY static analyzer
