@@ -37,3 +37,17 @@ Step 7: redirected the registered Epson queue to loopback, confirmed the 13.50 P
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/09-print-layout-registered-capture.py — Safe registered-queue capture lifecycle
 
+
+## 2026-12-01
+
+Step 8: installed Epson Driver and Utilities 13.51 with firmware left untouched; one bounded Print Layout JPEG capture reproduced the pre-backend stall, and fail-safe cleanup restored an empty production queue.
+
+## 2026-12-01
+
+Step 8: installed Epson Driver and Utilities 13.51 with firmware untouched; Print Layout job 2915 reproduced the pre-backend stall and fail-safe cleanup restored the queue.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/OPEN_QUESTIONS.md — Next diagnostic direction
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/PROGRESS.md — 13.51 behavioral comparison
+

@@ -10,6 +10,10 @@ DocType: reference
 Intent: long-term
 Owners: []
 RelatedFiles:
+    - Path: repo://OPEN_QUESTIONS.md
+      Note: Revised pre-backend investigation boundary
+    - Path: repo://PROGRESS.md
+      Note: Driver 13.51 comparison and final safe queue state
     - Path: repo://README.md
       Note: Repository entry point
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
@@ -30,6 +34,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -509,3 +514,74 @@ The user also supplied the Print Center crash report for PID 35360 without textu
 - Experiment job: EPSON_ET_8550_Series-2914, 187392 spooled bytes.
 - Capture result: no `.prn`; zero-byte `transport.flows`.
 - Final state: registered Epson queue enabled/idle on its original DNS-SD URI; research queue paused; Brother_HL_L2460DW default.
+
+## Step 8: Install driver 13.51 and repeat one bounded Print Layout capture
+
+Installed Epson Driver and Utilities 13.51 through Epson Software Updater, leaving firmware OP09QA unchecked. Repeated one registered-queue JPEG capture with the improved fail-safe harness. Print Layout job 2915 reproduced the same pre-backend stall seen under 13.50: CUPS held 187392 spooled bytes, while mitmproxy recorded no connection and no printer stream.
+
+The experiment ended as soon as the comparison was established. The harness disabled the production queue, purged the experiment job, restored the exact DNS-SD URI, and re-enabled it only after the queue was empty. No physical print occurred.
+
+### Prompt Context
+
+**User prompt (verbatim):** "go"
+
+**Assistant interpretation:** Accept the displayed Epson EULA, install only the already-selected Driver and Utilities 13.51 update, leave firmware unchecked, and proceed with one bounded Print Layout capture.
+
+**Inferred user intent:** Complete the clean driver-version comparison and continue the image-printing investigation without updating firmware or risking a physical print.
+
+### What I did
+- Confirmed Epson Software Updater had only Driver and Utilities 13.51 selected; firmware OP09QA and Low Ink Reminder remained unselected.
+- Accepted Epson's displayed EULA under the user's explicit authorization and completed the update. The updater reported `The installation was successful.`
+- Verified both Epson filter bundles report `CFBundleShortVersionString` and `CFBundleVersion` 13.51.
+- Recorded SHA256 `fa50ac73decefc48d76e0909104382ba1edc14e42b1e35d4b12e0da55a6afa7a` for `pdftopdf2` and `a9c2d9a27e9be63f694bee392b7e3d012b52ef9c6b1bac27dd55c57d02632ab4` for `rastertoescpII`.
+- Started script 09 with output at ignored `artifacts/captures/print-layout-1351-001`; verified the production queue pointed to `socket://127.0.0.1:19100/?waiteof=true`, the capture service was running, and no Epson job existed.
+- In Epson Print Layout, acknowledged its post-update `The media list has been updated` prompt, waited for printer information to reload, and submitted the already-loaded JPEG.
+- Observed `EPSON_ET_8550_Series-2915` with 187392 spooled bytes. The capture produced no `.prn`, and `transport.flows` remained zero bytes.
+- Interrupted the waiting harness after this bounded observation. Its `finally` cleanup disabled the queue, purged job 2915, restored the original DNS-SD URI, and enabled the queue after proving no job remained.
+- Verified the registered Epson queue enabled/idle on the exact original URI, no queued Epson jobs, no capture processes, and `Brother_HL_L2460DW` still the system default.
+
+### Why
+- Driver 13.51 was the remaining clean behavioral comparison recommended by the prior experiments and Epson's own updater.
+- Repeating exactly one JPEG job through Print Layout tests the user's priority path while controlling for queue identity and transport.
+
+### What worked
+- The authorized driver-only update completed successfully, and firmware remained untouched.
+- Print Layout refreshed its media definitions and accepted the same JPEG workflow under 13.51.
+- Script 09 maintained physical isolation throughout and restored the queue in the corrected safe order.
+- Final CUPS state is clean and suitable for normal future use.
+
+### What didn't work
+- Driver 13.51 did not resolve the Print Layout stall. Job 2915 never opened the loopback backend connection.
+- The capture contains only session metadata, local mitmproxy certificates, and a zero-byte flow file; there is no native printer stream to analyze.
+
+### What I learned
+- The observed failure is reproducible across Epson driver 13.50 and 13.51 with the registered queue and a normal JPEG submitted from Epson Print Layout.
+- The blocker occurs before the AppSocket backend, so further transport-proxy changes alone are unlikely to help.
+- Print Layout detects driver media-list changes after the update, confirming it is reading installed Epson state even though submission still stalls.
+
+### What was tricky to build
+- Print Layout required a post-update media-list confirmation before the printer controls became ready. The first Print click opened that prompt rather than submitting a job.
+- The harness was waiting for interactive input in a detached tool session, so it was ended with SIGINT. Python's `finally` block performed the same fail-safe cleanup path and was verified independently with CUPS state.
+
+### What warrants a second pair of eyes
+- Inspect the CUPS job control file and filter chain for job 2915 if retained system logs expose it; the job was purged, so future instrumentation should copy diagnostics before cleanup without retaining an unsafe job.
+- Determine whether the Epson filter requires live IPP responses, private launch services, or queue registration state before it invokes the backend.
+
+### What should be done in the future
+- Do not repeat another identical Print Layout submission.
+- Add diagnostic collection around the pre-backend filter phase, including CUPS debug logging for one bounded run and process/crash observation.
+- Compare the registered queue's live IPP-derived state with the state visible while redirected, then decide whether an IPP-capability emulator is needed.
+- Keep firmware OP09QA out of scope unless the user separately requests it.
+
+### Code review instructions
+- Read PROGRESS.md and OPEN_QUESTIONS.md for the updated causal boundary.
+- Inspect ignored `artifacts/captures/print-layout-1351-001/session.json` and verify `transport.flows` is zero bytes.
+- Verify the installed bundle versions and hashes using the commands recorded above.
+- Confirm queue safety with `lpstat -v EPSON_ET_8550_Series`, `lpstat -p EPSON_ET_8550_Series`, `lpstat -o EPSON_ET_8550_Series`, and `lpstat -d`.
+
+### Technical details
+- Installed filter version: 13.51.
+- Experiment job: EPSON_ET_8550_Series-2915, 187392 spooled bytes.
+- Capture result: no `.prn`; zero-byte `transport.flows`.
+- Firmware OP09QA: not selected and not installed.
+- Final state: registered Epson queue enabled/idle on its original DNS-SD URI; no Epson jobs; research queue paused; Brother_HL_L2460DW default.
