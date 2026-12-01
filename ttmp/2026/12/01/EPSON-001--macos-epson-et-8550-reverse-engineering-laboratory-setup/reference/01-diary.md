@@ -28,12 +28,15 @@ RelatedFiles:
       Note: Read-only evidence for Print Layout queue identity investigation
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/09-print-layout-registered-capture.py
       Note: Fail-safe registered queue capture orchestration
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/10-print-layout-filter-diagnostics.py
+      Note: Bounded pre-backend filter and job diagnostics
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
