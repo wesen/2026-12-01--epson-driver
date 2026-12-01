@@ -3,7 +3,7 @@
 # Validation is non-printing. Submission requires --confirm-submit and is logged locally.
 set -euo pipefail
 
-PRINTER_URI='ipp://EPSON5ADBED.local.:631/ipp/print'
+PRINTER_URI=${EPS_PRINTER_URI:-'ipps://EPSON5ADBED.local.:631/ipp/print'}
 MIME_TYPE='application/vnd.epson.escpr'
 TEST_DIR=/usr/share/cups/ipptool
 REPO_ROOT=${0:A:h:h:h:h:h:h:h}
