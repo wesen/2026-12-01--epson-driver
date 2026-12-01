@@ -39,7 +39,9 @@ RelatedFiles:
     - Path: repo://tests/test_escprctl.py
       Note: Step 34 regression coverage (commit c78ecce).
     - Path: repo://tools/epson_native.py
-      Note: Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
+      Note: |-
+        Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
+        Step 39 media/source CLI choices (commit 1fd5b16).
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -96,13 +98,16 @@ RelatedFiles:
         Runs the network-isolated native protocol capture harness (commit 8d31ab5).
         Step 37 accepts generated filter input (commit 58d8608).
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/23-submit-native-escpr.sh
-      Note: Submitted the physical contrast fixture (commit aa85c66).
+      Note: |-
+        Submitted the physical contrast fixture (commit aa85c66).
+        Step 39 IPPS default transport (commit 5d60c94).
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2849,3 +2854,83 @@ expose Print Layout-style controls in one interface.
 ### Technical details
 
 - `epson_native.py` defaults to `submission: not submitted`.
+
+## Step 39: Expose media/source options and validate encrypted submission
+
+Mapped the Linux PPD's media-quality and input-source tokens into the public
+CLI, then tested a plain-paper/main-tray native stream. This revealed a
+printer-side active-job behavior that remains under observation.
+
+### Prompt Context
+
+**User prompt (verbatim):** (same as Step 32)
+
+**Assistant interpretation:** Continue expanding actual Epson options while
+distinguishing offline serialization proof from completed physical output.
+
+**Inferred user intent:** Make media, quality, and source selectable alongside
+image controls in the native CLI.
+
+**Commit (code):** `1fd5b16` — "Expose native Epson media and source options"; `5d60c94` — "Default native submissions to IPPS"
+
+### What I did
+
+- Added PPD-derived `--media-type` and `--input-slot` choices to
+  `epson_native.py` and passed them into the isolated Linux filter.
+- Built `PLAIN_NORMAL` plus `Upper` offline. Its `q-setq` changed to media ID
+  0 and quality 1, proving the serializer carries the selected values.
+- Corrected a container environment omission discovered during the first run:
+  `MEDIA_TYPE` and `INPUT_SLOT` had to be explicitly passed to Docker.
+- Validated the printer's advertised encrypted IPPS endpoint with
+  `Validate-Job`, then made it the submission default.
+- Submitted the plain/main stream. Validation passed and the printer accepted
+  job 8, but `Print-Job` returned `cups-upgrade-required` after transfer.
+
+### Why
+
+- Media/quality/source are Epson Print Layout-relevant behavior and cannot
+  remain hidden hard-coded defaults in a usable CLI.
+
+### What worked
+
+- Offline native stream generation reflects the requested paper-quality
+  choice, and IPPS Validate-Job returns `successful-ok`.
+- The printer accepted job 8 into its own queue.
+
+### What didn't work
+
+- Job 8 remains printer-side `processing` with `job-state-reasons=job-printing`
+  and zero impressions; the printer exposes no media or hardware error.
+- The direct Print-Job response had `cups-upgrade-required` and no response
+  body even though the job entered the printer queue.
+
+### What I learned
+
+- The native source/media serializer path is real; completion behavior for
+  `PLAIN_NORMAL` plus `Upper` remains separate, unproven physical evidence.
+
+### What was tricky to build
+
+- Host environment variables do not reach Docker automatically. The symptom
+  was `bash: line 18: MEDIA_TYPE: unbound variable`; adding explicit Docker
+  `--env` options resolved it.
+
+### What warrants a second pair of eyes
+
+- Inspect the printer's physical main tray and job 8 UI state before deciding
+  whether it is a source-selection mismatch or an IPP connection quirk.
+
+### What should be done in the future
+
+- Preserve job 8 for diagnosis or cancel it only with authorization; then
+  test the IPPS default on a matching loaded source.
+
+### Code review instructions
+
+- Review `tools/epson_native.py` media/source allowlists and script 22 Docker
+  environment forwarding.
+
+### Technical details
+
+- Job URI: `ipp://EPSON5ADBED.local.:631/jobs/8`; native MIME type remains
+  `application/vnd.epson.escpr`.
