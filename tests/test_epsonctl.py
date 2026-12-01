@@ -96,6 +96,22 @@ def test_render_image_applies_cyan_as_red_reduction(tmp_path):
     assert result["source_profile"] == "sRGB"
 
 
+def test_render_image_applies_shadow_and_highlight_tone_curve(tmp_path):
+    from PIL import Image
+    source = tmp_path / "source.png"
+    output = tmp_path / "output.png"
+    Image.new("RGB", (2, 1)).save(source)
+    image = Image.open(source).convert("RGB")
+    image.putdata([(32, 32, 32), (224, 224, 224)])
+    image.save(source)
+    result = epsonctl.render_image(source, output, shadows=25, highlights=-25)
+    shadow, highlight = list(Image.open(output).getdata())
+    assert shadow[0] > 32
+    assert highlight[0] < 224
+    assert result["adjustments"]["shadows"] == 25
+    assert result["adjustments"]["highlights"] == -25
+
+
 def test_render_image_rejects_missing_printer_profile(tmp_path):
     from PIL import Image
     source = tmp_path / "source.png"

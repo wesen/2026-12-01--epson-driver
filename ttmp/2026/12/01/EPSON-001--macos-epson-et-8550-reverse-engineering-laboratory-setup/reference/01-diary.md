@@ -15,7 +15,9 @@ RelatedFiles:
     - Path: repo://PROGRESS.md
       Note: Driver 13.51 comparison and final safe queue state
     - Path: repo://README.md
-      Note: Repository entry point
+      Note: |-
+        Repository entry point
+        documents all eight continuous local adjustments
     - Path: repo://pyproject.toml
       Note: Locked renderer dependency
     - Path: repo://tests/test_epsonctl.py
@@ -27,6 +29,7 @@ RelatedFiles:
         Submission guard coverage
         Job completion polling coverage
         ICC renderer validation
+        tests the local tone curve
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -36,6 +39,7 @@ RelatedFiles:
         Explicitly confirmed validated CUPS submission boundary
         Bounded exact-job CUPS completion polling
         Opt-in paper-specific Epson ICC rendering
+        local shadow and highlight rendering for the working AirPrint path
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -72,6 +76,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2115,3 +2120,69 @@ This excludes the recorded PPD choices themselves as the crash trigger. The obse
 
 - Crash report: Epson `rastertoescpII` 13.51, macOS 15.7.7 arm64, `SIGSEGV` / `KERN_INVALID_ADDRESS` at `0x0`.
 - Fault chain: `CFDictionaryGetValue` -> `CCFDictionary::GetValue` -> `CRasterToESCP::InitializeSkipPageSettings` -> `CRasterToESCP::PrintOut`.
+
+## Step 30: Establish the AirPrint renderer boundary for all continuous color controls
+
+Extended the loopback protocol from brightness to contrast, saturation, and cyan, then added local shadow and highlight controls to the working `epsonctl` image renderer. The four tested vendor settings all leave the upstream CUPS raster unchanged. This provides direct evidence for keeping continuous image adjustments in the local renderer when printing via AirPrint.
+
+### Prompt Context
+
+**User prompt (verbatim):** (active goal: reverse engineer direct ET-8550 printing with Epson Print Layout color adjustments in a CLI)
+
+**Assistant interpretation:** Turn the working image path into a fuller replacement for the continuous Print Layout controls that cannot survive the vendor driver.
+
+**Inferred user intent:** Make color adjustments usable from a command line now, while preserving clear evidence about which part matches Epson and which is a local model.
+
+### What I did
+
+- Submitted three isolated, localhost-only PWG captures with `EPIJ_Cont=25`, `EPIJ_Satu=25`, and `EPIJ_Cyan=25`, respectively; every other captured photo-ticket setting stayed fixed.
+- Compared each 20,794,306-byte capture against the neutral capture using SHA-256 and `cmp`.
+- Added `--shadows` and `--highlights` to `tools/epsonctl.py`, both constrained to the PPD's `-25..25` range.
+- Implemented a deterministic per-channel local tone curve: positive shadows lift darker levels most, positive highlights lift brighter levels most; negative values darken the corresponding range.
+- Added a unit test for opposing shadow/highlight shifts and updated the CLI README example.
+
+### Why
+
+- The PPD exposes all five controls with the same numeric range, but vendor tokens cannot implement them in the successful AirPrint pipeline if their effect occurs only inside Epson's final filter.
+- Tone controls complete the continuous adjustment family alongside brightness, contrast, saturation, and CMY values already supported by the renderer.
+
+### What worked
+
+- Capture jobs 2929, 2930, and 2931 completed in temporary queues bound only to `127.0.0.1:19101`.
+- Each stream exactly matches the neutral SHA-256 `8cc1fd88f5a0f43af956e6375ac9e536073cee589d684a359765ae3d0838556f`; each `cmp` exit status is `0`.
+- The renderer smoke test emitted a valid 512×576 PNG with shadow/highlight values and all ten unit tests passed.
+
+### What didn't work
+
+- The first image implementation passed a 256-element lookup table to Pillow's RGB `Image.point`, which requires a table per channel. Tests caught the `ValueError: wrong number of lut entries`; repeating the table for each image band fixed it.
+
+### What I learned
+
+- At least brightness, contrast, saturation, and cyan are applied after the Apple CUPS raster stage. The remaining magenta and yellow controls have the same PPD shape and should be treated as downstream until tested independently.
+- A raw `-o EPIJ_*` token cannot replace local rendering on AirPrint. The CLI must visibly label its transform as a local model rather than claim Epson LUT equivalence.
+- `EPIJ_ShTo` and `EPIJ_HiTo` are independent `-25..25` PPD controls, so their conventional local tone-curve mapping is a usable, testable replacement but requires printed calibration for visual matching.
+
+### What was tricky to build
+
+- A 256-value Pillow LUT is valid for a one-band image but not RGB; RGB requires the same 256 values repeated for each band.
+
+### What warrants a second pair of eyes
+
+- Review whether local tone adjustments should operate in linear-light space and on luminance rather than independently on encoded RGB channels. The current version favors predictable, dependency-free behavior over a claim of profile-calibrated matching.
+
+### What should be done in the future
+
+- Capture magenta and yellow one-variable jobs to finish the downstream proof for the CMY family.
+- Print and scan or photograph a controlled color target at neutral and selected adjustments to calibrate the local curves against paper, ink, and the selected ICC profile.
+- Add high-level media/source/quality names to complement the existing raw PPD validation path.
+
+### Code review instructions
+
+- Inspect `tools/epsonctl.py` `tonal_lut()` and its invocation after the standard RGB adjustments.
+- Run `uv run pytest tests/test_epsonctl.py` and the non-printing README render command.
+- Inspect ignored artifacts under `artifacts/cups-pwg-{contrast,saturation,cyan}/20261201-01/` and compare each capture to `artifacts/cups-pwg-baseline/20261201-02/`.
+
+### Technical details
+
+- Local curve: `v + shadows*255/100*(1-v/255)^2 + highlights*255/100*(v/255)^2`, clamped and rounded to `[0,255]`.
+- The transform follows the existing brightness, contrast, saturation, and CMY processing and precedes optional ICC conversion.

@@ -46,13 +46,15 @@ Render an adjusted RGB image before planning or capturing a job:
 
 ```sh
 uv run python tools/epsonctl.py --input image.jpg --output adjusted.png \
-  --brightness 5 --contrast 4 --saturation -3 --cyan 2 render
+  --brightness 5 --contrast 4 --saturation -3 --cyan 2 \
+  --shadows 3 --highlights -2 render
 uv run python tools/epsonctl.py --input image.jpg --output matte.png \
   --printer-profile '/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources/EPSON ET-8550 L8180 Series Matte.icc' render
 ```
 
 The renderer implements a documented local RGB adjustment model for the
-six `-25..25` manual controls. It is not a claim that Epson's proprietary LUT
+eight `-25..25` manual controls. Positive shadows or highlights lift their
+respective tonal range; negative values darken it. It is not a claim that Epson's proprietary LUT
 or Print Layout color output has been reproduced.
 `--printer-profile` performs an explicit local ICC transform and embeds the
 destination profile in the output. Test a profile-managed output through the

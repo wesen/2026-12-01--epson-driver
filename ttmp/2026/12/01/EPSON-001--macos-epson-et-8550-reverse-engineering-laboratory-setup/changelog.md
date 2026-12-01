@@ -232,3 +232,11 @@ Proved the captured PPD-level Print Layout ticket survives the Epson filter on l
 ### Related Files
 
 - reference/01-diary.md — Steps 28-29 and scripts/18-cups-loopback-probe.sh contain the evidence
+
+## 2026-12-01 - Map AirPrint color-control boundary and add tonal controls
+
+Captured contrast, saturation, and cyan options with no upstream raster change; added explicit local shadow and highlight models to epsonctl for the working AirPrint image path.
+
+### Related Files
+
+- tools/epsonctl.py — renderer, tests/test_epsonctl.py:verification, README.md:usage, reference/01-diary.md:Step 30

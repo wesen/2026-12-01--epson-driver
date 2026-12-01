@@ -108,12 +108,29 @@ def bounded_adjustment(value: int, name: str) -> int:
     return value
 
 
+def tonal_lut(shadows: int, highlights: int) -> list[int]:
+    """Build a predictable local tone curve for the Epson-style controls.
+
+    Positive shadow values lift darker tones most; positive highlight values
+    lift lighter tones most.  The controls are intentionally local models,
+    since the vendor filter's proprietary transform is unavailable.
+    """
+    bounded_adjustment(shadows, "shadows")
+    bounded_adjustment(highlights, "highlights")
+    return [max(0, min(255, round(
+        value + shadows * 255 / 100 * (1 - value / 255) ** 2
+        + highlights * 255 / 100 * (value / 255) ** 2
+    ))) for value in range(256)]
+
+
 def render_image(input_file: Path, output_file: Path, brightness: int = 0, contrast: int = 0,
                  saturation: int = 0, cyan: int = 0, magenta: int = 0, yellow: int = 0,
+                 shadows: int = 0, highlights: int = 0,
                  source_profile: Path | None = None, printer_profile: Path | None = None) -> dict[str, object]:
     """Render deterministic local adjustments; this is not Epson's proprietary LUT."""
     values = {"brightness": brightness, "contrast": contrast, "saturation": saturation,
-              "cyan": cyan, "magenta": magenta, "yellow": yellow}
+              "cyan": cyan, "magenta": magenta, "yellow": yellow,
+              "shadows": shadows, "highlights": highlights}
     for name, value in values.items():
         bounded_adjustment(value, name)
     with Image.open(input_file) as source:
@@ -121,6 +138,8 @@ def render_image(input_file: Path, output_file: Path, brightness: int = 0, contr
         image = ImageEnhance.Brightness(image).enhance(1 + brightness / 100)
         image = ImageEnhance.Contrast(image).enhance(1 + contrast / 100)
         image = ImageEnhance.Color(image).enhance(1 + saturation / 100)
+        tone = tonal_lut(shadows, highlights)
+        image = image.point(tone * len(image.getbands()))
         offsets = (-round(cyan * 255 / 100), -round(magenta * 255 / 100), -round(yellow * 255 / 100))
         channels = [channel.point(lambda value, offset=offset: max(0, min(255, value + offset)))
                     for channel, offset in zip(image.split(), offsets)]
@@ -181,7 +200,7 @@ def main() -> int:
     parser.add_argument("--wait-seconds", type=int, default=0, help="after submit, poll this job for at most N seconds")
     parser.add_argument("--preset", choices=tuple(PRESETS), help="verified Epson/CUPS ticket preset for a print plan")
     parser.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE", help="validated Epson PPD setting; repeat as needed")
-    for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow"):
+    for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local RGB adjustment (-25..25) for render")
     parser.add_argument("command", choices=("capabilities", "color", "profiles", "plan", "render", "submit"))
     args = parser.parse_args()
@@ -194,7 +213,8 @@ def main() -> int:
             parser.error("render requires --input and --output")
         try:
             output = render_image(args.input, args.output, args.brightness, args.contrast, args.saturation,
-                                  args.cyan, args.magenta, args.yellow, args.source_profile, args.printer_profile)
+                                  args.cyan, args.magenta, args.yellow, args.shadows, args.highlights,
+                                  args.source_profile, args.printer_profile)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
     elif args.command == "profiles":
