@@ -3460,3 +3460,73 @@ CMY testing without conflating it with the earlier local approximation.
 
 - `resolve_cmy_mode` prevents local/native CMY coexistence; the actual wire
   mutation stays in `escprctl.patch_page_quality`.
+
+## Step 45: Record the absent Linux `p-setq` frame and evidence boundary
+
+Verified the first native-CMY workflow against the saved Linux baseline, then
+removed an unverified record-synthesis idea before it could become part of the
+tooling.
+
+### Prompt Context
+
+**User correction:** `escpr2-tools` is another person's reverse-engineering
+attempt, not a protocol reference.
+
+**Assistant interpretation:** Treat that repository as a lead only; keep the
+ET-8550 protocol claims tied to Epson's installed macOS binary, direct stream
+captures, or controlled printer observations.
+
+### What I did
+
+- Inspected `artifacts/linux-escpr2-baseline/20261201-02/output.escpr` with
+  `tools/escprctl.py inspect-page`; it returned `[]`.
+- Tried the offline CMY patch with `--cyan 25 --magenta=-25 --yellow 0`; it
+  stopped with `macOS CMY p-setq record not found` and wrote no output file.
+- Located the stream's existing `p-sttp` page-start command, then examined the
+  third-party proxy only to understand why it had a different record shape.
+  That proxy *inserts* `p-setq` after `p-sttp` and chooses its own LUT and
+  gamma defaults. This is a hypothesis implemented by that project, not a
+  captured Epson ET-8550 behavior.
+- Removed the tentative automatic `p-setq` synthesis code and its tests.
+- Updated the control-record map to state the evidence boundary explicitly.
+
+### Why
+
+- The static macOS analysis proves the CMY bytes **when the driver emits a
+  `p-setq` record**. It does not prove that an arbitrary Linux stream should
+  receive a newly constructed record, nor which LUT/gamma/color-management
+  values it should contain.
+- A missing record is useful evidence: the next task is to capture a genuine
+  macOS/Print Layout stream under a known CMY setting, rather than guessing a
+  complete page-quality profile.
+
+### What worked
+
+- The patcher's refusal is correct and preserves the baseline byte-for-byte.
+- The native-CMY CLI remains explicitly separate from local image adjustment.
+- No physical job was submitted or modified.
+
+### What didn't work
+
+- The Linux ESC/P-R filter's baseline stream cannot yet exercise the
+  macOS-derived CMY patcher because it contains no `p-setq` frame.
+
+### What I learned
+
+- `escpr2-tools` is not a protocol authority. Its code can suggest experiments
+  but cannot establish field semantics, default values, insertion points, or
+  ET-8550 compatibility.
+- The current direct evidence remains the selected `CESCPRPageQuality` code in
+  Epson's installed macOS framework, plus the actual bytes of each captured
+  stream.
+
+### What should be done in the future
+
+- Capture a small Print Layout or Epson-driver job locally, with a single CMY
+  control changed, and compare it to its neutral control job before generating
+  or transmitting any new `p-setq` frame.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epson_native.py tests/test_escprctl.py`.
+- Run `uv run python tools/escprctl.py --input artifacts/linux-escpr2-baseline/20261201-02/output.escpr inspect-page`; it should print `[]`.

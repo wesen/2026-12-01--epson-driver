@@ -343,3 +343,12 @@ Added explicit native p-setq CMY flags to the offline ESC/P-R image builder. Nat
 - reference/01-diary.md — Step 44 CLI integration record
 - tests/test_epson_native.py — Native/local double-adjustment guard
 - tools/epson_native.py — Explicit native p-setq CMY builder mode
+
+## 2026-12-01
+
+Documented native CMY evidence boundary and missing Linux p-setq frame
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — third-party research boundary
+- reference/01-diary.md — Step 45 offline finding and correction

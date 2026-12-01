@@ -62,23 +62,26 @@ Linux ESC/P-R2 PPD is now pinned in the `upstream/epson-inkjet-printer-escpr2`
 submodule at commit `e2fb36940ad842ecca8757f8b3a40486f05dd2a3`.
 
 The submodule's bundled API library is a precompiled Linux archive, so this
-document uses two independently readable pieces of evidence:
+document uses a pinned Linux-driver artifact and a separate third-party
+research project for context:
 
 - Its ET-8550 PPD establishes that the Linux driver targets this printer and
   accepts named media/quality choices.
-- `upstream/escpr2-tools` supplies a decoder model validated by its author on
-  an ET-8550. It defines the frame boundaries and named fields of observed
-  ESC/P-R2 records.
+- `upstream/escpr2-tools` is an independent third-party reverse-engineering
+  attempt. It is useful only as a hypothesis generator for frame boundaries
+  and field names; its injected records, defaults, and behavioral claims are
+  not evidence for the ET-8550.
 
-This establishes **record ownership and field layout**. An offline native
-capture now also proves the Linux driver's concrete `q-setq` encoding for
-brightness, contrast, and saturation. It does not yet prove that every field's
-numeric meaning is identical to the macOS Print Layout PPD, nor has any of
-these native streams been sent to the physical printer.
+The installed Epson macOS binary is the evidence source for the selected
+ET-8550 CMY serializer. An offline native capture proves the Linux driver's
+concrete `q-setq` encoding for brightness, contrast, and saturation. It does
+not prove that every field's numeric meaning is identical to the macOS Print
+Layout PPD, nor has any of these native streams been sent to the physical
+printer.
 
 ## Framing
 
-`escpr2-tools` models a command as:
+The observed stream framing is:
 
 ```text
 ESC | class (1 byte) | parameter-length (little-endian u32) | name (4 ASCII bytes) | parameters
@@ -151,12 +154,14 @@ payload offsets 9, 10, and 11: `R_Adjustment`, `G_Adjustment`, and
 `B_Adjustment`. This is the selected ESC/P-R Lv5 path, not merely a Linux
 decoder convention.
 
-`tools/escprctl.py` now patches those fields in every complete `p-setq`
-record with the recovered slider range and sign. It never submits the result.
-`tools/epson_native.py` exposes that patcher through explicit
-`--native-cyan`, `--native-magenta`, and `--native-yellow` flags. It writes a
-separate patched stream, rejects mixing local and native CMY, and still needs
-`--confirm-submit` for the existing guarded physical route.
+`tools/escprctl.py` patches those fields only in a complete, already-present
+`p-setq` record with the recovered slider range and sign. It never submits the
+result. `tools/epson_native.py` exposes that patcher through explicit
+`--native-cyan`, `--native-magenta`, and `--native-yellow` flags, rejects
+mixing local and native CMY, and still needs `--confirm-submit` for the
+existing guarded physical route. The current Linux-generated baseline has no
+`p-setq`, so the native mode correctly stops with an error rather than
+inventing a record from a third-party implementation.
 
 ### Retained ESC/Page S04 reference fixture
 
