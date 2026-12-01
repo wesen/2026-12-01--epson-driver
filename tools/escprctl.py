@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Inspect and patch only the observed ESC/P-R2 `q-setq` color controls.
+"""Inspect observed ESC/P-R2 `setq` records; patch only confirmed q-setq bytes.
 
 This is intentionally narrow. It recognizes the 9-byte quality record emitted
 by the pinned ET-8550 Linux filter and preserves every other byte of the job.
-It does not submit data to a printer.
+It decodes the structural layout of `p-setq` records so captured CMY candidates
+can be compared, but it never encodes or patches those unverified fields.  It
+does not submit data to a printer.
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ from pathlib import Path
 
 QUALITY_HEADER = b"\x1bq\x09\x00\x00\x00setq"
 QUALITY_LENGTH = 9
+PAGE_QUALITY_HEADER = b"\x1bp\x0c\x00\x00\x00setq"
+PAGE_QUALITY_LENGTH = 12
 ADJUSTMENT_OFFSETS = {"brightness": 3, "contrast": 4, "saturation": 5}
 
 
@@ -32,6 +36,24 @@ class QualityRecord:
     saturation: int
     color_plane: int
     palette_size: int
+
+
+@dataclass(frozen=True)
+class PageQualityRecord:
+    """A structural decode of `ESC p ... setq`; CMY values remain unverified."""
+
+    offset: int
+    color_mono: int
+    color_plane: int
+    lut: int
+    gamma_correct: int
+    print_duty: int
+    brightness: int
+    contrast: int
+    saturation: int
+    r_adjustment: int
+    g_adjustment: int
+    b_adjustment: int
 
 
 def signed_byte(value: int) -> int:
@@ -63,6 +85,33 @@ def quality_record(data: bytes) -> QualityRecord:
     )
 
 
+def page_quality_records(data: bytes) -> list[PageQualityRecord]:
+    """Decode every complete p-setq record without assuming its value semantics."""
+    records: list[PageQualityRecord] = []
+    offset = data.find(PAGE_QUALITY_HEADER)
+    while offset >= 0:
+        payload_offset = offset + len(PAGE_QUALITY_HEADER)
+        payload = data[payload_offset:payload_offset + PAGE_QUALITY_LENGTH]
+        if len(payload) != PAGE_QUALITY_LENGTH:
+            raise ValueError(f"truncated p-setq payload at offset {offset}")
+        records.append(PageQualityRecord(
+            offset=offset,
+            color_mono=payload[0],
+            color_plane=payload[1],
+            lut=payload[2],
+            gamma_correct=int.from_bytes(payload[3:5], "big"),
+            print_duty=payload[5],
+            brightness=signed_byte(payload[6]),
+            contrast=signed_byte(payload[7]),
+            saturation=signed_byte(payload[8]),
+            r_adjustment=payload[9],
+            g_adjustment=payload[10],
+            b_adjustment=payload[11],
+        ))
+        offset = data.find(PAGE_QUALITY_HEADER, offset + 1)
+    return records
+
+
 def bounded_adjustment(value: int, name: str) -> int:
     if not -50 <= value <= 50:
         raise ValueError(f"{name} must be between -50 and 50 for the observed Linux ESC/P-R2 record")
@@ -91,11 +140,14 @@ def main() -> int:
     parser.add_argument("--brightness", type=int, help="native q-setq value (-50..50)")
     parser.add_argument("--contrast", type=int, help="native q-setq value (-50..50)")
     parser.add_argument("--saturation", type=int, help="native q-setq value (-50..50)")
-    parser.add_argument("command", choices=("inspect", "patch"))
+    parser.add_argument("command", choices=("inspect", "inspect-page", "patch"))
     args = parser.parse_args()
     data = args.input.read_bytes()
     if args.command == "inspect":
         print(json.dumps(asdict(quality_record(data)), sort_keys=True))
+        return 0
+    if args.command == "inspect-page":
+        print(json.dumps([asdict(record) for record in page_quality_records(data)], sort_keys=True))
         return 0
     if args.output is None:
         parser.error("patch requires --output")

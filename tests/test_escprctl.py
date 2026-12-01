@@ -48,3 +48,29 @@ def test_patch_quality_rejects_unobserved_range_and_empty_request():
         escprctl.patch_quality(stream())
     with pytest.raises(ValueError, match="between -50 and 50"):
         escprctl.patch_quality(stream(), contrast=51)
+
+
+def test_page_quality_records_decode_cmy_candidates_without_patching_them():
+    payload = bytes((0, 3, 4, 0, 220, 0, 231, 25, 0, 10, 20, 30))
+    data = b"prefix" + escprctl.PAGE_QUALITY_HEADER + payload + b"suffix"
+    assert escprctl.page_quality_records(data) == [
+        escprctl.PageQualityRecord(
+            offset=6,
+            color_mono=0,
+            color_plane=3,
+            lut=4,
+            gamma_correct=220,
+            print_duty=0,
+            brightness=-25,
+            contrast=25,
+            saturation=0,
+            r_adjustment=10,
+            g_adjustment=20,
+            b_adjustment=30,
+        )
+    ]
+
+
+def test_page_quality_records_reject_truncated_frame():
+    with pytest.raises(ValueError, match="truncated p-setq payload"):
+        escprctl.page_quality_records(escprctl.PAGE_QUALITY_HEADER + b"\0" * 11)

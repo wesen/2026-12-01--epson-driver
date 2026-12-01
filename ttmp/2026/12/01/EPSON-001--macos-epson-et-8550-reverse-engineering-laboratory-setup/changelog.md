@@ -292,3 +292,12 @@ Step 38: added the guarded native image CLI, exposing observed native B/C/S and 
 ### Related Files
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/epson_native.py — Public native print CLI.
+
+## 2026-12-01
+
+Step 40: added a loopback-only native Epson filter capture harness, traced the macOS CMY ticket and p-setq candidate fields, and added structural p-setq inspection; native CMY byte scale remains unverified.
+
+### Related Files
+
+- tools/escprctl.py — Structural p-setq decoder
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Loopback-only capture harness

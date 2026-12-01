@@ -101,6 +101,8 @@ RelatedFiles:
       Note: |-
         Submitted the physical contrast fixture (commit aa85c66).
         Step 39 IPPS default transport (commit 5d60c94).
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh
+      Note: Loopback-only native Epson filter capture harness for future CMY differential fixtures.
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
@@ -2934,3 +2936,116 @@ image controls in the native CLI.
 
 - Job URI: `ipp://EPSON5ADBED.local.:631/jobs/8`; native MIME type remains
   `application/vnd.epson.escpr`.
+
+## Step 40: Trace candidate native CMY controls without physical output
+
+Built a loopback-only capture harness for Epson's original CUPS filter, then
+followed the installed macOS conversion metadata and ARM64 library symbols to
+make the CMY-to-`p-setq` correspondence concrete. The physical ET-8550 was
+not contacted during this step.
+
+### Prompt Context
+
+**User prompt (verbatim):** "how could we find the native cmy adjustment setq commands?"
+
+**Assistant interpretation:** Find a defensible route from Epson Print
+Layout-style CMY controls to actual ESC/P-R2 records, without guessing or
+sending experimental printer-language bytes to the printer.
+
+**Inferred user intent:** Replace the current local CMY approximation with
+native Epson controls once their wire representation is established.
+
+### What I did
+
+- Added `scripts/24-capture-vendor-escpr.sh`. It creates a temporary Epson
+  CUPS queue whose sole backend is `socket://127.0.0.1:19102`, starts the
+  repository capture-only TCP listener, checks that its recorded physical
+  destination is `null`, and removes the queue only after confirming that
+  loopback URI.
+- Ran the neutral photo ticket with CMY values fixed at zero. The first run
+  (job 2934) exposed a harness bug: with `set -e`, the arithmetic poll
+  `(( ${#files[@]} )) && break` exited on its first zero-length result. Changed
+  it to an `if` condition.
+- Re-ran the fixed harness as job 2935. `rastertoescpII` initialized under
+  normal CUPS, but no completed TCP stream arrived in 60 seconds. The saved
+  listener session states `"physical_destination": null`; the temporary
+  queue was subsequently absent from CUPS. No native stream is claimed.
+- Read the installed `EPConvertManager.framework` plists and retained
+  `ESCPLib.framework` symbols/diagnostic strings. Added structural `p-setq`
+  decoding to `tools/escprctl.py`, including raw R/G/B adjustment fields.
+
+### Why
+
+- A neutral-versus-one-slider capture is the correct proof for CMY: the six
+  continuous Epson controls were already shown to be downstream of Apple's
+  CUPS raster, so their native effect must occur in Epson's final encoder.
+- The direct macOS capture did not complete, but its private conversion
+  resources supply evidence about the otherwise opaque ticket path.
+
+### What worked
+
+- The loopback harness preserved the original Epson PPD/filter and proved its
+  listener cannot have sent data to the physical printer.
+- Epson's own ticket metadata assigns `EPIJ_Cyan`, `EPIJ_Mage`, and
+  `EPIJ_Yell` one-byte fields with base `-25`; their Item IDs are 12, 13, and
+  14.
+- `ESCPLib` identifies `SetRStrength`, `SetGStrength`, and `SetBStrength`,
+  and names the matching `p-setq` fields `R_Adjustment`, `G_Adjustment`, and
+  `B_Adjustment`.
+- The focused suite passed: `17 passed in 0.07s`.
+
+### What didn't work
+
+- The vendor filter did not close a connection or emit a capture in the
+  60-second loopback window. It is therefore not usable yet as a CMY byte
+  oracle. Its initialization log is weaker than a captured stream and cannot
+  prove the final serialised value.
+
+### What I learned
+
+- The strongest current mapping is Cyan → R adjustment, Magenta → G
+  adjustment, and Yellow → B adjustment. The macOS ticket encodes a slider
+  relative to -25, but the final transform from that ticket byte to the
+  `p-setq` byte remains unverified.
+- `escprctl inspect-page` can now show the complete 12-byte `p-setq` layout
+  from a future capture while deliberately refusing to patch unobserved CMY
+  values.
+
+### What was tricky to build
+
+- A socket backend needs a real local listener: a closed loopback port only
+  proves that a filter stays alive, while an EOF capture is required to obtain
+  printer-language bytes.
+- The first poll bug was shell control-flow, not printer behavior; retaining
+  both job identifiers and the repaired script prevents mistaking it for a
+  protocol result.
+
+### What warrants a second pair of eyes
+
+- Review the static inference before treating it as a wire encoder. The
+  channel mapping is strong, but a direct `p-setq` differential or a dataflow
+  trace from `SetRStrength` to the serializer is still required for the scale
+  and sign.
+
+### What should be done in the future
+
+- Extract an ARM64-only `ESCPLib` slice and disassemble the named CMY setter
+  and `CESCPRPageQuality` serializer path to prove the remaining transform.
+- If a future driver path completes the loopback capture, submit neutral and
+  single-axis `-25`, `0`, and `25` fixtures and compare only the decoded
+  `p-setq` fields before enabling native CMY submission.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_escprctl.py tests/test_escpr_image.py tests/test_epsonctl.py`.
+- Inspect `scripts/24-capture-vendor-escpr.sh` for the `physical_destination:
+  null` invariant and its verified-URI cleanup.
+- Run `tools/escprctl.py ... inspect-page` on a future native capture; review
+  the raw R/G/B values before adding any encoder.
+
+### Technical details
+
+- `p-setq` contains the candidate adjustment bytes at payload offsets 9, 10,
+  and 11 after the `ESC p ... setq` header.
+- All current CMY CLI controls remain local image transforms. No CMY protocol
+  bytes were transmitted.

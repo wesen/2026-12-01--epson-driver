@@ -15,19 +15,26 @@ RelatedFiles:
     - Path: repo://containers/escpr2-capture/extract_linux_filter_input.c
       Note: Adapts retained CUPS raster input to the Linux Epson filter.
     - Path: repo://tests/test_escprctl.py
-      Note: Validates q-setq decoding and byte-local patching (commit c78ecce).
+      Note: |-
+        Validates q-setq decoding and byte-local patching (commit c78ecce).
+        Covers p-setq CMY candidate decoding
     - Path: repo://tools/escprctl.py
-      Note: Inspects and patches only observed q-setq controls (commit c78ecce).
+      Note: |-
+        Inspects and patches only observed q-setq controls (commit c78ecce).
+        Decodes structural p-setq records for future CMY differential evidence
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
       Note: Records Step 33 byte-level protocol results.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
       Note: Runs the network-isolated native protocol capture harness.
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh
+      Note: Loopback-only Epson filter native-stream capture harness
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -74,9 +81,9 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | decoder plus native differential captures | `q-setq` confirmed as signed `i8`; Linux `-25`, `0`, and `25` captured. macOS path unverified |
 | Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
 | Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
-| Cyan (`EPIJ_Cyan`) | `p-setq.R_Adjustment` is the candidate complement channel | PPD semantics plus `p-setq` RGB fields | Candidate; sign and calibration require a capture |
-| Magenta (`EPIJ_Mage`) | `p-setq.G_Adjustment` is the candidate complement channel | same | Candidate; sign and calibration require a capture |
-| Yellow (`EPIJ_Yell`) | `p-setq.B_Adjustment` is the candidate complement channel | same | Candidate; sign and calibration require a capture |
+| Cyan (`EPIJ_Cyan`) | `p-setq.R_Adjustment` is the candidate complement channel | Installed Epson ticket map plus `ESCPLib` `SetRStrength` and `R_Adjustment` names | Candidate; final serializer dataflow and scale require a stream or code proof |
+| Magenta (`EPIJ_Mage`) | `p-setq.G_Adjustment` is the candidate complement channel | Installed Epson ticket map plus `ESCPLib` `SetGStrength` and `G_Adjustment` names | Candidate; final serializer dataflow and scale require a stream or code proof |
+| Yellow (`EPIJ_Yell`) | `p-setq.B_Adjustment` is the candidate complement channel | Installed Epson ticket map plus `ESCPLib` `SetBStrength` and `B_Adjustment` names | Candidate; final serializer dataflow and scale require a stream or code proof |
 | Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` | `EscprCommandQSetb` | Field known; encoding and scale unverified |
 | Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` | same | Field known; encoding and scale unverified |
 | Maximum optical density | `q-setb.MaxOpticalDensity` | same | Field known; encoding and scale unverified |
@@ -101,6 +108,34 @@ R_Adjustment:u8
 G_Adjustment:u8
 B_Adjustment:u8
 ```
+
+## CMY ticket and serializer trace
+
+The installed macOS Epson driver provides stronger evidence than the PPD alone:
+
+- `EPConvertManager.framework`'s `PSToESCPTicketParameterConvertData.plist`
+  maps the generic ticket names `EPCyan`, `EPMagenta`, and `EPYellow` to
+  `Cyan`, `Magenta`, and `Yellow`.
+- `PrintingDataToDisplayInfo.plist` lists `EPIJ_Cyan`, `EPIJ_Mage`, and
+  `EPIJ_Yell` as one-byte ticket fields, respectively Item IDs 12, 13, and 14,
+  with `0_Base = -25`. This encodes the public slider as an offset from its
+  lower bound in the private macOS ticket.
+- The ARM64 `ESCPLib.framework` retains named methods
+  `CESCPageS04SetColorControl::SetRStrength`, `SetGStrength`, and
+  `SetBStrength`; its diagnostic strings name `r_strength`, `g_strength`, and
+  `b_strength` adjacent to the `p-setq` fields `R_Adjustment`,
+  `G_Adjustment`, and `B_Adjustment`.
+
+This supports the channel correspondence Cyan → R, Magenta → G, Yellow → B.
+It does **not** yet establish whether the ticket byte is copied, transformed,
+or signed before the ESC/P-R2 `p-setq` serializer writes it. The public CLI
+therefore continues to render CMY locally rather than emit guessed protocol
+bytes.
+
+`tools/escprctl.py --input STREAM inspect-page` now decodes every structural
+`p-setq` record and displays the three raw adjustment bytes. It has no CMY
+patch mode; a future differential capture can use it to establish the missing
+numeric mapping.
 
 The Linux public header describes brightness, contrast, and saturation as
 signed 8-bit job attributes with range `-50..50`. That is compatible with
