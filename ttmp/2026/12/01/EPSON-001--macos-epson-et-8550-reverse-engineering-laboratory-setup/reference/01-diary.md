@@ -30,12 +30,15 @@ RelatedFiles:
       Note: Fail-safe registered queue capture orchestration
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/10-print-layout-filter-diagnostics.py
       Note: Bounded pre-backend filter and job diagnostics
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/15-replay-raster-filter.py
+      Note: Contained offline replay harness and CopyMode evidence
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -902,3 +905,80 @@ Temporarily replaced Epson's signed `rastertoescpII` with capture-only stubs and
 - Header magic: `3SaR`; width 5952; height 7752; resolution 720 dpi; RGB; 24 bits/pixel.
 - Installed/restored filter SHA256: `a9c2d9a27e9be63f694bee392b7e3d012b52ef9c6b1bac27dd55c57d02632ab4`.
 - Final state: original Epson filter restored and signature-valid; vendor and AirPrint queues enabled/idle; no active Epson jobs; Brother default.
+
+## Step 13: Replay the captured raster offline
+
+Built an offline replay harness around the restored Epson 13.51 filter. It feeds the captured job 2921 raster to the filter over stdin, captures stdout and stderr in ignored artifacts, constrains output files, and forces `DEVICE_URI` to loopback. The replay avoids CUPS and cannot submit anything to the printer.
+
+The initial replay establishes an important boundary: adding `CopyMode=0` or `CopyMode=1` to the externally visible CUPS option string does not repair the offline invocation. All three runs exited with status 148 before emitting output. The next work needs to reproduce the CUPS execution environment more faithfully or trace the framework bridge that constructs Epson's private print-setting dictionary.
+
+### Prompt Context
+
+**User prompt (verbatim):** "go ahead"
+
+**Assistant interpretation:** Continue from the captured raster toward an offline, non-printing experiment that can isolate the missing setting.
+
+**Inferred user intent:** Find a practical route from the known-good Print Layout raster to Epson printer-language output without risking another physical print or losing the diagnostic trail.
+
+### What I did
+
+- Added script 15, which verifies the installed Epson filter SHA256 before use, reads the captured CUPS arguments, redirects stdout/stderr to per-variant evidence directories, and sets `DEVICE_URI=socket://127.0.0.1:9`.
+- Replayed job 2921's 138,421,512-byte raster three times: unchanged options, `CopyMode=0`, and `CopyMode=1`.
+- Recorded each run under ignored `artifacts/offline-replay/20261201-155513`, including `output.prn`, `stderr.txt`, `result.json`, and `summary.json`.
+- Queried the bounded unified-log interval for the three filter PIDs and compared the harness with the existing offline CUPS probe.
+
+### Why
+
+- The capture proves the raster stream is valid. An offline replay lets us alter one input at a time while containing potential ESC/P output and keeping the physical printer unreachable.
+- Testing `CopyMode` directly was the smallest falsifiable follow-up to the crash-offset and ticket evidence.
+
+### What worked
+
+- The harness processed the complete captured raster and created isolated evidence for every variant.
+- The hash guard confirmed that the test invoked the restored Epson 13.51 executable, not a stub or modified copy.
+- Loopback `DEVICE_URI` and file-only stdout capture kept the experiment fully offline.
+
+### What didn't work
+
+- All variants returned status 148 with zero stdout and zero stderr:
+  - unchanged: `{"copy_mode": "absent", "returncode": 148, "duration_seconds": 0.081, "output_bytes": 0, "stderr_bytes": 0}`
+  - `CopyMode=0`: `{"copy_mode": "0", "returncode": 148, "duration_seconds": 0.04, "output_bytes": 0, "stderr_bytes": 0}`
+  - `CopyMode=1`: `{"copy_mode": "1", "returncode": 148, "duration_seconds": 0.039, "output_bytes": 0, "stderr_bytes": 0}`
+- The unified log records sandbox denials in this direct invocation, including `network-outbound /private/var/run/cupsd` and attempts to create `/Library/Preferences/com.epson.ijprinter.rastertoescpII.plist`. These differ from CUPS' filter sandbox and may cause the early status 148 exit.
+
+### What I learned
+
+- `CopyMode` cannot be repaired merely by appending a plain `CopyMode=VALUE` CUPS option to this direct process invocation.
+- The filter depends on additional host/framework context beyond the captured raster and CUPS option string. Its direct sandbox behavior attempts to contact CUPS and write a preference plist before it processes output.
+- The valid CUPS path still remains more informative: job 2921 confirmed Epson's `pdftopdf2` and Apple's rasterizer can produce the full raster. The failing setting conversion is inside or immediately around the Epson runtime bridge.
+
+### What was tricky to build
+
+- CUPS supplies filter argv[0] as the printer name followed by job id, user, title, copies, and option string. The replay must reconstruct that shape while invoking the real executable through Python's `executable=` parameter.
+- Redirecting output alone is insufficient for safety because the filter reads `DEVICE_URI`; forcing it to an unreachable loopback socket prevents any accidental device connection.
+- The filter's status 148 has no stderr explanation. The bounded unified log is therefore required to distinguish a filter-internal precondition from a normal crash or an output failure.
+
+### What warrants a second pair of eyes
+
+- Review whether CUPS launches the original filter under an entitlement, launch context, or environment variable not yet replicated by script 15.
+- Decode Epson status 148 from the binary or framework rather than assuming it directly corresponds to the earlier `CopyMode` crash.
+- Confirm the option-string encoding required by Epson's framework if `CopyMode` is actually expected as a typed value rather than a plain token.
+
+### What should be done in the future
+
+- Inspect the Epson conversion framework's filter-parameter message path and identify how it constructs the dictionary consumed by `InitializeSkipPageSettings()`.
+- Consider an offline CUPS-mediated replay, using a temporary capture-only destination, if direct invocation cannot faithfully supply the required runtime context.
+- Do not repeat Print Layout submission jobs merely to test additional `CopyMode` strings; the captured raster is sufficient for continued offline work.
+
+### Code review instructions
+
+- Start with script 15 and verify `EXPECTED_FILTER_SHA256`, `DEVICE_URI=socket://127.0.0.1:9`, stdout capture, and output-size limit.
+- Inspect `artifacts/offline-replay/20261201-155513/summary.json` for the three return-code-148 results.
+- Run `python3 -m py_compile` on script 15; do not run it against an unverified binary or any device URI other than loopback.
+
+### Technical details
+
+- Input capture: job 2921, 138,421,512 bytes, SHA256 `8661a6008e6f4b4b651eba9a850eeb3b52e08545e4fb0754b84ecb7e40212d25`.
+- Replayed filter SHA256: `a9c2d9a27e9be63f694bee392b7e3d012b52ef9c6b1bac27dd55c57d02632ab4`.
+- Variants: absent `CopyMode`, `CopyMode=0`, and `CopyMode=1`.
+- All output files were zero bytes; no CUPS job, backend, or printer connection was created.

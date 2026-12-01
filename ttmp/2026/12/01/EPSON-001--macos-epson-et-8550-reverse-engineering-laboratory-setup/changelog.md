@@ -93,3 +93,12 @@ Step 12: temporarily replaced the crashing Epson raster filter with a capture st
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/raster_filter_stub.sh — CUPS-sandbox-aware capture filter
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/inspect_cups_raster.c — libcups header inspector
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/14-inspect-captured-raster.sh — Reproducible raster inspection
+
+
+## 2026-12-01
+
+Step 13: replayed the captured raster through the restored Epson filter with absent, zero, and one `CopyMode` variants; all returned status 148 before output, with loopback-only device access.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/15-replay-raster-filter.py — Contained offline replay harness
