@@ -18,6 +18,21 @@ from pathlib import Path
 
 DEFAULT_PPD = Path("/etc/cups/ppd/EPSON_ET_8550_Series.ppd")
 DEFAULT_PROFILE_DIR = Path("/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles")
+TICKET_CHOICES = {
+    "EPIJ_PageRegion": {"Letter"},
+    "EPIJ_PageSize": {"Letter"},
+    "PageSize": {"Letter"},
+    "Resolution": {"720x720dpi"},
+    "printer-resolution": {"720x720dpi"},
+}
+PRESETS = {
+    "photo-matte-adobe-rgb": [
+        "EPIJ_Medi=12", "EPIJ_FdSo=0", "EPIJ_Qual=306", "EPIJ_CMat=0",
+        "EPIJ_CCor=6", "EPIJ_OSColMat=1", "EPIJ_PSrc=2", "EPIJ_Size=4",
+        "EPIJ_PageSize=Letter", "EPIJ_PageRegion=Letter", "PageSize=Letter",
+        "Resolution=720x720dpi", "printer-resolution=720x720dpi",
+    ],
+}
 OPEN_UI = re.compile(r"^\*OpenUI \*(?P<name>[^/]+)/(?P<label>.+): (?P<kind>\S+)$")
 DEFAULT = re.compile(r"^\*Default(?P<name>[^:]+): (?P<value>.+)$")
 
@@ -60,6 +75,8 @@ def parse_setting(text: str, options: dict[str, object]) -> tuple[str, str]:
     if "=" not in text:
         raise ValueError(f"setting must be Option=Value: {text}")
     name, value = text.split("=", 1)
+    if value in TICKET_CHOICES.get(name, set()):
+        return name, value
     option = options.get(name)
     if not isinstance(option, dict):
         raise ValueError(f"unknown Epson option: {name}")
@@ -69,15 +86,17 @@ def parse_setting(text: str, options: dict[str, object]) -> tuple[str, str]:
     return name, value
 
 
-def print_plan(queue: str, input_file: Path, settings: list[str], options: dict[str, object]) -> dict[str, object]:
+def print_plan(queue: str, input_file: Path, settings: list[str], options: dict[str, object], preset: str | None = None) -> dict[str, object]:
     if not input_file.is_file():
         raise ValueError(f"input file not found: {input_file}")
-    selected = dict(parse_setting(item, options) for item in settings)
+    if preset is not None and preset not in PRESETS:
+        raise ValueError(f"unknown preset: {preset}")
+    selected = dict(parse_setting(item, options) for item in PRESETS.get(preset, []) + settings)
     lp_args = ["lp", "-d", queue]
     for name, value in selected.items():
         lp_args.extend(["-o", f"{name}={value}"])
     lp_args.append(str(input_file))
-    return {"queue": queue, "input": str(input_file), "settings": selected, "lp_args": lp_args, "submission": "not submitted (dry run)"}
+    return {"queue": queue, "input": str(input_file), "preset": preset, "settings": selected, "lp_args": lp_args, "submission": "not submitted (dry run)"}
 
 
 def main() -> int:
@@ -87,6 +106,7 @@ def main() -> int:
     parser.add_argument("--pretty", action="store_true", help="indent JSON output")
     parser.add_argument("--queue", default="EPSON_ET_8550_Series", help="target queue used only in a print plan")
     parser.add_argument("--input", type=Path, help="image or document for a print plan; never submitted")
+    parser.add_argument("--preset", choices=tuple(PRESETS), help="verified Epson/CUPS ticket preset for a print plan")
     parser.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE", help="validated Epson PPD setting; repeat as needed")
     parser.add_argument("command", choices=("capabilities", "color", "profiles", "plan"))
     args = parser.parse_args()
@@ -100,7 +120,7 @@ def main() -> int:
         if args.input is None:
             parser.error("plan requires --input")
         try:
-            output = print_plan(args.queue, args.input, args.settings, manifest["options"])
+            output = print_plan(args.queue, args.input, args.settings, manifest["options"], args.preset)
         except ValueError as exc:
             parser.error(str(exc))
     elif args.command == "color":

@@ -30,9 +30,12 @@ and the values Epson's own driver accepts:
 uv run python tools/epsonctl.py --pretty color
 uv run python tools/epsonctl.py --pretty profiles
 uv run python tools/epsonctl.py --pretty --input image.jpg --set EPIJ_Medi=12 --set EPIJ_FdSo=0 --set EPIJ_Qual=306 --set EPIJ_CMat=3 plan
+uv run python tools/epsonctl.py --pretty --input image.jpg --preset photo-matte-adobe-rgb plan
 ```
 
 The color manifest currently includes Epson's color-management mode, matching
 mode, tonal adjustments, CMY controls, media/source, and print-quality choices.
 `plan` validates settings and prints the exact future `lp` arguments without
 submitting a job; the vendor raster filter crash remains under investigation.
+`photo-matte-adobe-rgb` is the captured 720 dpi Letter photo ticket, including
+the paper-geometry fields that a simple list of color choices omits.

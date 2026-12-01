@@ -169,3 +169,12 @@ Captured a complete 20 MB, 6120x7920 Letter Apple raster through a localhost-onl
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/20-capture-loopback-pwg.sh — Trusted-filter loopback capture harness
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/21-inspect-apple-raster.py — UNIRAST evidence inspector
+
+## 2026-12-01 - Step 22: add captured high-quality photo preset
+
+Added the non-submitting photo-matte-adobe-rgb CLI preset, encoding the verified Letter and 720 dpi photo ticket alongside Epson media and color settings.
+
+### Related Files
+
+- tests/test_epsonctl.py — Preset validation
+- tools/epsonctl.py — Evidence-based high-quality photo print plan

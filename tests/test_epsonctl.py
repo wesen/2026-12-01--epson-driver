@@ -58,6 +58,24 @@ def test_print_plan_rejects_unknown_option(tmp_path):
         raise AssertionError("unknown setting accepted")
 
 
+def test_photo_preset_has_verified_ticket_geometry(tmp_path):
+    image = tmp_path / "image.png"
+    image.write_bytes(b"x")
+    options = {
+        "EPIJ_Medi": {"choices": [{"value": "12", "label": "Matte"}]},
+        "EPIJ_FdSo": {"choices": [{"value": "0", "label": "Rear"}]},
+        "EPIJ_Qual": {"choices": [{"value": "306", "label": "High"}]},
+        "EPIJ_CMat": {"choices": [{"value": "0", "label": "Manual"}]},
+        "EPIJ_CCor": {"choices": [{"value": "6", "label": "Adobe RGB"}]},
+        "EPIJ_OSColMat": {"choices": [{"value": "1", "label": "Vendor"}]},
+        "EPIJ_PSrc": {"choices": [{"value": "2", "label": "Standard"}]},
+        "EPIJ_Size": {"choices": [{"value": "4", "label": "Letter"}]},
+    }
+    plan = epsonctl.print_plan("queue", image, [], options, "photo-matte-adobe-rgb")
+    assert plan["settings"]["Resolution"] == "720x720dpi"
+    assert plan["settings"]["PageSize"] == "Letter"
+
+
 def test_inspect_apple_raster_reads_observed_geometry(tmp_path):
     capture = tmp_path / "capture.urf"
     capture.write_bytes(b"UNIRAST\0" + b"\0" * 16 + (6120).to_bytes(4, "big") + (7920).to_bytes(4, "big"))

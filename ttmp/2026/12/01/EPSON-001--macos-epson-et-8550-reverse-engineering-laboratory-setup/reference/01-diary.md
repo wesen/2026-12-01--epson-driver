@@ -20,10 +20,12 @@ RelatedFiles:
       Note: |-
         Fixture coverage for vendor PPD parsing
         Planner validation coverage
+        Preset ticket coverage
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
         Validated non-submitting Epson print-plan CLI
+        Captured high-quality photo ticket preset and strict validation
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -58,6 +60,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1571,3 +1574,69 @@ This is not the Epson printer language and does not repair the vendor raster fil
 - Trusted filter: `/usr/libexec/cups/filter/rastertopwg`, root-owned by the OS.
 - Capture backend: `socket://127.0.0.1:19101`; listener sink uses a separate ephemeral localhost port and stores an ignored `transport.flows` evidence file.
 - Job 2925 baseline settings include manual color (`EPIJ_CMat=0`), Adobe RGB mode (`EPIJ_CCor=6`), vendor matching (`EPIJ_OSColMat=1`), Premium Presentation Paper Matte (`EPIJ_Medi=12`), rear feeder (`EPIJ_FdSo=0`), and high quality (`EPIJ_Qual=306`).
+
+## Step 22: Encode the captured high-quality photo ticket as a CLI preset
+
+Added the first named `epsonctl` photo preset, `photo-matte-adobe-rgb`. It composes the Epson media, color, source, quality, paper-size, and 720 dpi ticket fields from the successful local baseline capture into one dry-run plan.
+
+The preset is intentionally evidence-based: it includes the exact resolution and page settings that converted the failed four-byte control into the complete 20 MB capture. It remains an output plan only; it does not call `lp` or contact a printer.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation; see Step 21)
+
+**Assistant interpretation:** Turn captured Print Layout-equivalent settings into a practical CLI representation.
+
+**Inferred user intent:** Be able to select a high-quality photographic configuration by name, rather than reconstruct a long private option list for every image.
+
+### What I did
+
+- Added `photo-matte-adobe-rgb` to `tools/epsonctl.py`.
+- Added captured ticket values for `EPIJ_PageRegion`, `EPIJ_PageSize`, `PageSize`, `Resolution`, and `printer-resolution` alongside PPD-derived settings.
+- Added a test asserting the preset includes Letter geometry and 720 dpi.
+- Updated the README with the preset command.
+
+### Why
+
+- Step 21 proved that the short photo choice vector is insufficient: geometry and resolution change whether a normal CUPS job produces a valid full raster.
+- A named preset makes the verified configuration reusable while retaining individual `--set` overrides for later experimentation.
+
+### What worked
+
+- `uv run pytest tests/test_epsonctl.py` passed five tests.
+- `epsonctl --input upstream/gutenprint/samples/colorsweep.png --preset photo-matte-adobe-rgb plan` emitted 13 exact options and `submission: not submitted (dry run)`.
+- The preset includes `EPIJ_Medi=12`, `EPIJ_FdSo=0`, `EPIJ_Qual=306`, `EPIJ_CMat=0`, `EPIJ_CCor=6`, `EPIJ_OSColMat=1`, Letter fields, and 720 dpi fields.
+
+### What didn't work
+
+- Initial preset validation rejected `Resolution=720x720dpi` as `invalid value for Resolution: 720x720dpi` because the PPD declares a generic Resolution UI whose choices do not contain the value observed in Print Layout and job 2925.
+- The validator now recognizes the captured ticket field as an explicit, documented exception before generic PPD-choice validation.
+
+### What I learned
+
+- The installed PPD is necessary but not sufficient as the sole source of the full macOS job ticket. Captured CUPS evidence supplies valid fields omitted from or inconsistent with its generic UI section.
+- The CLI should keep PPD-derived capabilities and capture-derived ticket presets distinct, so a future driver update can revalidate both sources.
+
+### What was tricky to build
+
+- A naively strict PPD validator would reject a setting that the successful CUPS baseline demonstrably used. The preset's narrow allowlist avoids weakening validation for arbitrary unknown options.
+
+### What warrants a second pair of eyes
+
+- Review whether `photo-matte-adobe-rgb` should eventually default to ColorSync/ICC-managed output (`EPIJ_CMat=3`) instead of Epson manual/vendor matching. The current preset reproduces observed Print Layout semantics, not a final color-policy decision.
+
+### What should be done in the future
+
+- Add a profile-managed preset after rendering and comparing a no-Epson-adjustment capture.
+- Implement a deliberate submission mode only after the vendor-filter failure is bypassed or replaced by a verified direct protocol backend.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Run the README preset command and inspect the 13 `lp_args` settings plus the dry-run submission status.
+- Confirm `TICKET_CHOICES` is limited to fields observed in the successful local capture.
+
+### Technical details
+
+- The captured ticket evidence is job 2925 and `artifacts/cups-pwg-baseline/20261201-02/` (ignored local evidence).
+- `Resolution` and `printer-resolution` are both set to `720x720dpi`; `PageSize`, `EPIJ_PageSize`, and `EPIJ_PageRegion` are all `Letter`.
