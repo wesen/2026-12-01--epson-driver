@@ -588,3 +588,85 @@ The experiment ended as soon as the comparison was established. The harness disa
 - Capture result: no `.prn`; zero-byte `transport.flows`.
 - Firmware OP09QA: not selected and not installed.
 - Final state: registered Epson queue enabled/idle on its original DNS-SD URI; no Epson jobs; research queue paused; Brother_HL_L2460DW default.
+
+## Step 9: Locate the pre-backend failure in rastertoescpII
+
+Added a bounded diagnostic harness around the safe registered-queue redirect and ran two instrumented Print Layout jobs. The evidence moves the failure from a generic pre-backend stall to a specific Epson 13.51 crash: `rastertoescpII` dereferences a null dictionary while initializing skip-page settings.
+
+Both diagnostic runs restored the production queue safely. The second run generated a crash report with symbols, establishing the failing function and removing the need for another identical print submission.
+
+### Prompt Context
+
+**User prompt (verbatim):** "go ahead"
+
+**Assistant interpretation:** Continue the pre-backend investigation autonomously, retain scripts and detailed evidence, and commit at useful milestones.
+
+**Inferred user intent:** Find the actual cause of the Epson Print Layout failure and advance toward working image printing without risking an unintended physical print.
+
+**Commit (code):** 869609e — "Identify Epson raster filter crash"
+
+### What I did
+- Read the installed PPD and confirmed the filter chain: Epson `pdftopdf2` as the PDF prefilter, Apple rasterization, then Epson `rastertoescpII` for `application/vnd.cups-raster`.
+- Queried unified logging for job 2915 and found that both Epson filters launched. `pdftopdf2` entered its normal exit handler roughly 190 ms after launch; `rastertoescpII` initialized CoreFoundation preferences and network services.
+- Added script 10, which redirects the registered queue to loopback, waits for exactly one job, samples filter processes, records CUPS state and logs, purges the job, and restores the physical URI only after job absence is proven.
+- Committed the initial collector as `26ea2de` (`Add bounded Epson filter diagnostics`).
+- Ran diagnostic job 2916. The queue cleanup succeeded, but the collector began sampling too late, used an invalid `lpstat` job form, and supplied ISO 8601 timestamps that macOS `log show` rejected.
+- Recovered job 2916's unified log directly, fixed all three collector defects, and committed the repair as `b8125a2` (`Fix Epson filter sampling window`).
+- Ran corrected diagnostic job 2917. It captured `pdftopdf2` PID 39891 and the complete unified-log interval. The CUPS job remained `job-printing`, no `.prn` appeared, and `transport.flows` remained zero bytes.
+- Located `/Library/Logs/DiagnosticReports/rastertoescpII-2026-12-01-151528.ips`, generated for job 2917, and copied it into the ignored diagnostic evidence directory.
+- Updated script 10 to prioritize the longer-lived raster process and automatically copy raster crash reports created during the experiment window.
+- Updated PROGRESS.md and OPEN_QUESTIONS.md with the direct crash cause and revised next investigation.
+
+### Why
+- Earlier jobs established that output never reached the backend, but did not distinguish a wait, early exit, or crash inside the filter pipeline.
+- Process timing, unified logs, and crash reports provide direct evidence without changing Epson binaries or contacting the physical printer.
+
+### What worked
+- Unified logs consistently showed `pdftopdf2` and `rastertoescpII` launch under `cupsd` for Print Layout jobs.
+- Job 2917 produced a fully symbolicated Epson crash report for version 13.51 on arm64.
+- The report identifies `CRasterToESCP::InitializeSkipPageSettings()` as the failing Epson function.
+- Script 10 automatically disabled, purged, restored, and re-enabled the queue after both runs. The Epson queue ended enabled/idle on the exact DNS-SD URI, with no pending jobs and Brother still default.
+
+### What didn't work
+- The first collector run wrote `log: Failed conversion of '2026-12-01T20:13:43.846796+00:00' using format '%Y-%m-%d %H:%M:%S'` because macOS `log show` requires a space-separated local timestamp.
+- `lpstat -l -o EPSON_ET_8550_Series-2916` returned `Invalid destination name in list`; the corrected form records `lpstat -W all -l -o EPSON_ET_8550_Series`.
+- Sampling began after the new job appeared in the first implementation, missing both short-lived filters. Moving sampling into the job-wait loop captured `pdftopdf2` in the corrected run.
+- Synchronously sampling the very short-lived prefilter delayed the next poll, so script 10 did not sample `rastertoescpII` before its crash. The crash report provided better evidence and the collector now prioritizes the raster process.
+
+### What I learned
+- The apparent stall is a filter crash. `rastertoescpII` 13.51 launches at 15:15:20.181 and crashes at 15:15:28.500, while CUPS continues to report the job as printing.
+- The exception is `EXC_BAD_ACCESS (SIGSEGV)`, `KERN_INVALID_ADDRESS at 0x0` in `CFDictionaryGetValue`.
+- The symbol chain is `CFDictionaryGetValue` → `CCFDictionary::GetValue(void const*, long long*)` → `CRasterToESCP::InitializeSkipPageSettings()` → `CRasterToESCP::PrintOut()` → `main`.
+- Because the crash occurs during skip-page setting initialization, transport emulation cannot fix it. The relevant input is likely a missing or malformed print-ticket dictionary or queue-derived setting.
+- Driver 13.51 has the same class of null-dictionary initialization defect previously observed in 13.50, now localized in the raster stage for a normal Print Layout JPEG job.
+
+### What was tricky to build
+- Filter lifetimes are shorter than the delay between CUPS accepting a document and exposing stable job state. Sampling had to begin before the user submitted the job.
+- Calling `sample` synchronously can itself consume most of an eight-second crash window. Crash-report harvesting is more reliable for this failure and is now automatic.
+- `lpstat -W all` includes extensive historical job history, while ordinary `lpstat -o` reports only active work. The harness continues to use the latter for safety decisions and the former only as evidence.
+
+### What warrants a second pair of eyes
+- Verify which print-ticket or PPD-derived key `InitializeSkipPageSettings()` expects and whether it is absent because of queue registration, macOS 15.7 compatibility, or an Epson Print Layout option.
+- Compare the 13.50 and 13.51 raster crash signatures and binary implementation before attempting any binary patch or interposition.
+- Review whether historical successful Epson job control files can be inspected without exposing private document data.
+
+### What should be done in the future
+- Do not run another identical Print Layout job.
+- Analyze `InitializeSkipPageSettings()` statically and enumerate its dictionary keys.
+- Compare current queue defaults, PPD presets, and any safely available historical job metadata for the missing skip-page setting.
+- Prefer a queue or print-ticket repair over patching the signed Epson binary; retain a bypass experiment only as a controlled laboratory fallback.
+
+### Code review instructions
+- Start with script 10 and review the `finally` block before any future live use.
+- Inspect PROGRESS.md and OPEN_QUESTIONS.md for the revised causal boundary.
+- Read ignored `artifacts/captures/print-layout-filter-diag-002/diagnostics/rastertoescpII-2026-12-01-151528.ips` and verify the faulting stack.
+- Validate with `python3 -m py_compile ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/10-print-layout-filter-diagnostics.py` and `docmgr doctor --ticket EPSON-001 --stale-after 30`.
+
+### Technical details
+- **Collector commits:** `26ea2de`, `b8125a2`.
+- **Diagnosis commit:** `869609e`.
+- Diagnostic jobs: 2916 and 2917, each 187392 spooled bytes.
+- Crash incident: `781E2944-3A4C-4BC9-A48F-71A0392BC333`.
+- Filter: `rastertoescpII` 13.51, arm64, bundle `com.epson.ijprinter.rastertoescpII`.
+- Capture result: no `.prn`; zero-byte `transport.flows`.
+- Final state: production Epson queue enabled/idle on the original DNS-SD URI; no active Epson jobs; research queue paused; Brother default.

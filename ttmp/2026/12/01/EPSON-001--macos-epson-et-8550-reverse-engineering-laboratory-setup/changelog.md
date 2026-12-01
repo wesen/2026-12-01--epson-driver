@@ -51,3 +51,14 @@ Step 8: installed Epson Driver and Utilities 13.51 with firmware untouched; Prin
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/OPEN_QUESTIONS.md — Next diagnostic direction
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/PROGRESS.md — 13.51 behavioral comparison
 
+
+## 2026-12-01
+
+Step 9: instrumented the pre-backend filter chain and identified rastertoescpII 13.51 crashing in CRasterToESCP::InitializeSkipPageSettings (commit 869609e).
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/OPEN_QUESTIONS.md — Skip-page settings investigation
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/PROGRESS.md — Direct raster filter crash diagnosis
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/10-print-layout-filter-diagnostics.py — Bounded diagnostic and crash-report harvesting
+
