@@ -96,6 +96,8 @@ The offline filter experiment hit a reproducible Epson initialization crash. The
 
 **Inferred user intent:** Understand the crash dialogs caused by the setup probes and retain useful evidence.
 
+**Commit (code):** e30a845650494dcfa3e9b2efd5c2313607a10d76 — "Document Epson pipeline, live capabilities, and offline filter crash"
+
 ### What I did
 - Reran the read-only inventory outside the sandbox; collected 137 binary/library entries, app versions, PPD hashes, and CUPS options.
 - Wrote `02-offline-filter-probe.py`; resolved the three-stage native chain and executed it twice, once inside and once outside the sandbox.
@@ -142,3 +144,10 @@ The offline filter experiment hit a reproducible Epson initialization crash. The
 - PDF fixture SHA256: 952d120bdee70d923a41af4f444f7f8318d8e858e1ce1984d6c8f545b03f138d.
 - Native PPD SHA256: b95c6427b35723301ed6fb7fab7f2b03a017a6914fba91afac228de400e31053.
 - No printer jobs, queue modifications, firmware updates, or new software installation occurred.
+
+### Milestone validation
+- `docmgr doctor --ticket EPSON-001 --stale-after 30`: all checks passed.
+- `python3 -m compileall -q .../scripts`: passed.
+- `git diff --check`: passed.
+- Final plan-only offline probe returned zero and listed the expected filters without executing them. Script 03 was syntax-checked; its underlying Bonjour and IPP commands were exercised individually, not through the wrapper.
+- User reiterated: "commit at appropriate intervals and keep a detailed diary as you work, according to the format in the diary skill". Continued the same milestone and recorded its commit hash here.
