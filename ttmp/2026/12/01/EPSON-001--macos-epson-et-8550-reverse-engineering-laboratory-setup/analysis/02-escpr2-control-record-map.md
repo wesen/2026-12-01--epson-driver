@@ -9,13 +9,24 @@ Topics:
 DocType: analysis
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://containers/escpr2-capture/Dockerfile
+      Note: Builds the offline ARM64 ESC/P-R2 capture image.
+    - Path: repo://containers/escpr2-capture/extract_linux_filter_input.c
+      Note: Adapts retained CUPS raster input to the Linux Epson filter.
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
+      Note: Records Step 33 byte-level protocol results.
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
+      Note: Runs the network-isolated native protocol capture harness.
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
+
+
 
 # ESC/P-R2 ET-8550 control-record map
 
@@ -34,9 +45,11 @@ document uses two independently readable pieces of evidence:
   an ET-8550. It defines the frame boundaries and named fields of observed
   ESC/P-R2 records.
 
-This establishes **record ownership and field layout**. It does not yet prove
-that every field's numeric meaning is identical to the macOS Print Layout PPD,
-nor does it provide a complete, printable raster job.
+This establishes **record ownership and field layout**. An offline native
+capture now also proves the Linux driver's concrete `q-setq` encoding for
+brightness, contrast, and saturation. It does not yet prove that every field's
+numeric meaning is identical to the macOS Print Layout PPD, nor has any of
+these native streams been sent to the physical printer.
 
 ## Framing
 
@@ -53,9 +66,9 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 
 | Print Layout/macOS control | ESC/P-R2 record and field | Evidence | Status |
 | --- | --- | --- | --- |
-| Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | `EscprCommandPSetq`, `EscprCommandQSetq` | Field known; macOS scale/selection path unverified |
-| Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | same | Field known; scale unverified |
-| Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | same | Field known; scale unverified |
+| Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | decoder plus native differential captures | `q-setq` confirmed as signed `i8`; Linux `-25`, `0`, and `25` captured. macOS path unverified |
+| Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
+| Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
 | Cyan (`EPIJ_Cyan`) | `p-setq.R_Adjustment` is the candidate complement channel | PPD semantics plus `p-setq` RGB fields | Candidate; sign and calibration require a capture |
 | Magenta (`EPIJ_Mage`) | `p-setq.G_Adjustment` is the candidate complement channel | same | Candidate; sign and calibration require a capture |
 | Yellow (`EPIJ_Yell`) | `p-setq.B_Adjustment` is the candidate complement channel | same | Candidate; sign and calibration require a capture |
@@ -76,9 +89,9 @@ ColorPlane:u8
 LUT:u8
 GammaCorrect:u16be
 PrintDuty:u8
-Brightness:u8
-Contrast:u8
-Saturation:u8
+Brightness:i8
+Contrast:i8
+Saturation:i8
 R_Adjustment:u8
 G_Adjustment:u8
 B_Adjustment:u8
@@ -115,13 +128,51 @@ MaxOpticalDensity:u32be
 HighlightPoint:u64be
 ```
 
+## Offline native differential capture
+
+`scripts/22-capture-linux-escpr2.sh` builds the pinned ARM64 Linux filter in
+the local `epson-escpr2-capture:local` Docker image and runs it with
+`--network none`. The source is copied to a temporary container directory and
+the only input is the captured 720-dpi, 5952-by-7752 RGB Print Layout raster
+from job 2921. It writes the complete ESC/P-R2 stream only to ignored local
+evidence under `artifacts/`; it cannot contact the printer.
+
+The filter invocation uses the ET-8550 model, `PMMATT_HIGH` quality, matte
+media, rear feed, and compression values from the Linux PPD. The neutral
+stream is 5,291,745 bytes, SHA-256
+`1b7556f9de71a1891f62f60161a4335112156dabdff85aae2ef96774eaa051b1`.
+Its first quality record is:
+
+```text
+ESC q 09 00 00 00 setq 05 02 00 00 00 00 03 00 00
+                         ^  ^  ^  ^  ^  ^  ^
+              media=5 ---+  |  |  |  |  |  color-plane=3
+                 quality=2 --+  |  |  |  +-- saturation
+                    mono=0 ----+  |  +----- contrast
+                              brightness
+```
+
+The following captures differ from the neutral stream in exactly one byte:
+
+| Linux filter arguments | Absolute zero-based stream byte | Neutral to observed byte | Meaning |
+| --- | ---: | --- | --- |
+| `25 0 0` | 129 | `00` to `19` | brightness `+25` |
+| `0 25 0` | 130 | `00` to `19` | contrast `+25` |
+| `0 0 25` | 131 | `00` to `19` | saturation `+25` |
+| `-25 0 0` | 129 | `00` to `e7` | brightness `-25` as two's-complement signed byte |
+
+The decoder displays `e7` as unsigned 231, but the paired negative differential
+capture establishes that the wire representation is signed two's-complement.
+This is a native ESC/P-R2 field mapping, not an AirPrint raster inference.
+
 ## Consequence for the current CLI
 
 The local renderer is a practical AirPrint fallback, but it is not the
-protocol-reproduction endpoint. The next protocol milestone is a **capture
-and decode**, using the Linux ET-8550 ESC/P-R2 driver through a localhost-only
-transport. Differential jobs can then attach observed values to these fields
-without sending a guessed ESC/P-R2 stream to the physical printer.
+protocol-reproduction endpoint. The next protocol milestone is to capture the
+remaining color/tone variables and implement a parser/encoder only for fully
+observed records. A complete generated job must then be checked against a
+controlled native fixture before it is submitted through the printer's
+advertised `application/vnd.epson.escpr` route.
 
-Until that capture exists, `epsonctl` must not claim that its local curves are
+`epsonctl` must not claim that its local curves are
 byte- or visually-equivalent to Epson Print Layout.

@@ -20,6 +20,10 @@ RelatedFiles:
       Note: |-
         Repository entry point
         documents all eight continuous local adjustments
+    - Path: repo://containers/escpr2-capture/Dockerfile
+      Note: Builds the offline ARM64 ESC/P-R2 capture image (commit 8d31ab5).
+    - Path: repo://containers/escpr2-capture/extract_linux_filter_input.c
+      Note: Adapts retained CUPS raster input to the Linux Epson filter (commit 8d31ab5).
     - Path: repo://pyproject.toml
       Note: Locked renderer dependency
     - Path: repo://tests/test_epsonctl.py
@@ -44,7 +48,9 @@ RelatedFiles:
         local shadow and highlight rendering for the working AirPrint path
         implements locally effective CMY controls for AirPrint after complete loopback evidence
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
-      Note: records evidence-backed ET-8550 control-field map
+      Note: |-
+        records evidence-backed ET-8550 control-field map
+        Records observed q-setq bytes.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -75,12 +81,15 @@ RelatedFiles:
       Note: Loopback-only trusted-filter Apple raster capture
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/21-inspect-apple-raster.py
       Note: Reproducible Apple UNIRAST header inspector
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
+      Note: Runs the network-isolated native protocol capture harness (commit 8d31ab5).
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2305,3 +2314,138 @@ Added Epson's Linux ESC/P-R2 driver source as a pinned submodule and mapped the 
 
 - Frame: `ESC`, class byte, little-endian parameter length, four-byte ASCII record name, parameters.
 - No native protocol bytes were sent to the physical printer in this step.
+
+## Step 33: Capture native ET-8550 ESC/P-R2 brightness, contrast, and saturation records
+
+Built Epson's pinned ARM64 Linux ESC/P-R2 filter in a local Docker container
+and ran controlled differential captures from the retained Print Layout raster.
+The capture harness produced full native printer-language streams offline and
+proved the actual wire bytes for brightness, contrast, and saturation.
+
+### Prompt Context
+
+**User prompt (verbatim):** "so we're not mapping this to epson ctrl protocol stuff?"
+
+**Assistant interpretation:** Move beyond an option/PPD map and attach the
+requested controls to observed ESC/P-R2 bytes.
+
+**Inferred user intent:** Ensure the eventual CLI speaks the Epson protocol
+where evidence supports it, instead of treating local AirPrint rendering as
+the destination.
+
+**Commit (code):** `8d31ab59ba4341ffc00093bfafddb7a739bb9b12` — "Capture native ESC/P-R2 control streams"
+
+### What I did
+
+- Added a reproducible Debian capture container and a CUPS-raster input
+  extractor in `containers/escpr2-capture/`.
+- Added `scripts/22-capture-linux-escpr2.sh`. It copies the pinned Linux
+  driver source to a temporary container directory, builds its ARM64 filter,
+  accepts a captured CUPS raster, and stores the resulting ESC/P-R2 stream
+  under ignored `artifacts/`.
+- Forced every container invocation to use `--network none`; the script only
+  mounts this repository and does not configure CUPS or discover printers.
+- Used the captured 5952x7752, 720-dpi RGB Print Layout raster from job 2921
+  as identical input for neutral, brightness `+25`, contrast `+25`, saturation
+  `+25`, and brightness `-25` filter runs.
+- Decoded each stream with the pinned `escpr2-tools` model and compared every
+  output byte against the 5,291,745-byte neutral stream.
+
+### Why
+
+- macOS Epson Driver 13.51 crashes before it emits a native stream, so it
+  cannot establish a protocol mapping by itself.
+- A known Linux ET-8550 filter is the safest available serializer: it yields
+  real ESC/P-R2 grammar while the network-isolated harness prevents accidental
+  physical output.
+
+### What worked
+
+- The neutral stream has SHA-256
+  `1b7556f9de71a1891f62f60161a4335112156dabdff85aae2ef96774eaa051b1`.
+- Its `q-setq` record decodes to `MediaTypeID=5`, `PrintQuality=2`, RGB color
+  plane 3, and zero brightness, contrast, and saturation.
+- Each positive control run differs from neutral in exactly one byte:
+  brightness byte 129, contrast byte 130, and saturation byte 131 all change
+  from `00` to `19` (`+25`).
+- The negative brightness run changes only byte 129 from `00` to `e7`. This
+  proves a signed two's-complement byte (`-25`) despite the external decoder
+  displaying its unsigned representation, 231.
+- The filter received the same extracted 138,419,714-byte RGB input for every
+  run (SHA-256
+  `75d302cde6eb0db3124643cdfc8fe708cb4adb40800a76dc00ff9b1043490a30`).
+
+### What didn't work
+
+- The first filter invocation printed its usage text because this Linux build
+  enables its private RHV2 argument form. The correct invocation has three
+  trailing values—compression `3`, line `16`, and color space `0`—after
+  `Quietmode`; the harness now supplies them.
+- The old autotools project requests `aclocal-1.15`, while current Debian
+  provides 1.16. The capture image supplies a narrowly scoped compatibility
+  symlink. Its configure output also reports obsolete Autoconf macros and the
+  C compiler reports pre-existing implicit-declaration warnings; the emitted
+  filter ran and produced deterministic output.
+
+### What I learned
+
+- Brightness, contrast, and saturation are not merely possible ESC/P-R2
+  fields: the known-good ET-8550 Linux filter writes them into `q-setq` in
+  byte order immediately after `ColorMono`.
+- The Linux filter's public `-50..50` range uses signed 8-bit wire values.
+  The macOS UI uses `-25..25`; the matching numeric values are now plausible
+  but remain unproven until a macOS native stream can be captured.
+- The direct color controls have an evidence path independent of the prior
+  CUPS boundary findings. Those showed that the macOS color tokens occur after
+  AirPrint rasterization; these new fixtures show where three controls live in
+  Epson's native protocol.
+
+### What was tricky to build
+
+- The source tree must be copied out of the repository mount before
+  `configure`, and its prebuilt architecture archive and `.la` file must be
+  copied into the out-of-tree build tree. A normal top-level `make` also enters
+  an absent packaging target, so the harness builds only the library and
+  filter targets it needs.
+- The external decoder's command dictionary keys include framing bytes rather
+  than the human-readable `q-setq` string, so the evidence code selects the
+  key suffix and documents the actual raw record separately.
+
+### What warrants a second pair of eyes
+
+- Review the exact Linux-filter argument tuple against Epson's source and PPD
+  before treating media/quality identifiers as a general ET-8550 table.
+- A protocol engineer should independently parse the first control records
+  and verify the byte offsets before an encoder is allowed to modify a stream.
+
+### What should be done in the future
+
+- Create isolated fixture captures for the CMY and shadow/highlight controls;
+  their candidate `p-setq` and `q-setb` fields are documented but not yet
+  observed in a native stream.
+- Add a narrow, test-covered ESC/P-R2 parser for these fixtures, then compare
+  encoder output to the captured controls byte-for-byte.
+- Do not send generated native streams to the physical printer until their
+  framing, raster, and IPP submission behavior are validated against an
+  observed complete job.
+
+### Code review instructions
+
+- Inspect `containers/escpr2-capture/Dockerfile`,
+  `containers/escpr2-capture/extract_linux_filter_input.c`, and
+  `scripts/22-capture-linux-escpr2.sh`; confirm `--network none` is fixed in
+  the invocation.
+- Run script 22 against the retained CUPS raster with the four documented
+  adjustment vectors, then decode `q-setq` and compare each output to neutral.
+- Read `analysis/02-escpr2-control-record-map.md` for provenance and exact
+  byte-level results. Artifacts intentionally remain ignored because each
+  capture is 138–300 MB.
+
+### Technical details
+
+- Wire header: `1b 71 09 00 00 00 73 65 74 71` is `ESC q`, parameter length
+  9 (little endian), then `setq`.
+- Neutral payload: `05 02 00 00 00 00 03 00 00`.
+- Positive brightness payload byte: `19`; negative brightness payload byte:
+  `e7`.
+- No native ESC/P-R2 stream was transmitted to the physical printer.

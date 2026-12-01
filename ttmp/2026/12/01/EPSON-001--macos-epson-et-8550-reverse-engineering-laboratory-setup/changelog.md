@@ -256,3 +256,13 @@ Pinned the ET-8550 ESC/P-R2 Linux driver source and mapped color, tone, media, a
 ### Related Files
 
 - analysis/02-escpr2-control-record-map.md — protocol map; .gitmodules:pinned source; reference/01-diary.md:Step 32
+
+## 2026-12-01
+
+Step 33: captured native ESC/P-R2 q-setq brightness, contrast, and saturation control bytes from the pinned ET-8550 Linux filter in a network-isolated container (commit 8d31ab5).
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/containers/escpr2-capture/Dockerfile — Reproducible isolated build image.
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md — Differential byte evidence.
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh — Offline protocol capture harness.
