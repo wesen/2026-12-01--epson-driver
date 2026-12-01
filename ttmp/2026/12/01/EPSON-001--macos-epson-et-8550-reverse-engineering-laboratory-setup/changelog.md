@@ -197,3 +197,12 @@ Added a tested submit command that invokes only a validated plan and requires --
 
 - tests/test_epsonctl.py — Submission safety tests
 - tools/epsonctl.py — Confirmed plan submission
+
+## 2026-12-01 - Step 25: verify physical CLI image print
+
+Submitted the locally rendered RGB image through the AirPrint queue with epsonctl; job 2926 finished page 1 and the queue returned to idle.
+
+### Related Files
+
+- tools/epsonctl.py — Confirmed render-plan-submit CLI path
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Physical AirPrint verification

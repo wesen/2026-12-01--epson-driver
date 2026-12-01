@@ -1780,3 +1780,68 @@ This makes the tool operational while retaining an explicit boundary between ren
 
 - `submit` returns CUPS stdout/stderr and return code in JSON after an explicit confirmation.
 - README example uses `EPSON_ET_8550_Series_2`, the existing AirPrint queue, as the presently working image transport.
+
+## Step 25: Verify a physical CLI image print through AirPrint
+
+Validated the complete CLI path with a real image print. The locally rendered RGB PNG was planned with the named photo ticket, submitted through `epsonctl submit` to the known working AirPrint queue, and observed to finish page 1 before the queue returned to idle.
+
+This proves the current tool can render and physically print an image from the command line. It does not prove that AirPrint honors Epson-only `EPIJ_*` fields; the vendor queue still needs independent recovery and validation for those controls.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation: print to the Epson by CLI with Print Layout-like controls)
+
+**Assistant interpretation:** Execute one bounded physical image test through the established working image transport to validate the CLI's actual end-to-end behavior.
+
+**Inferred user intent:** Confirm that the growing tool is not only a planner or capture harness but can produce a real image print.
+
+### What I did
+
+- Submitted `/private/tmp/epsonctl-render.png`, the prior local RGB render, through `epsonctl` to `EPSON_ET_8550_Series_2` with `--confirm-submit`.
+- Used the `photo-matte-adobe-rgb` plan so the exact ticket was recorded in the CLI output.
+- Polled CUPS after submission and after a short wait.
+
+### Why
+
+- The existing AirPrint queue is independently known to complete image jobs, so it provides a safe verification of the new CLI boundary without invoking the crashing vendor raster filter.
+
+### What worked
+
+- `epsonctl` returned CUPS request `EPSON_ET_8550_Series_2-2926` with return code 0.
+- CUPS reported `Finished page 1.` while job 2926 was printing.
+- The next status poll reported `printer EPSON_ET_8550_Series_2 is idle.`, which verifies completion rather than merely queue acceptance.
+
+### What didn't work
+
+- No vendor-driver submission was attempted. The AirPrint driver may ignore Epson-specific ticket keys such as `EPIJ_Medi` and `EPIJ_CCor`, so this print does not validate their physical effect.
+
+### What I learned
+
+- The CLI’s local renderer, plan validator, explicit submission guard, and CUPS integration form a working image-printing path.
+- The tool now has a practical fallback backend for ordinary images while vendor protocol/color fidelity is still under investigation.
+
+### What was tricky to build
+
+- CUPS return code 0 proves only acceptance; polling to the queue's idle state after `Finished page 1.` was needed to establish completed delivery.
+
+### What warrants a second pair of eyes
+
+- Review the actual printed page for visual quality. CUPS status proves delivery, not visual/color fidelity.
+- Review whether a future submission command should report queued versus completed state separately, or provide a `--wait` option.
+
+### What should be done in the future
+
+- Add CUPS job-status polling to the CLI.
+- Add a controlled printed comparison between an unadjusted and locally adjusted image, then capture/document the visual result.
+- Continue reverse engineering the vendor pipeline to validate the EPIJ-specific media/color settings rather than relying on AirPrint behavior.
+
+### Code review instructions
+
+- Inspect the recorded job identifier and CUPS status evidence in this step.
+- Confirm the command used `EPSON_ET_8550_Series_2`, not the vendor queue, and that `--confirm-submit` was present.
+
+### Technical details
+
+- Input: `/private/tmp/epsonctl-render.png` (512×576 RGB PNG from Step 23).
+- Job ID: `EPSON_ET_8550_Series_2-2926`.
+- Queue state transitions observed: printing with `Finished page 1.` → idle.
