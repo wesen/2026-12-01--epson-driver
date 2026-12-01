@@ -9,3 +9,5 @@
 Next experiment: inspect the Epson initialization path and copied queue metadata read-only, then decide whether to supply missing setup state or implement an IPP capability-emulating destination. Avoid repeated identical crashing invocations.
 
 User priority: image printing. Next check Epson Software Updater for compatible driver 13.51 and focus on image submissions/Print Layout. PNG job 2912 also stalled; no more identical PDF probes.
+
+Print Layout can load and process a known JPEG, but it binds to the registered physical Epson queue and does not expose the copied research queue distinctly. The next capture design should preserve the registered device identity while redirecting transport, or interpose below Print Layout's queue selection. Driver 13.51 is confirmed by Epson Software Updater but awaits explicit acceptance of Epson's license agreement; firmware OP09QA remains out of scope.

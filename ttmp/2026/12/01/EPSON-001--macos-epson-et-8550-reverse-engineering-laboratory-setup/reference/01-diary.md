@@ -20,12 +20,15 @@ RelatedFiles:
       Note: Bounded live discovery and attributes query
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/07-image-capture-probe.py
       Note: Bounded image probe and cleanup
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/08-compare-cups-queues.py
+      Note: Read-only evidence for Print Layout queue identity investigation
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -354,3 +357,78 @@ Checked official Epson listings and exact crash-symbol searches, then switched t
 - Lookup date: 2026-12-01. No physical printing and no driver replacement performed.
 
 **Commit for Steps 4–5:** 609f43f — Record native capture experiments and prioritize bounded image probes.
+
+## Step 6: Exercise Epson Print Layout without reaching the physical printer
+
+Confirmed Epson's own updater offers driver 13.51 for the installed ET-8550, then exercised Epson Print Layout with image inputs. Print Layout rejected the small synthetic PNG but successfully loaded a known JPEG and started generating print data, establishing that its image workflow is operational under the installed 13.50 driver.
+
+The Print Layout printer chooser showed the registered Epson device but did not expose the copied capture queue as a distinct destination. I disabled the physical Epson queue before submission, observed job 2913 land there, canceled it, and restored the original queue state. No physical print occurred.
+
+### Prompt Context
+
+**User prompt (verbatim):** "i think the normal drivers might be a bit wonky, so be sure to work with epson print layout in the future too"
+
+**User prompt (verbatim):** "continue"
+
+**Assistant interpretation:** Treat Epson Print Layout as a first-class experimental path, check the confirmed driver update, and continue with bounded image tests.
+
+**Inferred user intent:** Get photo printing working through Epson's intended application without getting stuck on generic PDF behavior.
+
+### What I did
+- Opened Epson Software Updater, selected the installed ET-8550, and confirmed Driver and Utilities 13.51 (74.1 MB) plus a separate firmware OP09QA update (38.0 MB).
+- Unchecked firmware and initiated only the driver update. The updater displayed Epson's end-user license agreement; I canceled rather than accept a legal agreement on the user's behalf. No installation occurred.
+- Copied the deterministic lab PNG to `/Users/manuel/Pictures/epson-et8550-lab-gradient.png` so Print Layout's native file chooser could reach it.
+- Selected the PNG in Print Layout; the dialog closed but the application retained `Image not loaded.`
+- Loaded the existing `/Users/manuel/Pictures/ProgramWithAI.jpg`. Print Layout rendered it, reported 24 ppi at US Letter, and enabled printing.
+- Opened Print Layout's printer dropdown. It showed the registered EPSON ET-8550 Series rather than a distinguishable ET8550_Research destination.
+- Disabled the physical EPSON_ET_8550_Series queue, enabled the loopback research queue, and started a fresh capture service before clicking Print.
+- Observed `Sending print data` in Print Layout and CUPS job `EPSON_ET_8550_Series-2913` on the disabled physical queue. Capture output remained empty.
+- Canceled job 2913, paused ET8550_Research, stopped the capture service, re-enabled the physical Epson queue, and verified Brother_HL_L2460DW remained the default.
+
+### Why
+- Print Layout may use Epson-specific setup and image processing missing from generic Preview or direct CUPS submissions.
+- Disabling the physical queue before submission made the ambiguous printer chooser safe to test.
+
+### What worked
+- Epson Software Updater directly confirms 13.51 is compatible with this installed ET-8550.
+- Print Layout 1.5.9 loaded a JPEG and proceeded into its print-data generation path.
+- The disabled physical queue prevented device output while revealing the exact CUPS destination chosen by Print Layout.
+- Cleanup restored the production Epson queue to enabled and idle, left the research queue paused, and retained the Brother default.
+
+### What didn't work
+- The generated 256×256 RGB PNG was rejected with `Image not loaded.`; the same application accepted the existing JPEG.
+- Print Layout did not expose ET8550_Research by its capture-only description. Selecting the apparent alternate duplicate still produced job `EPSON_ET_8550_Series-2913`.
+- `artifacts/captures/print-layout-001/transport.flows` remained zero bytes because Print Layout did not target the loopback queue.
+- Driver 13.51 was not installed because proceeding required accepting Epson's license agreement.
+
+### What I learned
+- Print Layout's image path is functional under 13.50; the earlier generic PNG queue stall does not describe all Epson image workflows.
+- Print Layout appears to bind to Epson's registered printer identity, not merely any queue using the Epson PPD.
+- Redirecting Print Layout likely requires preserving the registered queue/device metadata or interposing below its queue selection.
+- Script 08 confirmed the native production and research PPD files are byte-identical (SHA256 `b95c6427b35723301ed6fb7fab7f2b03a017a6914fba91afac228de400e31053`) and report the same make/model and printer type. Queue name, printer-info, device URI, state, and live marker data are the significant observed differences.
+
+### What was tricky to build
+- Print Layout exposes almost no custom controls through accessibility. File selection and printer selection required screenshot-verified coordinate interaction.
+- The printer dropdown displayed duplicate model labels without queue identifiers. Disabling the physical queue before submission converted that ambiguity into a safe observation instead of risking a print.
+
+### What warrants a second pair of eyes
+- Determine whether Print Layout selects by CUPS queue name, device UUID, dnssd identity, or Epson private metadata before changing queue transport.
+- Confirm whether the synthetic PNG lacks metadata or format properties required by Print Layout; its rejection should not be generalized to normal PNG photographs.
+
+### What should be done in the future
+- Obtain the user's acceptance decision for Epson's license agreement, then install driver 13.51 alone and repeat the JPEG test.
+- Design a reversible redirection of the registered Epson queue while preserving its identity, with the physical device disabled or unreachable throughout the test.
+- Keep firmware OP09QA separate from driver work.
+- After the Mac is unlocked, temporarily replace only the registered production queue's device URI with the loopback AppSocket URI, capture one Print Layout JPEG job, and restore the exact DNS-SD URI immediately.
+
+### Code review instructions
+- Start with PROGRESS.md and OPEN_QUESTIONS.md for the updated experimental boundary.
+- Run script 08 to refresh the read-only queue comparison; its report is written under ignored `artifacts/queue-comparisons/`.
+- Inspect ignored `artifacts/captures/print-layout-001/session.json`; its empty flow file confirms no loopback connection.
+- Verify current state with `lpstat -p EPSON_ET_8550_Series -p ET8550_Research -o EPSON_ET_8550_Series -o ET8550_Research -d`.
+
+### Technical details
+- Installed filter version after the experiment: 13.50 (`CFBundleShortVersionString` and `CFBundleVersion`).
+- Offered updater versions: Driver and Utilities 13.51; firmware OP09QA. Firmware remained unchecked.
+- Final state: EPSON_ET_8550_Series enabled and idle; ET8550_Research disabled; no queued Epson jobs; Brother_HL_L2460DW default.
+- The follow-up redirect experiment could not start because Computer Use reported: `The Mac is locked and automatic unlock could not unlock it.` No queue mutation was made after that report.

@@ -11,3 +11,5 @@
 M0 is substantially established. M1 is **not complete**: the transport sink works, but no native Epson stream has yet been captured. This is a TCP fallback, not a full IPP virtual printer.
 
 Image priority: RGB PNG job 2912 also stalled without bytes and was canceled. Script 07 retains the bounded probe. Epson Europe lists 13.51 (20-Nov-2026), newer than installed 13.50; compatibility and fix remain unverified. Further PDF-specific retries deferred.
+
+Print Layout follow-up: Epson Software Updater confirms Driver and Utilities 13.51 for this installed ET-8550. Firmware OP09QA is separately offered and was left untouched. The driver install reached Epson's license agreement and was canceled without acceptance, so installed filters remain 13.50. Print Layout 1.5.9 rejected the synthetic PNG but loaded an existing JPEG and began sending job 2913. The job targeted the physical `EPSON_ET_8550_Series` queue, which had been disabled first; the job was canceled before the queue was restored. Print Layout did not expose `ET8550_Research` as a distinct destination, and the capture remained empty.
