@@ -63,6 +63,8 @@ RelatedFiles:
       Note: Step 42 offline static ESC/Page S04 ColorControl fixture encoder and decoder.
     - Path: repo://tests/test_escpage_s04.py
       Note: Step 42 static frame, CMY offset, and sign regression coverage.
+    - Path: repo://tests/test_macos_command_path.py
+      Note: Step 43 ET-8550 PPD-to-command-manager selection coverage.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
       Note: |-
         records evidence-backed ET-8550 control-field map
@@ -109,6 +111,8 @@ RelatedFiles:
       Note: Loopback-only native Epson filter capture harness for future CMY differential fixtures.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/25-analyze-macos-cmy-path.py
       Note: Reproducible static analysis of the installed macOS CMY command path.
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/26-analyze-et8550-command-path.py
+      Note: Step 43 reproducible ET-8550 command-manager selection analysis.
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
@@ -3256,3 +3260,118 @@ the direct ET-8550 protocol path untouched.
   `SetESCPageS04CommandHeader`.
 - Complete static frame: `1d 32 34 65 70 73 7b 49 4b` followed by parameters
   1 through 23; parameters 17–19 lie at absolute frame bytes 25–27.
+
+## Step 43: Prove the ET-8550's selected CMY path is ESC/P-R `p-setq`
+
+Resolved the model-family question left by the generic S04 trace. The ET-8550
+does not select the S04 manager; its selected ESC/P-R Lv5 manager writes CMY
+into the three `p-setq` adjustment bytes after all.
+
+### Prompt Context
+
+**User prompt (verbatim):** "in the worst case i'll reinstall stuff or we can clean up later"
+
+**Assistant interpretation:** Continue with reversible static analysis and
+retain the findings as scripts and documentation; do not leave temporary CUPS
+state or alter the active physical job.
+
+**Inferred user intent:** Make progress toward native CMY control rather than
+stopping at an interesting but unproven universal-driver branch.
+
+### What I did
+
+- Read the installed ET-8550 PPD and its model-selected machine bundle,
+  `EP20C0605W.data`. Its binary plist declares `CommandType = 3`.
+- Disassembled `CJobManager::InitializeCommandManager` and recovered the
+  current driver dispatch: command type 3 constructs
+  `CConsumerESCPRLv5CommandManager`; `CESCPageS04CommandManager` is a
+  separate type-8 branch.
+- Followed `CConsumerESCPRLv5CommandManager::SendPageQualityCommand` into
+  `CESCPRPageQuality`. Its constructor emits `ESC p 0c 00 00 00 setq`; its
+  `SetColorOption` reads the six ticket settings and writes the native
+  adjustment bytes.
+- Added `scripts/26-analyze-et8550-command-path.py` and tests to make the PPD
+  → machine data → command-manager selection repeatable.
+- Extended `tools/escprctl.py` to patch the now-proven CMY fields in all
+  complete `p-setq` records. The patcher is offline only.
+
+### Why
+
+- The previous S04 frame was faithfully recovered but belonged to an
+  unselected implementation in Epson's universal framework. The real answer
+  must be tied to the ET-8550 PPD's selected machine bundle.
+- A static end-to-end trace can validate offsets and sign without risking a
+  direct physical job while the existing printer job remains active.
+
+### What worked
+
+- The model selector reports `CConsumerESCPRLv5CommandManager`, and its
+  symbols for `SendPageQualityCommand` and `CESCPRPageQuality` are present in
+  the installed ARM64 framework.
+- `CESCPRPageQuality::InitializeClass` creates a 22-byte command consisting
+  of the 10-byte ESC/P-R header and 12-byte `p-setq` payload.
+- `SetColorOption` writes brightness, contrast, saturation at absolute bytes
+  16–18, then Cyan, Magenta, and Yellow at absolute bytes 19–21. Those are
+  payload offsets 6–11, matching the existing decoder's B/C/S and R/G/B
+  fields.
+- CMY is explicitly negated before storage, so a `+25, -25, 0` slider tuple
+  is `e7 19 00`. The new patcher produces that value for every page-quality
+  record. `16 passed in 0.02s`.
+
+### What didn't work
+
+- No native byte stream was captured from the macOS vendor filter. This proof
+  comes from the model-selected serializer rather than a live differential
+  trace.
+- No physical output was attempted. The direct native image CLI still uses
+  local CMY rendering until a reviewed fixture is ready for the guarded
+  submission command.
+
+### What I learned
+
+- The initial Linux `p-setq` layout was structurally right, but it needed the
+  macOS model selection trace to turn its R/G/B fields into an ET-8550-native
+  CMY mapping.
+- The S04 `K` command is real code in the installed universal library but is
+  not a valid ET-8550 inference. Keeping it as a separate fixture records the
+  distinction and prevents cross-family injection.
+
+### What was tricky to build
+
+- `CommandType` is an integer in a binary plist, and the manager choice is an
+  ARM64 jump-table branch. The PPD machine-bundle link is what ties those two
+  opaque resources to the ET-8550 model.
+- `SetESCPRParameter` indices are absolute command offsets, not payload
+  offsets. Subtracting the 10-byte ESC/P-R header explains the p-setq field
+  positions exactly.
+
+### What warrants a second pair of eyes
+
+- Review the `ColorManagement` and `ColorControlEnableOnNCA` guards in
+  `SetColorOption` before assuming every Print Layout color mode emits CMY
+  bytes. The patcher is sound for a p-setq stream that contains the fields;
+  the precise app-mode gating remains a capture target.
+- Review the generated native fixture before the next physical test, since
+  static placement does not verify device acceptance by itself.
+
+### What should be done in the future
+
+- Add a guarded `epson_native` CMY option that calls `escprctl` only after a
+  generated ESC/P-R stream has been inspected and the active printer job is
+  no longer blocking new output.
+- Submit a neutral and one-axis CMY fixture through the existing guarded IPPS
+  path, then compare physical behavior and job completion before expanding to
+  the other Print Layout options.
+
+### Code review instructions
+
+- Run `uv run python ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/26-analyze-et8550-command-path.py`; it should report command type 3, ESC/P-R Lv5, and `s04_selected: false`.
+- Run `uv run pytest tests/test_macos_command_path.py tests/test_macos_cmy_analysis.py tests/test_escprctl.py tests/test_escpage_s04.py`.
+- Create a temporary 12-byte p-setq payload and run `tools/escprctl.py patch --cyan 25 --magenta=-25 --yellow 0`; inspect the final three payload bytes as `e7 19 00`.
+
+### Technical details
+
+- Selected serializer call sites are `0xa2354` for the manager send method,
+  `0xa7c1c` for p-setq construction, and `0xa818c` for the CMY/tonal setter.
+- The p-setq frame begins at absolute offset 0: CMY parameters 19–21 map to
+  payload offsets 9–11 because the ESC/P-R header is ten bytes long.

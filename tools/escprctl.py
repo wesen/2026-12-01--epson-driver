@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Inspect observed ESC/P-R2 `setq` records; patch only confirmed q-setq bytes.
+"""Inspect observed ESC/P-R2 `setq` records and patch confirmed control bytes.
 
 This is intentionally narrow. It recognizes the 9-byte quality record emitted
 by the pinned ET-8550 Linux filter and preserves every other byte of the job.
-It decodes the structural layout of `p-setq` records so captured CMY candidates
-can be compared, but it never encodes or patches those unverified fields.  It
-does not submit data to a printer.
+It also patches CMY bytes in `p-setq`, which the installed ET-8550 macOS
+driver's active ESC/P-R Lv5 command manager statically proves. It does not
+submit data to a printer.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ QUALITY_LENGTH = 9
 PAGE_QUALITY_HEADER = b"\x1bp\x0c\x00\x00\x00setq"
 PAGE_QUALITY_LENGTH = 12
 ADJUSTMENT_OFFSETS = {"brightness": 3, "contrast": 4, "saturation": 5}
+CMY_OFFSETS = {"cyan": 9, "magenta": 10, "yellow": 11}
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,7 @@ class QualityRecord:
 
 @dataclass(frozen=True)
 class PageQualityRecord:
-    """A structural decode of `ESC p ... setq`; CMY values remain unverified."""
+    """A decode of the macOS driver's active ESC/P-R page-quality command."""
 
     offset: int
     color_mono: int
@@ -133,6 +134,36 @@ def patch_quality(data: bytes, *, brightness: int | None = None,
     return bytes(output)
 
 
+def bounded_cmy(value: int, name: str) -> int:
+    if not -25 <= value <= 25:
+        raise ValueError(f"{name} must be between -25 and 25 for the macOS Epson CMY slider")
+    return value
+
+
+def patch_page_quality(data: bytes, *, cyan: int | None = None,
+                       magenta: int | None = None, yellow: int | None = None) -> bytes:
+    """Patch every proven macOS CMY field in complete `p-setq` records.
+
+    The ET-8550 macOS driver constructs this record with absolute command
+    offsets 19, 20, and 21 (payload offsets 9, 10, and 11) and stores each
+    slider as ``(-slider) mod 256``.  Applying every record keeps a
+    multi-page stream internally consistent.
+    """
+    requested = {"cyan": cyan, "magenta": magenta, "yellow": yellow}
+    if all(value is None for value in requested.values()):
+        raise ValueError("at least one p-setq CMY adjustment is required")
+    records = page_quality_records(data)
+    if not records:
+        raise ValueError("macOS CMY p-setq record not found")
+    output = bytearray(data)
+    for record in records:
+        payload_offset = record.offset + len(PAGE_QUALITY_HEADER)
+        for name, value in requested.items():
+            if value is not None:
+                output[payload_offset + CMY_OFFSETS[name]] = (-bounded_cmy(value, name)) & 0xff
+    return bytes(output)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="complete ESC/P-R2 stream to inspect")
@@ -140,6 +171,9 @@ def main() -> int:
     parser.add_argument("--brightness", type=int, help="native q-setq value (-50..50)")
     parser.add_argument("--contrast", type=int, help="native q-setq value (-50..50)")
     parser.add_argument("--saturation", type=int, help="native q-setq value (-50..50)")
+    parser.add_argument("--cyan", type=int, help="native p-setq CMY slider (-25..25)")
+    parser.add_argument("--magenta", type=int, help="native p-setq CMY slider (-25..25)")
+    parser.add_argument("--yellow", type=int, help="native p-setq CMY slider (-25..25)")
     parser.add_argument("command", choices=("inspect", "inspect-page", "patch"))
     args = parser.parse_args()
     data = args.input.read_bytes()
@@ -152,12 +186,25 @@ def main() -> int:
     if args.output is None:
         parser.error("patch requires --output")
     try:
-        output = patch_quality(data, brightness=args.brightness, contrast=args.contrast, saturation=args.saturation)
+        has_quality = any(value is not None for value in (args.brightness, args.contrast, args.saturation))
+        has_cmy = any(value is not None for value in (args.cyan, args.magenta, args.yellow))
+        if not has_quality and not has_cmy:
+            raise ValueError("at least one q-setq or p-setq adjustment is required")
+        output = data
+        if has_quality:
+            output = patch_quality(output, brightness=args.brightness, contrast=args.contrast, saturation=args.saturation)
+        if has_cmy:
+            output = patch_page_quality(output, cyan=args.cyan, magenta=args.magenta, yellow=args.yellow)
     except ValueError as exc:
         parser.error(str(exc))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(output)
-    print(json.dumps({"input": str(args.input), "output": str(args.output), "quality": asdict(quality_record(output))}, sort_keys=True))
+    result = {"input": str(args.input), "output": str(args.output)}
+    if has_quality:
+        result["quality"] = asdict(quality_record(output))
+    if has_cmy:
+        result["page_quality"] = [asdict(record) for record in page_quality_records(output)]
+    print(json.dumps(result, sort_keys=True))
     return 0
 
 

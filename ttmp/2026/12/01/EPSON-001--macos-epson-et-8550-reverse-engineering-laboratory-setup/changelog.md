@@ -321,3 +321,15 @@ Recovered the macOS driver's 32-byte ESC/Page S04 SetColorControl frame and adde
 - reference/01-diary.md — Step 42 static serializer trace
 - tests/test_escpage_s04.py — Frame and CMY sign regression tests
 - tools/escpage_s04.py — Offline static S04 ColorControl fixture encoder and decoder
+
+## 2026-12-01 - Prove selected ET-8550 CMY p-setq path
+
+Traced the ET-8550 PPD machine bundle through CommandType 3 to its ESC/P-R Lv5 manager. The selected CESCPRPageQuality serializer writes CMY to p-setq payload offsets 9 through 11 with the recovered negated-slider encoding; added an offline patcher and static selection analyzer.
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — Corrected native CMY mapping
+- reference/01-diary.md — Step 43 evidence trail
+- scripts/26-analyze-et8550-command-path.py — Model-selected manager analyzer
+- tests/test_escprctl.py — CMY offset and sign regression tests
+- tools/escprctl.py — Offline p-setq CMY patcher
