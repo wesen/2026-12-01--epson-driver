@@ -82,3 +82,13 @@ def test_inspect_apple_raster_reads_observed_geometry(tmp_path):
     result = apple_raster.inspect(capture)
     assert result["observed_width_pixels"] == 6120
     assert result["observed_height_pixels"] == 7920
+
+
+def test_render_image_applies_cyan_as_red_reduction(tmp_path):
+    from PIL import Image
+    source = tmp_path / "source.png"
+    output = tmp_path / "output.png"
+    Image.new("RGB", (1, 1), (200, 100, 50)).save(source)
+    result = epsonctl.render_image(source, output, cyan=25)
+    assert result["adjustments"]["cyan"] == 25
+    assert Image.open(output).getpixel((0, 0)) == (136, 100, 50)

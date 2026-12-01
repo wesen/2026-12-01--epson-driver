@@ -14,6 +14,7 @@ import re
 import sys
 from collections import OrderedDict
 from pathlib import Path
+from PIL import Image, ImageEnhance
 
 
 DEFAULT_PPD = Path("/etc/cups/ppd/EPSON_ET_8550_Series.ppd")
@@ -99,6 +100,34 @@ def print_plan(queue: str, input_file: Path, settings: list[str], options: dict[
     return {"queue": queue, "input": str(input_file), "preset": preset, "settings": selected, "lp_args": lp_args, "submission": "not submitted (dry run)"}
 
 
+def bounded_adjustment(value: int, name: str) -> int:
+    if not -25 <= value <= 25:
+        raise ValueError(f"{name} must be between -25 and 25")
+    return value
+
+
+def render_image(input_file: Path, output_file: Path, brightness: int = 0, contrast: int = 0,
+                 saturation: int = 0, cyan: int = 0, magenta: int = 0, yellow: int = 0) -> dict[str, object]:
+    """Render deterministic local adjustments; this is not Epson's proprietary LUT."""
+    values = {"brightness": brightness, "contrast": contrast, "saturation": saturation,
+              "cyan": cyan, "magenta": magenta, "yellow": yellow}
+    for name, value in values.items():
+        bounded_adjustment(value, name)
+    with Image.open(input_file) as source:
+        image = source.convert("RGB")
+        image = ImageEnhance.Brightness(image).enhance(1 + brightness / 100)
+        image = ImageEnhance.Contrast(image).enhance(1 + contrast / 100)
+        image = ImageEnhance.Color(image).enhance(1 + saturation / 100)
+        offsets = (-round(cyan * 255 / 100), -round(magenta * 255 / 100), -round(yellow * 255 / 100))
+        channels = [channel.point(lambda value, offset=offset: max(0, min(255, value + offset)))
+                    for channel, offset in zip(image.split(), offsets)]
+        image = Image.merge("RGB", channels)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        image.save(output_file)
+    return {"input": str(input_file), "output": str(output_file), "adjustments": values,
+            "note": "local RGB adjustment; not a claim of Epson LUT equivalence"}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ppd", type=Path, default=DEFAULT_PPD)
@@ -106,15 +135,26 @@ def main() -> int:
     parser.add_argument("--pretty", action="store_true", help="indent JSON output")
     parser.add_argument("--queue", default="EPSON_ET_8550_Series", help="target queue used only in a print plan")
     parser.add_argument("--input", type=Path, help="image or document for a print plan; never submitted")
+    parser.add_argument("--output", type=Path, help="output image for render")
     parser.add_argument("--preset", choices=tuple(PRESETS), help="verified Epson/CUPS ticket preset for a print plan")
     parser.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE", help="validated Epson PPD setting; repeat as needed")
-    parser.add_argument("command", choices=("capabilities", "color", "profiles", "plan"))
+    for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow"):
+        parser.add_argument(f"--{name}", type=int, default=0, help="local RGB adjustment (-25..25) for render")
+    parser.add_argument("command", choices=("capabilities", "color", "profiles", "plan", "render"))
     args = parser.parse_args()
     if not args.ppd.is_file():
         parser.error(f"PPD not found: {args.ppd}")
 
     manifest = parse_ppd(args.ppd)
-    if args.command == "profiles":
+    if args.command == "render":
+        if args.input is None or args.output is None:
+            parser.error("render requires --input and --output")
+        try:
+            output = render_image(args.input, args.output, args.brightness, args.contrast, args.saturation,
+                                  args.cyan, args.magenta, args.yellow)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+    elif args.command == "profiles":
         output: object = {"profiles": installed_profiles(args.profile_dir)}
     elif args.command == "plan":
         if args.input is None:

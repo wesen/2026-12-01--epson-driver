@@ -39,3 +39,16 @@ mode, tonal adjustments, CMY controls, media/source, and print-quality choices.
 submitting a job; the vendor raster filter crash remains under investigation.
 `photo-matte-adobe-rgb` is the captured 720 dpi Letter photo ticket, including
 the paper-geometry fields that a simple list of color choices omits.
+
+## Local adjustment render
+
+Render an adjusted RGB image before planning or capturing a job:
+
+```sh
+uv run python tools/epsonctl.py --input image.jpg --output adjusted.png \
+  --brightness 5 --contrast 4 --saturation -3 --cyan 2 render
+```
+
+The renderer implements a documented local RGB adjustment model for the
+six `-25..25` manual controls. It is not a claim that Epson's proprietary LUT
+or Print Layout color output has been reproduced.

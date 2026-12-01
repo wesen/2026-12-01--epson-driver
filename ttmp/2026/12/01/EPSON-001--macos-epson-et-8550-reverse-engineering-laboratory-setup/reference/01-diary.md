@@ -16,16 +16,20 @@ RelatedFiles:
       Note: Driver 13.51 comparison and final safe queue state
     - Path: repo://README.md
       Note: Repository entry point
+    - Path: repo://pyproject.toml
+      Note: Locked renderer dependency
     - Path: repo://tests/test_epsonctl.py
       Note: |-
         Fixture coverage for vendor PPD parsing
         Planner validation coverage
         Preset ticket coverage
+        Renderer adjustment coverage
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
         Validated non-submitting Epson print-plan CLI
         Captured high-quality photo ticket preset and strict validation
+        Local deterministic image adjustment renderer
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -60,6 +64,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1640,3 +1645,69 @@ The preset is intentionally evidence-based: it includes the exact resolution and
 
 - The captured ticket evidence is job 2925 and `artifacts/cups-pwg-baseline/20261201-02/` (ignored local evidence).
 - `Resolution` and `printer-resolution` are both set to `720x720dpi`; `PageSize`, `EPIJ_PageSize`, and `EPIJ_PageRegion` are all `Letter`.
+
+## Step 23: Add deterministic local image adjustments
+
+Added `epsonctl render`, which creates an adjusted local RGB image before any print planning or submission. It supports the six manual adjustment axes exposed by the Epson PPD: brightness, contrast, saturation, cyan, magenta, and yellow, all bounded to Epson's `-25..25` range.
+
+This is a deliberately separate rendering model, not an assertion that Epson's proprietary color LUT has been reverse engineered. It gives the CLI a reproducible, inspectable adjustment stage while we continue comparing its output with Epson Print Layout captures.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation: "with all the color adjustments and other options from epson print layout, as a CLI tool or so")
+
+**Assistant interpretation:** Provide a real CLI-controlled rendering stage for the manual color controls, while clearly separating verified behavior from unverified Epson internals.
+
+**Inferred user intent:** Adjust photographic images from the command line before sending them through the eventual reliable printer backend.
+
+### What I did
+
+- Added Pillow as an explicit locked project dependency.
+- Added `epsonctl render --input INPUT --output OUTPUT` with brightness, contrast, saturation, cyan, magenta, and yellow arguments.
+- Used Pillow enhancement operators for the first three controls and a documented channel-offset model for CMY: positive cyan reduces red, positive magenta reduces green, and positive yellow reduces blue.
+- Added a unit test proving cyan `25` reduces a red channel from 200 to 136 while retaining green/blue.
+
+### Why
+
+- The vendor driver exposes these controls, but its final filter crashes in the Print Layout path. A local render stage lets the CLI own visible adjustments independently of that unresolved backend.
+- Pinning Pillow makes the renderer reproducible in the repository’s `uv` environment.
+
+### What worked
+
+- `uv run pytest tests/test_epsonctl.py` passed six tests.
+- Rendering `colorsweep.png` with brightness `5`, contrast `4`, saturation `-3`, and cyan `2` created a valid 512×576 8-bit RGB PNG.
+- Values are bounded to the same `-25..25` range listed in the Epson PPD.
+
+### What didn't work
+
+- The initial locked environment did not include Pillow. `uv add 'pillow>=10.4,<11'` resolved and installed `pillow==10.4.0`; the host-global Pillow installation was not used as the project dependency.
+
+### What I learned
+
+- We can make the CLI useful for controlled photo adjustments before the vendor protocol/backend is fully recovered.
+- The remaining fidelity question is calibration: matching Epson’s LUT requires pixel comparisons against controlled Print Layout outputs, not merely matching option names.
+
+### What was tricky to build
+
+- Epson's CMY controls describe driver behavior, not a published RGB transform. The implementation exposes its simple channel-offset rule in code and output metadata so it cannot be mistaken for an exact emulation.
+
+### What warrants a second pair of eyes
+
+- Review the local CMY mapping and brightness/contrast/saturation scaling before relying on it for color-critical prints.
+- Review whether the renderer should gain ICC source/destination transforms before a real submission backend is enabled.
+
+### What should be done in the future
+
+- Produce paired local captures with one adjustment changed at a time to empirically fit Epson's adjustment transfer functions.
+- Add ICC-aware rendering and a capture-first submission mode after those comparisons.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Run the README render example and inspect the JSON note; it must say the model is not a claim of Epson LUT equivalence.
+- Verify `render` never calls `lp`, CUPS, or network code.
+
+### Technical details
+
+- Dependency: `pillow>=10.4,<11`, locked to 10.4.0.
+- Positive CMY offsets are `round(value * 255 / 100)` subtracted from RGB's red, green, and blue channels respectively.

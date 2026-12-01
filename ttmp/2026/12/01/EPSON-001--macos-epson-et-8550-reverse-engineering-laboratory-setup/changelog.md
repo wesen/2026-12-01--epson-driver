@@ -178,3 +178,13 @@ Added the non-submitting photo-matte-adobe-rgb CLI preset, encoding the verified
 
 - tests/test_epsonctl.py — Preset validation
 - tools/epsonctl.py — Evidence-based high-quality photo print plan
+
+## 2026-12-01 - Step 23: add local image adjustments
+
+Added a test-covered non-printing RGB render stage for the six Epson-style manual adjustment axes, with Pillow pinned in the project environment.
+
+### Related Files
+
+- pyproject.toml — Pillow dependency
+- tests/test_epsonctl.py — Renderer tests
+- tools/epsonctl.py — Local adjustment renderer
