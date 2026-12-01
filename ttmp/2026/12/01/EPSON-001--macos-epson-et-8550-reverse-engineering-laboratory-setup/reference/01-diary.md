@@ -717,7 +717,7 @@ Used the installed LLVM tools and Epson's retained private symbols to map the jo
 
 - The crash happens on `CopyMode`, before any later skip-page value is read.
 - An absent `CopyMode` value alone should normally produce a null value result, so the CoreFoundation crash more likely implicates the dictionary/object supplied to the getter. That distinction remains a hypothesis until the generated dictionary is observed.
-- Epson already included a debug mechanism capable of reading `DebugParameter.xml`; using that reversible hook may be simpler than patching a signed binary.
+- Epson included a debug mechanism capable of reading `DebugParameter.xml`, but subsequent disassembly showed it only records and replays filter arguments rather than dumping the converted settings dictionary.
 
 ### What was tricky to build
 
@@ -727,12 +727,12 @@ Used the installed LLVM tools and Epson's retained private symbols to map the jo
 ### What warrants a second pair of eyes
 
 - Review the inference that the underlying dictionary/object is malformed rather than merely missing `CopyMode`; the exact CoreFoundation register state has not been reconstructed.
-- Determine the minimal valid `DebugParameter.xml` schema before enabling Epson's debug mode. Do not guess by placing arbitrary files in system cache directories.
+- Review the conclusion that `EPpdftopdfDebug` is limited to argument replay; its schema is a property-list dictionary containing an `ArgumentArray` of strings.
 
 ### What should be done in the future
 
-- Inspect `CPrefilterDebugManager::InitializeDebugSetting()` and its XML keys to derive a minimal reversible debug configuration.
-- If that hook can dump `PrintSetting.xml`, run one bounded Print Layout job through the existing safe harness and compare the resulting dictionary with `CopyMode` expectations.
+- Do not enable `EPpdftopdfDebug`; it cannot dump the print-setting dictionary and would only replay saved arguments.
+- Compare safely available historical job metadata or test a fresh vendor queue registration before considering lower-level instrumentation.
 - Prefer repairing the generated ticket or queue state over modifying the signed raster filter.
 
 ### Code review instructions
@@ -747,3 +747,72 @@ Used the installed LLVM tools and Epson's retained private symbols to map the jo
 - Function start: `0x10000cc6c`; first getter call: `0x10000cca4`; return address: `0x10000cca8`; return offset: `0x3c`.
 - Debug path construction: Epson cache → `IJPrinter` → `EPpdftopdfDebug` → `DebugParameter.xml`.
 - Printer state was unchanged throughout this step.
+
+## Step 11: Prove a working AirPrint image path
+
+Submitted the existing 256×256 RGB gradient fixture once through the ET-8550's driverless queue. Job 2918 reached the backend, completed, and returned the queue to idle. This supplies a usable image-printing path while the Epson Print Layout filter defect remains isolated.
+
+### Prompt Context
+
+**User prompt (verbatim):** "it's just a printer"
+
+**Assistant interpretation:** Stop expanding the reverse-engineering toolchain and prioritize a simple working print path.
+
+**Inferred user intent:** Get images onto paper now while retaining the Print Layout investigation for its richer photo controls.
+
+### What I did
+
+- Read the current CUPS state and confirmed `EPSON_ET_8550_Series_2` is enabled, idle, and points to the same physical ET-8550 DNS-SD service as the vendor queue.
+- Read its driverless options: RGB color, normal/high quality, photo and plain media types, multiple paper sizes, and normal ET-8550 sources.
+- Submitted `rgb-gradient.png` as job 2918 with `PageSize=Letter`, `MediaType=stationery`, `InputSlot=main`, `ColorModel=RGB`, normal quality, one-sided output, and fit-to-page.
+- Observed the job enter `job-printing`, then disappear from the active queue. CUPS reported the printer idle at 15:29:43.
+- Added script 12, which prints the exact command by default and requires `--submit` before it creates a physical job.
+
+### Why
+
+- AirPrint avoids both Epson 13.51 filters implicated in the crash while retaining the printer's exposed media, source, quality, and color controls.
+- A successful control distinguishes a working printer/network path from the broken Epson vendor-filter path.
+
+### What worked
+
+- CUPS accepted job 2918 immediately and sent it through the physical AirPrint queue.
+- The job completed in approximately 21 seconds and left no active queue entry.
+- The vendor Epson queue, research queue, default printer, and firmware were unchanged.
+
+### What didn't work
+
+- The first sandboxed `lpstat` call returned `Bad file descriptor`; the previously approved host-access CUPS read worked normally.
+- This does not make Epson Print Layout work because Print Layout remains bound to the vendor queue and its raster filter still crashes.
+
+### What I learned
+
+- The physical ET-8550, network discovery, IPPS path, and driverless image pipeline are operational.
+- The failure boundary is specifically Epson's vendor filter/ticket path rather than the printer or ordinary image transport.
+
+### What was tricky to build
+
+- The two queues share the same device URI and differ in their PPD/filter path. Queue identity therefore matters more than network destination.
+- A reusable helper must not print merely because it is invoked; script 12 makes submission explicit with `--submit`.
+
+### What warrants a second pair of eyes
+
+- Confirm the physical page rendered the expected RGB gradient and used the intended main-tray Letter sheet; CUPS completion proves delivery, not visual quality.
+- Compare AirPrint photo-media color with Print Layout only after the vendor path is repaired.
+
+### What should be done in the future
+
+- Use the AirPrint queue for immediate image printing with explicit media and source settings.
+- Keep Print Layout work focused on repairing or replacing the malformed print-ticket dictionary; do not change transport code.
+- Test photo paper only with the actual loaded media, matching size, media type, and source.
+
+### Code review instructions
+
+- Run script 12 without `--submit`; verify it prints a plan and creates no CUPS job.
+- Inspect the command for the chosen page, media, source, RGB, quality, and one-sided settings before any future submission.
+
+### Technical details
+
+- Job: `EPSON_ET_8550_Series_2-2918`, 182272 CUPS bytes.
+- Source fixture: 256×256 RGB PNG, 181319 bytes.
+- Completion: queue idle at Tue Dec 1 15:29:43 2026.
+- Final state: vendor and AirPrint Epson queues enabled/idle; no active Epson jobs; research queue paused; Brother remains default.

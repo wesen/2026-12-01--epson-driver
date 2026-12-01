@@ -72,3 +72,12 @@ Step 10: localized the raster crash to the first skip-page dictionary lookup, `C
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/PROGRESS.md — Static crash localization
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/OPEN_QUESTIONS.md — Narrowed repair question
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/11-analyze-skip-page-settings.py — Read-only symbol and disassembly analyzer
+
+
+## 2026-12-01
+
+Step 11: established a working RGB image path through the existing ET-8550 AirPrint queue; job 2918 completed and returned the queue to idle. Added a plan-by-default submission script.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/12-airprint-image.py — Reproducible driverless image submission
