@@ -248,3 +248,11 @@ Verified magenta and yellow, joining brightness, contrast, saturation, and cyan:
 ### Related Files
 
 - reference/01-diary.md — Step 31 records loopback jobs 2932-2933
+
+## 2026-12-01 - Map ET-8550 controls to ESC/P-R2 records
+
+Pinned the ET-8550 ESC/P-R2 Linux driver source and mapped color, tone, media, and quality controls to p-setq, q-setq, and q-setb protocol fields. Encoder values remain deliberately untransmitted until captured.
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — protocol map; .gitmodules:pinned source; reference/01-diary.md:Step 32

@@ -4,3 +4,6 @@
 [submodule "upstream/gutenprint"]
 	path = upstream/gutenprint
 	url = https://github.com/sliedes/gutenprint.git
+[submodule "upstream/epson-inkjet-printer-escpr2"]
+	path = upstream/epson-inkjet-printer-escpr2
+	url = https://github.com/mark-nicholson/epson-inkjet-printer-escpr2.git

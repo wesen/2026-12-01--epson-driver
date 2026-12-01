@@ -10,6 +10,8 @@ DocType: reference
 Intent: long-term
 Owners: []
 RelatedFiles:
+    - Path: repo://.gitmodules
+      Note: pins the Epson ESC/P-R2 Linux driver source used for protocol mapping
     - Path: repo://OPEN_QUESTIONS.md
       Note: Revised pre-backend investigation boundary
     - Path: repo://PROGRESS.md
@@ -41,6 +43,8 @@ RelatedFiles:
         Opt-in paper-specific Epson ICC rendering
         local shadow and highlight rendering for the working AirPrint path
         implements locally effective CMY controls for AirPrint after complete loopback evidence
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
+      Note: records evidence-backed ET-8550 control-field map
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -77,6 +81,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2244,3 +2249,59 @@ Completed the remaining one-variable captures for `EPIJ_Mage` and `EPIJ_Yell`. L
 ### Technical details
 
 - Epson PPD aliases: `EPIJ_Mage` is magenta and `EPIJ_Yell` is yellow; each uses integer values from `-25` to `25`.
+
+## Step 32: Move from PPD controls to ESC/P-R2 record mapping
+
+Added Epson's Linux ESC/P-R2 driver source as a pinned submodule and mapped the ET-8550's color controls to the ESC/P-R2 control records decoded by the existing ET-8550-focused `escpr2-tools` submodule.
+
+### Prompt Context
+
+**User prompt (verbatim):** "so we're not mapping this to epson ctrl protocol stuff?"
+
+**Assistant interpretation:** Redirect the work from the AirPrint fallback toward actual Epson printer-language control records.
+
+**Inferred user intent:** Build a CLI that can eventually produce the printer's native settings rather than only locally pre-rendered approximations.
+
+### What I did
+
+- Pinned `mark-nicholson/epson-inkjet-printer-escpr2` at `e2fb36940ad842ecca8757f8b3a40486f05dd2a3` as `upstream/epson-inkjet-printer-escpr2`.
+- Confirmed its ET-8550 PPD and public job-attribute headers cover the target model, media/quality choices, and signed brightness/contrast/saturation attributes.
+- Cross-referenced its target model with `escpr2-tools` record decoder and wrote `analysis/02-escpr2-control-record-map.md`.
+
+### Why
+
+- The current macOS vendor filter crashes before emitting printer language; reverse engineering cannot stop at CUPS options if native control is the goal.
+- The printer itself advertises `application/vnd.epson.escpr`, and the Linux ET-8550 driver plus record decoder supply a concrete protocol route.
+
+### What worked
+
+- The record map identifies `p-setq` (brightness, contrast, saturation, RGB adjustments, gamma/LUT), `q-setq` (media, quality, color, B/C/S), and `q-setb` (shadow/highlight/density) as the relevant ESC/P-R2 structures.
+
+### What didn't work
+
+- The bundled Linux serializer is a precompiled archive; reading its headers and PPD does not establish macOS-to-ESC/P-R2 numeric equivalence or constitute a safe full print stream.
+
+### What I learned
+
+- The protocol does have fields for the requested controls. The immediate missing evidence is not a hypothetical command language, but ET-8550-specific values captured from a known-good ESC/P-R2 job.
+
+### What was tricky to build
+
+- Several records contain context fields whose values cannot safely be invented. A valid printer job requires framing, page/raster content, and model-specific metadata beyond the adjustment field itself.
+
+### What warrants a second pair of eyes
+
+- Verify the candidate CMY-to-RGB complement mapping and signed-byte treatment with differential ESC/P-R2 captures before transmitting an encoded control record.
+
+### What should be done in the future
+
+- Build or run the Linux ET-8550 ESC/P-R2 filter against a localhost-only sink, decode baseline and one-variable jobs, then add an encoder only after record values are observed.
+
+### Code review instructions
+
+- Review the pinned `.gitmodules` entry and the record-evidence boundaries in `analysis/02-escpr2-control-record-map.md`.
+
+### Technical details
+
+- Frame: `ESC`, class byte, little-endian parameter length, four-byte ASCII record name, parameters.
+- No native protocol bytes were sent to the physical printer in this step.

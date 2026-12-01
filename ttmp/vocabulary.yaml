@@ -11,6 +11,10 @@ topics:
       description: Evidence-based protocol and binary analysis
     - slug: macos
       description: macOS host tools and applications
+    - slug: escpr
+      description: Epson ESC/P-R and ESC/P-R2 printer-language protocol research
+    - slug: protocol
+      description: Binary printer protocol framing, mapping, and capture analysis
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes
