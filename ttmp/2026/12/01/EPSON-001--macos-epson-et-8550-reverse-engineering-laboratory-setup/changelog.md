@@ -215,3 +215,12 @@ Added optional bounded polling of the exact CUPS job id, with explicit completed
 
 - tests/test_epsonctl.py — Polling test
 - tools/epsonctl.py — Exact-job CUPS polling
+
+## 2026-12-01 - Step 27: add explicit Epson ICC rendering
+
+Added opt-in source-to-printer ICC transforms with embedded destination profile output, verified locally with the installed ET-8550 Matte profile.
+
+### Related Files
+
+- tests/test_epsonctl.py — ICC renderer tests
+- tools/epsonctl.py — ICC-aware local renderer

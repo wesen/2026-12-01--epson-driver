@@ -26,6 +26,7 @@ RelatedFiles:
         Renderer adjustment coverage
         Submission guard coverage
         Job completion polling coverage
+        ICC renderer validation
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -34,6 +35,7 @@ RelatedFiles:
         Local deterministic image adjustment renderer
         Explicitly confirmed validated CUPS submission boundary
         Bounded exact-job CUPS completion polling
+        Opt-in paper-specific Epson ICC rendering
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -68,6 +70,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1912,3 +1915,70 @@ The result is intentionally conservative: `completed` requires CUPS' completed-j
 
 - The poll uses `lpstat -W not-completed -o JOB` followed by `lpstat -W completed -o JOB` when the job leaves the active set.
 - Timeout is bounded by the caller's integer `--wait-seconds` and uses one-second poll intervals.
+
+## Step 27: Add opt-in explicit Epson ICC rendering
+
+Extended the local renderer with optional source and printer ICC profile paths. When a printer profile is supplied, the renderer transforms the RGB image with Pillow's LittleCMS integration and embeds the destination profile in the output PNG.
+
+The transform is opt-in because a profile-managed file can interact differently with AirPrint, ColorSync, and the vendor driver. The generated file and its tagged profile are verified locally, but its printed color result still needs a controlled physical comparison.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation: Print Layout-like color controls from a CLI)
+
+**Assistant interpretation:** Add a real profile-managed color path using Epson's installed paper-specific ICC assets.
+
+**Inferred user intent:** Select a paper-specific Epson profile in the CLI rather than relying solely on approximate manual RGB controls.
+
+### What I did
+
+- Added `--source-profile` and `--printer-profile` to `epsonctl render`.
+- Defaulted an absent source profile to sRGB.
+- Used `ImageCms.profileToProfile()` for RGB conversion and embedded the destination ICC bytes in the output.
+- Rendered the sample image with the installed ET-8550 Matte profile and verified the output tag using `sips -g profile`.
+- Added test coverage for default sRGB metadata and missing-profile rejection.
+
+### Why
+
+- The ET-8550 driver installation provides paper-specific ICC profiles; explicit use is a stronger color-management foundation than UI option names alone.
+- Recording profile paths in JSON makes a render auditable and reproducible.
+
+### What worked
+
+- `uv run pytest tests/test_epsonctl.py` passed nine tests.
+- The local matte transform produced a valid RGB PNG tagged `EPSON ET-8550 L8180 Series Matte`.
+- The renderer reported the exact installed profile path and default source `sRGB` in JSON.
+
+### What didn't work
+
+- No physical ICC-managed print was made in this step. The output profile is verified in the file, but physical gamut/driver behavior remains unverified.
+
+### What I learned
+
+- Pillow/LittleCMS can transform into the installed ET-8550 paper profiles while retaining RGB output, which gives the CLI a usable profile-managed rendering branch.
+- Embedding a printer profile could cause a downstream driver or ColorSync layer to apply a second transform, so the print path must be tested with a controlled target before being considered color accurate.
+
+### What was tricky to build
+
+- A profile transform is distinct from merely embedding a profile. The renderer performs the transform first and then writes the destination profile bytes into the PNG.
+
+### What warrants a second pair of eyes
+
+- Review intent and black-point policy before color-critical use; the initial transform uses Pillow's default LittleCMS settings.
+- Review whether the output should be tagged with a printer profile when sent through AirPrint, versus retained as sRGB and handed to ColorSync.
+
+### What should be done in the future
+
+- Print a controlled target through both the sRGB and explicit-matte paths, then compare against Print Layout output on the same paper.
+- Add rendering intent and profile-selection presets after that comparison.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Run the README ICC render example and verify `sips -g profile` reports the named Epson profile.
+- Confirm missing profile paths fail before output is written.
+
+### Technical details
+
+- Sample profile: `/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources/EPSON ET-8550 L8180 Series Matte.icc`.
+- The transform uses Pillow `ImageCms` with default sRGB source when `--source-profile` is absent.

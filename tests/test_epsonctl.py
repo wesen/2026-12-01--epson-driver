@@ -93,6 +93,19 @@ def test_render_image_applies_cyan_as_red_reduction(tmp_path):
     result = epsonctl.render_image(source, output, cyan=25)
     assert result["adjustments"]["cyan"] == 25
     assert Image.open(output).getpixel((0, 0)) == (136, 100, 50)
+    assert result["source_profile"] == "sRGB"
+
+
+def test_render_image_rejects_missing_printer_profile(tmp_path):
+    from PIL import Image
+    source = tmp_path / "source.png"
+    Image.new("RGB", (1, 1)).save(source)
+    try:
+        epsonctl.render_image(source, tmp_path / "out.png", printer_profile=tmp_path / "missing.icc")
+    except ValueError as exc:
+        assert "printer profile not found" in str(exc)
+    else:
+        raise AssertionError("missing profile accepted")
 
 
 def test_submit_plan_requires_confirmation_and_runs_validated_args(monkeypatch):

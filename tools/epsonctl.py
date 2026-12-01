@@ -16,7 +16,7 @@ import sys
 import time
 from collections import OrderedDict
 from pathlib import Path
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageCms, ImageEnhance
 
 
 DEFAULT_PPD = Path("/etc/cups/ppd/EPSON_ET_8550_Series.ppd")
@@ -109,7 +109,8 @@ def bounded_adjustment(value: int, name: str) -> int:
 
 
 def render_image(input_file: Path, output_file: Path, brightness: int = 0, contrast: int = 0,
-                 saturation: int = 0, cyan: int = 0, magenta: int = 0, yellow: int = 0) -> dict[str, object]:
+                 saturation: int = 0, cyan: int = 0, magenta: int = 0, yellow: int = 0,
+                 source_profile: Path | None = None, printer_profile: Path | None = None) -> dict[str, object]:
     """Render deterministic local adjustments; this is not Epson's proprietary LUT."""
     values = {"brightness": brightness, "contrast": contrast, "saturation": saturation,
               "cyan": cyan, "magenta": magenta, "yellow": yellow}
@@ -124,9 +125,19 @@ def render_image(input_file: Path, output_file: Path, brightness: int = 0, contr
         channels = [channel.point(lambda value, offset=offset: max(0, min(255, value + offset)))
                     for channel, offset in zip(image.split(), offsets)]
         image = Image.merge("RGB", channels)
+        profile_bytes = None
+        if printer_profile is not None:
+            if not printer_profile.is_file():
+                raise ValueError(f"printer profile not found: {printer_profile}")
+            source = ImageCms.getOpenProfile(str(source_profile)) if source_profile else ImageCms.createProfile("sRGB")
+            destination = ImageCms.getOpenProfile(str(printer_profile))
+            image = ImageCms.profileToProfile(image, source, destination, outputMode="RGB")
+            profile_bytes = destination.tobytes()
         output_file.parent.mkdir(parents=True, exist_ok=True)
-        image.save(output_file)
+        image.save(output_file, icc_profile=profile_bytes)
     return {"input": str(input_file), "output": str(output_file), "adjustments": values,
+            "source_profile": str(source_profile) if source_profile else "sRGB",
+            "printer_profile": str(printer_profile) if printer_profile else None,
             "note": "local RGB adjustment; not a claim of Epson LUT equivalence"}
 
 
@@ -164,6 +175,8 @@ def main() -> int:
     parser.add_argument("--queue", default="EPSON_ET_8550_Series", help="target queue used only in a print plan")
     parser.add_argument("--input", type=Path, help="image or document for a print plan; never submitted")
     parser.add_argument("--output", type=Path, help="output image for render")
+    parser.add_argument("--source-profile", type=Path, help="optional source ICC profile for render")
+    parser.add_argument("--printer-profile", type=Path, help="optional output ICC profile for render")
     parser.add_argument("--confirm-submit", action="store_true", help="allow the submit command to invoke lp")
     parser.add_argument("--wait-seconds", type=int, default=0, help="after submit, poll this job for at most N seconds")
     parser.add_argument("--preset", choices=tuple(PRESETS), help="verified Epson/CUPS ticket preset for a print plan")
@@ -181,7 +194,7 @@ def main() -> int:
             parser.error("render requires --input and --output")
         try:
             output = render_image(args.input, args.output, args.brightness, args.contrast, args.saturation,
-                                  args.cyan, args.magenta, args.yellow)
+                                  args.cyan, args.magenta, args.yellow, args.source_profile, args.printer_profile)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
     elif args.command == "profiles":
