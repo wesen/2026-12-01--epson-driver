@@ -36,6 +36,8 @@ RelatedFiles:
         Job completion polling coverage
         ICC renderer validation
         tests the local tone curve
+    - Path: repo://tests/test_escprctl.py
+      Note: Step 34 regression coverage (commit c78ecce).
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -47,6 +49,8 @@ RelatedFiles:
         Opt-in paper-specific Epson ICC rendering
         local shadow and highlight rendering for the working AirPrint path
         implements locally effective CMY controls for AirPrint after complete loopback evidence
+    - Path: repo://tools/escprctl.py
+      Note: Step 34 observed-record inspector and patcher (commit c78ecce).
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
       Note: |-
         records evidence-backed ET-8550 control-field map
@@ -89,6 +93,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2449,3 +2454,95 @@ the destination.
 - Positive brightness payload byte: `19`; negative brightness payload byte:
   `e7`.
 - No native ESC/P-R2 stream was transmitted to the physical printer.
+
+## Step 34: Add a bounded native quality-record inspector and patcher
+
+Added a small protocol utility that operates only on the exact `q-setq` record
+observed in Step 33. It creates a controlled bridge from recorded bytes to a
+future native job test without claiming to be a general ESC/P-R2 encoder.
+
+### Prompt Context
+
+**User prompt (verbatim):** (same as Step 32)
+
+**Assistant interpretation:** Turn the observed control mapping into a safe,
+reviewable tool for changing only proven fields in known-good streams.
+
+**Inferred user intent:** Build toward Epson-native output while retaining
+byte-level control and a clear evidence boundary.
+
+**Commit (code):** `c78eccee5cfa0eba14590c92b80334ae295d7fe0` — "Add observed ESC/P-R2 quality patcher"
+
+### What I did
+
+- Added `tools/escprctl.py` with `inspect` and `patch` commands.
+- Recognized only `ESC q`, length 9, `setq`; parsing requires exactly one such
+  record and converts the three observed adjustment bytes to signed integers.
+- Restricted patch values to the Linux filter's observed `-50..50` range and
+  left all unrelated stream bytes unchanged.
+- Added four synthetic tests for decoding, byte-local changes, malformed
+  streams, duplicate records, missing values, and range rejection.
+- Patched the neutral full stream with `--contrast 25` and confirmed an exact
+  byte-for-byte match with the separately produced contrast fixture.
+
+### Why
+
+- Hand-assembling a native job would introduce too many unobserved fields.
+  Patching only a recorded field in an otherwise verified stream gives a
+  narrow next experiment with an exact expected result.
+
+### What worked
+
+- `uv run pytest tests/test_escprctl.py tests/test_epsonctl.py` passed all 14
+  tests.
+- The neutral capture reads as media ID 5, quality 2, RGB color plane 3, and
+  zero B/C/S at stream offset 116.
+- The patched contrast fixture is exactly identical to the independently
+  generated Epson Linux-filter output, proving the field offset and mutation
+  logic for that control.
+
+### What didn't work
+
+- The first dynamic test import failed because Python's dataclass decorator
+  needs its module registered in `sys.modules`: `AttributeError: 'NoneType'
+  object has no attribute '__dict__'`. Registering the dynamically loaded
+  module before `exec_module` fixed the test harness.
+
+### What I learned
+
+- The `q-setq` record begins at stream offset 116, while its brightness,
+  contrast, and saturation payload bytes are offsets 129, 130, and 131.
+- A fixture-preserving patcher can be validated stronger than a parser alone:
+  one generated result equals an independently generated native stream.
+
+### What was tricky to build
+
+- ESC/P-R2 data can contain ESC-like bytes after the control preamble. The
+  utility does not attempt a broad stream scan; it looks for the complete,
+  length-qualified observed header and rejects ambiguity, avoiding accidental
+  changes in raster data.
+
+### What warrants a second pair of eyes
+
+- Review whether a future job can legally contain more than one `q-setq`
+  record. This initial utility intentionally rejects that case rather than
+  choose one without evidence.
+
+### What should be done in the future
+
+- Capture CMY and tone records, then extend the parser only after their
+  headers, types, and byte locations are observed.
+- Test a known-good captured native stream through an IPP submission path only
+  after preserving the stream and job attributes for comparison.
+
+### Code review instructions
+
+- Review `tools/escprctl.py` constants, `quality_record`, and `patch_quality`.
+- Run `uv run pytest tests/test_escprctl.py tests/test_epsonctl.py`.
+- Compare a patched neutral fixture with the corresponding Linux-filter
+  fixture using `cmp`.
+
+### Technical details
+
+- Header: `1b 71 09 00 00 00 73 65 74 71`; payload offsets 3–5 are signed B/C/S.
+- This tool does not submit to CUPS or the printer.

@@ -14,6 +14,10 @@ RelatedFiles:
       Note: Builds the offline ARM64 ESC/P-R2 capture image.
     - Path: repo://containers/escpr2-capture/extract_linux_filter_input.c
       Note: Adapts retained CUPS raster input to the Linux Epson filter.
+    - Path: repo://tests/test_escprctl.py
+      Note: Validates q-setq decoding and byte-local patching (commit c78ecce).
+    - Path: repo://tools/escprctl.py
+      Note: Inspects and patches only observed q-setq controls (commit c78ecce).
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
       Note: Records Step 33 byte-level protocol results.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
@@ -24,6 +28,7 @@ LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -173,6 +178,14 @@ remaining color/tone variables and implement a parser/encoder only for fully
 observed records. A complete generated job must then be checked against a
 controlled native fixture before it is submitted through the printer's
 advertised `application/vnd.epson.escpr` route.
+
+`tools/escprctl.py` is the first deliberately narrow protocol utility. It
+locates exactly one observed `q-setq` header, reports its signed brightness,
+contrast, and saturation fields, and can patch selected values in a complete
+captured stream. It rejects missing/duplicate records and `-50..50` out-of-
+range values, writes no printer data, and preserves every nonselected byte.
+Patching neutral `contrast=25` produced a byte-for-byte match to the
+independent Linux-filter contrast fixture.
 
 `epsonctl` must not claim that its local curves are
 byte- or visually-equivalent to Epson Print Layout.

@@ -266,3 +266,12 @@ Step 33: captured native ESC/P-R2 q-setq brightness, contrast, and saturation co
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/containers/escpr2-capture/Dockerfile — Reproducible isolated build image.
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md — Differential byte evidence.
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh — Offline protocol capture harness.
+
+## 2026-12-01
+
+Step 34: added a test-covered native q-setq inspector/patcher and reproduced the independent contrast fixture byte-for-byte (commit c78ecce).
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tests/test_escprctl.py — Parser and mutation tests.
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/escprctl.py — Bounded native control utility.
