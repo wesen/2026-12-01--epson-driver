@@ -27,3 +27,23 @@ def test_parse_ppd_keeps_vendor_option_values_and_ignores_localizations(tmp_path
         {"value": "0", "label": "Manual Settings"},
         {"value": "3", "label": "Off (No Color Adjustment)"},
     ]
+
+
+def test_print_plan_validates_epson_option_and_does_not_submit(tmp_path):
+    image = tmp_path / "image.png"
+    image.write_bytes(b"not decoded during planning")
+    options = {"EPIJ_CMat": {"choices": [{"value": "0", "label": "Manual"}, {"value": "3", "label": "Off"}]}}
+    plan = epsonctl.print_plan("ET8550_Test", image, ["EPIJ_CMat=3"], options)
+    assert plan["submission"] == "not submitted (dry run)"
+    assert plan["lp_args"] == ["lp", "-d", "ET8550_Test", "-o", "EPIJ_CMat=3", str(image)]
+
+
+def test_print_plan_rejects_unknown_option(tmp_path):
+    image = tmp_path / "image.png"
+    image.write_bytes(b"x")
+    try:
+        epsonctl.print_plan("queue", image, ["NotEpson=1"], {})
+    except ValueError as exc:
+        assert str(exc) == "unknown Epson option: NotEpson"
+    else:
+        raise AssertionError("unknown setting accepted")

@@ -17,9 +17,13 @@ RelatedFiles:
     - Path: repo://README.md
       Note: Repository entry point
     - Path: repo://tests/test_epsonctl.py
-      Note: Fixture coverage for vendor PPD parsing
+      Note: |-
+        Fixture coverage for vendor PPD parsing
+        Planner validation coverage
     - Path: repo://tools/epsonctl.py
-      Note: Read-only ET-8550 vendor PPD capability and profile manifest
+      Note: |-
+        Read-only ET-8550 vendor PPD capability and profile manifest
+        Validated non-submitting Epson print-plan CLI
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -48,6 +52,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1350,3 +1355,66 @@ The installed PPD confirms that the ET-8550 driver offers the adjustment family 
 
 - Key PPD options include `EPIJ_Medi` (media), `EPIJ_FdSo` (source), `EPIJ_Qual` (quality), `EPIJ_CMat` (color settings), `EPIJ_CCor` (mode), `EPIJ_OSColMat` (matching), and `EPIJ_Brit`/`Cont`/`Satu`/`Cyan`/`Mage`/`Yell`.
 - ET-8550 ICC profile location: `/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources/`.
+
+## Step 19: Add a validated, non-submitting Epson print plan
+
+Extended `epsonctl` with a `plan` command. It turns a user-selected image and vendor settings into the exact `lp` argument sequence, but it never executes that sequence. This creates the inspectable CLI contract needed before we route a job through either a repaired vendor pipeline or a direct protocol implementation.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation; see Step 18)
+
+**Assistant interpretation:** Build the CLI progressively while preserving the no-unreviewed-print invariant.
+
+**Inferred user intent:** Be able to express Epson Print Layout-style output settings on the command line and later submit them reliably.
+
+### What I did
+
+- Added `epsonctl plan --input FILE --set OPTION=VALUE ...`.
+- Validated every requested option and value against the active PPD manifest before producing a plan.
+- Emitted JSON with queue, input, settings, exact `lp` arguments, and the explicit status `not submitted (dry run)`.
+- Added tests for successful planning and rejection of an unknown Epson option.
+
+### Why
+
+- The CLI must reject typos and unsupported combinations before it can ever drive an expensive photo-print job.
+- Emitting a plan makes the CUPS boundary reviewable while the vendor filter crash is still unresolved.
+
+### What worked
+
+- `uv run pytest tests/test_epsonctl.py` passed all three tests.
+- A live-manifest plan for the sample PNG accepted `EPIJ_Medi=12`, `EPIJ_FdSo=0`, `EPIJ_Qual=306`, and `EPIJ_CMat=3`, producing the expected four `-o` arguments.
+- The plan explicitly selected Premium Presentation Paper Matte (`12`), rear feeder (`0`), High Quality (`306`), and no Epson color adjustment (`3`).
+
+### What didn't work
+
+- No print was submitted. This is intentional: the current vendor raster route still has the Print Layout crash and the planner has no `submit` command yet.
+
+### What I learned
+
+- The PPD values can already provide a deterministic CLI preset representation, independent of the macOS print-dialog UI.
+- A plan can request `EPIJ_CMat=3` to support an ICC-managed workflow without relying on a vendor color conversion; this is a viable initial image-printing mode once a stable transport path is chosen.
+
+### What was tricky to build
+
+- PPD choices are string-valued numeric tokens, so validation must retain exact text rather than coerce values or risk changing the driver contract.
+
+### What warrants a second pair of eyes
+
+- Review the initial profile-managed preset (`EPIJ_CMat=3`) before enabling actual submission; confirm whether a user-specified source profile should be converted externally or delegated to ColorSync.
+
+### What should be done in the future
+
+- Add named presets and a render stage that records source/profile decisions.
+- Compare the planned options with a captured normal CUPS job, then use the loopback harness to validate the full rendered job before any physical submission.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Run the README `plan` example and verify its `submission` field remains `not submitted (dry run)`.
+- Confirm `tools/epsonctl.py` contains no subprocess call.
+
+### Technical details
+
+- `plan` defaults to `EPSON_ET_8550_Series` only as a string in its emitted JSON; it neither queries nor changes the queue.
+- The planner uses the PPD's canonical `EPIJ_*` key/value pairs directly in `lp -o` positions.

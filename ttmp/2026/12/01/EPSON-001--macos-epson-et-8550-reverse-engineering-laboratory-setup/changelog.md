@@ -143,3 +143,12 @@ Added a read-only PPD parser and test that expose the installed ET-8550 driver o
 
 - tests/test_epsonctl.py — PPD parser validation
 - tools/epsonctl.py — Vendor option and ICC capability manifest
+
+## 2026-12-01 - Step 19: add validated Epson print plans
+
+Added a dry-run plan command that validates canonical Epson PPD options and emits exact lp arguments without submitting a job.
+
+### Related Files
+
+- tests/test_epsonctl.py — Planner tests
+- tools/epsonctl.py — Non-submitting Epson print planner
