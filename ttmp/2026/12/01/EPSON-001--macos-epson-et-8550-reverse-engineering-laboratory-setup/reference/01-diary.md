@@ -151,3 +151,71 @@ The offline filter experiment hit a reproducible Epson initialization crash. The
 - `git diff --check`: passed.
 - Final plan-only offline probe returned zero and listed the expected filters without executing them. Script 03 was syntax-checked; its underlying Bonjour and IPP commands were exercised individually, not through the wrapper.
 - User reiterated: "commit at appropriate intervals and keep a detailed diary as you work, according to the format in the diary skill". Continued the same milestone and recorded its commit hash here.
+
+## Step 3: Pin research sources and establish a mitmproxy capture-only path
+
+Added escpr2-tools and the experimental Gutenprint revision as Git submodules, installed a locked Python 3.12 research environment, and implemented the plan's TCP fallback. The new service sends data exclusively between loopback listeners and stores binary captures plus mitmproxy flows. Real Epson-driver compatibility remains to be tested.
+
+The user supplied the complete setup plan and existing-research survey as attachment files. Copied both verbatim into research/sources and verified matching SHA256 hashes, removing the need to retrieve or regenerate the ChatGPT material.
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok, use git submodules as appropriate. "
+
+**Additional user prompt (verbatim):** "can you access your own transcript to save the two resources I gave you to disk without having to repeat yourself?"
+
+**Assistant interpretation:** Continue the agreed capture setup, pin useful upstream projects, and preserve the supplied sources directly.
+
+**Inferred user intent:** Build a reproducible research workspace that retains the original context and avoids repeated retrieval.
+
+### What I did
+- Read both supplied source documents, including the offline capture fallback and later protocol/firmware/ink-control milestones; saved exact copies with provenance hashes.
+- Added upstream/escpr2-tools at b93bf6a070e3f8030c95334f666981f3d000abeb and upstream/gutenprint at ef2690a47e495c48bf6b61843d262f7e10f348e3.
+- Inspected upstream proxy.py, tests, dependency metadata, and Gutenprint printraw.c.
+- Created pyproject.toml and uv.lock; installed mitmproxy 12.3.1 on Python 3.12.11.
+- Implemented tools/capture_only.py and process-level capture tests.
+
+### Why
+- Upstream's proxy modifies and forwards jobs; capture-only behavior needs a separate implementation.
+- The installed macOS driver may work through CUPS despite the standalone filter crash. A loopback-only sink makes that experiment possible without a physical destination.
+
+### What worked
+- Two synthetic streams survived the real mitmproxy process exactly, including NUL, ESC, and every byte value. Saved flows independently reconstructed both payloads.
+- Reusing an output directory is rejected, protecting prior captures.
+- Seven upstream tests and two local tests passed.
+- Both source copies match their input attachment SHA256 values.
+
+### What didn't work
+- Task-reader response remained truncated; in-app ChatGPT browser was logged out. Chrome attachment returned: `Browser attachment requires a network policy. Update the Codex desktop app to the latest version and retry.` The supplied files resolved the context gap.
+- `git submodule add -b msg-20250719 ...`: `fatal: 'origin/msg-20250719' is not a commit and a branch 'msg-20250719' cannot be created from it`. Inspection showed msg-20250719 is a tag; checked it out detached and registered the existing clone.
+- Initial uv query: `failed to open file /Users/manuel/.cache/uv/sdists-v6/.git: Operation not permitted (os error 1)`. Used project-local UV_CACHE_DIR.
+- Sandboxed uv sync failed with DNS resolution error for pypi.org; approved host-access retry succeeded.
+- Initial integration test: `PermissionError: [Errno 1] Operation not permitted` on loopback bind. Approved host-access rerun passed.
+
+### What I learned
+- Upstream proxy has hard-coded IPP version checks and mutates Linux Send-Document payloads. It is not a generic, lossless, capture-only proxy.
+- Gutenprint's referenced revision is a tag, and printraw.c explicitly handles five raw channels.
+- TCP EOF identifies transport completion only; it must not be labelled a verified printer job.
+
+### What was tricky to build
+- Mitmproxy and the sink need distinct ports and graceful shutdown to flush flow evidence. The sink uses an OS-assigned loopback port; mitmproxy exposes only a fixed loopback listener.
+- Evidence paths are unique per run and capture; failed streams remain partial rather than appearing successful.
+
+### What warrants a second pair of eyes
+- Native Epson driver compatibility with AppSocket is unverified. This fallback does not implement IPP capabilities or job state.
+- Synthetic tests prove byte preservation, not correct interpretation or successful physical output.
+
+### What should be done in the future
+- Create a separate native-driver capture queue and submit a deterministic fixture through normal CUPS.
+- If native filtering still fails, inspect required macOS print parameters before more crash-producing probes.
+- Expand to an IPP virtual printer only if transport compatibility requires it.
+
+### Code review instructions
+- Start with tools/capture_only.py and tests/test_capture_only.py; verify both network addresses are loopback.
+- Run the two test commands in tools/README.md and inspect .gitmodules/gitlinks.
+- Check source provenance in research/sources/README.md.
+
+### Technical details
+- Listener: 127.0.0.1:19100. Sink: 127.0.0.1 on a dynamic port. No physical upstream parameter.
+- Capture idle timeout 30 seconds; per-connection limit 256 MiB; generated config/captures are ignored.
+- Upstream tests emitted two pyasn1/ldap3 deprecation warnings but passed.

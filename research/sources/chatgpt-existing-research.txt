@@ -1,0 +1,1416 @@
+# Reverse engineering the Epson ET-8550
+
+I found several projects that have reverse-engineered the ET-8550 itself, as well as related Epson printers.
+
+**The most significant discovery is that someone has already demonstrated direct control of the ET-8550's physical ink channels using ESC/P2, bypassing the normal ESC/P-R RGB printing pipeline.**
+
+This changes the direction of the project we discussed earlier. An independent ink-separation engine, custom halftoning, paper-specific ink limits and an independent raster image processor (RIP) appear to be considerably more achievable than I initially thought.
+
+There are three promising research paths:
+
+| Research path | Objective |
+|---|---|
+| ESC/P-R2 protocol reverse engineering | Replicate and extend Epson's official driver |
+| ESC/P2 print-engine control | Implement your own ink separation, halftoning and media engine |
+| Firmware reverse engineering | Recover internal algorithms, configuration tables and device behavior |
+
+I would pursue all three eventually, with ESC/P2 being particularly interesting for your goal of controlling the actual printing process.
+
+# 1. People who have reverse-engineered the ET-8550 itself
+
+## 1.1 Sami Liedes — direct ink-channel control and Gutenprint
+
+**This is the most important resource I found for your project.**
+
+- [Original Gutenprint discussion — feature request #743](https://sourceforge.net/p/gimp-print/feature-requests/743/?utm_source=chatgpt.com)
+- [Experimental Gutenprint ET-8550 implementation](https://github.com/sliedes/gutenprint/tree/msg-20250719?utm_source=chatgpt.com)
+- [Raw ink-channel printing implementation, printraw.c](https://github.com/sliedes/gutenprint/blob/msg-20250719/src/testpattern/printraw.c?utm_source=chatgpt.com)
+
+On July 9, 2025, Sami reported the results of experiments on his physical ET-8550.
+
+He established experimentally that:
+
+- The printer accepts uncompressed RGB through ESC/P-R when the compression mode is changed.
+- The printer also accepts ESC/P2 commands.
+- Individual physical ink colors can be printed independently.
+- Both pigment black and photo black can be used on the same page.
+- A modified Gutenprint XP-15000 driver can produce output at 1440 DPI, although nozzle alignment remained incomplete.
+
+He identified the following ESC/P2 color identifiers:
+
+| Physical ink | Decimal identifier | Hexadecimal |
+|---|---:|---:|
+| Pigment black | 0 | `0x00` |
+| Magenta | 1 | `0x01` |
+| Cyan | 2 | `0x02` |
+| Yellow | 4 | `0x04` |
+| Gray | 16 | `0x10` |
+| Photo black | 64 | `0x40` |
+
+These are experimentally reported ESC/P2 identifiers, not ESC/P-R2 media or color-mode identifiers. [sourceforge.net](https://sourceforge.net/p/gimp-print/feature-requests/743/?utm_source=chatgpt.com)
+
+### Why this is such a significant finding
+
+You potentially have two distinct printing architectures available on the same device:
+
+```text
+                 ET-8550
+                    ▲
+                    │
+       ┌────────────┴─────────────┐
+       │                          │
+    ESC/P-R2                   ESC/P2
+       ▲                          ▲
+       │                          │
+  RGB raster               Physical ink planes
+       ▲                          ▲
+       │                     Your halftoning
+       │                          ▲
+       │                     Your ink limits
+       │                          ▲
+       │                     Your ink separation
+       │                          ▲
+       └───────── Image ──────────┘
+```
+
+The left-hand path relies on Epson's existing rendering machinery.
+
+The right-hand path could allow you to implement much more of that machinery yourself.
+
+### What Sami actually built
+
+His experimental implementation derives from Gutenprint's XP-15000 driver and includes a separate program that reads a five-channel TIFF and lets Gutenprint perform the dithering.
+
+The implementation is incomplete: its normal color rendering was inaccurate, gray-channel handling was unresolved, and neither ink loading nor drop sizes had been calibrated. Nevertheless, it is a working starting point rather than just a theoretical proposal. [sourceforge.net](https://sourceforge.net/p/gimp-print/feature-requests/743/?utm_source=chatgpt.com)
+
+For the custom paper and ink-deposition mathematics you are interested in, I would study this project first.
+
+## 1.2 DerFetzer — ESC/P-R2 reverse engineering
+
+**Repository:** [DerFetzer/escpr2-tools](https://github.com/DerFetzer/escpr2-tools?utm_source=chatgpt.com)
+
+This project uses a software proxy to intercept the communication between Epson's printer driver and the ET-8550.
+
+```text
+Windows or Linux
+       │
+Official Epson driver
+       │
+       ▼
+ ESC/P-R2 proxy
+       │
+       ├── Capture
+       ├── Decode
+       ├── Compare
+       └── Modify
+       │
+       ▼
+     ET-8550
+```
+
+The developer compared print jobs produced by the Windows and Linux drivers, identified differences in the encoded settings, and reproduced some of the Windows-only functionality on Linux.
+
+Its demonstrated features include disabling automatic color correction for ICC-managed printing and enabling basic Advanced Black and White mode. It also documents a correction to the Linux driver's Velvet Fine Art media mapping. [GitHub](https://github.com/DerFetzer/escpr2-tools?utm_source=chatgpt.com)
+
+This is an excellent starting point for differential protocol analysis.
+
+## 1.3 vxhare — reverse engineering the ET-8550 firmware
+
+**Repository:** [Epson CROM Firmware Compression Format](https://github.com/vxhare/epson-crom-format?utm_source=chatgpt.com)
+
+This project investigates the actual ET-8550 firmware, rather than just the printer communication protocol.
+
+The researcher analyzed the firmware file:
+
+```text
+FWCJ21TL.rcx
+Version: 05.51.OP28P8
+```
+
+The reported firmware structure contains:
+
+```text
+Epson RCX firmware container
+│
+├── Firmware header
+├── Digital signature
+├── CROM-compressed data sections
+├── Linux kernel image
+├── SquashFS filesystems
+└── Encrypted microcontroller firmware sections
+```
+
+The researcher identified CROM as a proprietary compression format combining ideas from JPEG-style Huffman coding and LZ77 sliding-window compression.
+
+A Python decompressor is provided. The author reports successful decompression of four of the five CROM sections, with partial recovery of the remaining section. [GitHub](https://github.com/vxhare/epson-crom-format?utm_source=chatgpt.com)
+
+**This is potentially valuable for discovering Epson's internal media configuration tables, print modes, calibration data and algorithms.** However, the repository does not establish that all these structures have already been located or decoded.
+
+In particular, you should distinguish between:
+
+- Extracting compressed firmware components.
+- Understanding the data structures inside those components.
+- Disassembling the executable code that accesses them.
+- Recovering the mathematical meaning of the data.
+
+Those are four separate research problems.
+
+## 1.4 Keith Cooper — empirical investigation of ET-8550 printing behavior
+
+**Resource:** [Northlight Images ET-8550 review](https://www.northlight-images.co.uk/epson-et-8550-printer-review/?utm_source=chatgpt.com)
+
+Keith Cooper approaches the printer from the physical output side rather than the software side.
+
+His investigations into paper selection, pigment black usage, ICC profiling and black-and-white printing are useful for validating whatever you discover in the binary protocol or firmware.
+
+Finding a media identifier in the firmware tells you which configuration was selected. Measuring the resulting print tells you what that configuration actually does.
+
+You need both approaches.
+
+---
+
+# 2. Related reverse-engineering projects
+
+These projects are not all specific to the ET-8550, but their code and investigative methods are directly relevant.
+
+| Project | What it investigates | Why you should study it |
+|---|---|---|
+| [ezrec/python-epson](https://github.com/ezrec/python-epson?utm_source=chatgpt.com) | ESC/P-R implementation in Python | Small, readable reference implementation |
+| [mrnuke/epson-printer-escpr-improved](https://github.com/mrnuke/epson-printer-escpr-improved?utm_source=chatgpt.com) | Open-source Epson raster driver extensions | Native protocol encoding and adding printer models |
+| [mikel-btw/epson-l3110-driver](https://github.com/mikel-btw/epson-l3110-driver/blob/main/docs/protocol-notes.md?utm_source=chatgpt.com) | EcoTank L3110 protocol captured over USB | Detailed byte-level protocol notes |
+| [Ircama/epson_escp2](https://github.com/Ircama/epson_escp2?utm_source=chatgpt.com) | ESC/P2 encoder and decoder | Raster commands, compression and individual color selection |
+| [Ircama/epson_print_conf](https://ircama.github.io/epson_print_conf/?utm_source=chatgpt.com) | Epson device configuration and service interfaces | USB transport, status queries and configuration structures |
+| [BlackLotus/epson-stuff](https://github.com/BlackLotus/epson-stuff?utm_source=chatgpt.com) | EpsonNet protocol and firmware | Wireshark protocol dissector written in Lua |
+| [effeffe/Epson-Firmware-Reverse-Engineering](https://github.com/effeffe/Epson-Firmware-Reverse-Engineering?utm_source=chatgpt.com) | WF-2830 firmware extraction | Extracting embedded Linux filesystems |
+| [mtheuma/epson2paperless](https://github.com/mtheuma/epson2paperless/blob/main/docs/REVERSE-ENGINEERING.md?utm_source=chatgpt.com) | Epson scanner protocols | Combining Wireshark, Ghidra and Frida |
+| [phooky/EpsonCP](https://github.com/phooky/EpsonCP?utm_source=chatgpt.com) | Epson control-panel hardware | Electrical interfaces and embedded hardware investigation |
+
+Three of these deserve particularly close attention.
+
+## 2.1 Ircama's ESC/P2 encoder and decoder
+
+This implementation can generate raw raster commands, decode existing commands, handle run-length compression and extract individual raster tiles.
+
+It also documents an important physical discovery on the Epson XP-410: different ink colors are emitted by nozzle banks with different vertical offsets. Sending several colors to the same logical position without compensating for those offsets can produce physically displaced output. [GitHub](https://github.com/Ircama/epson_escp2?utm_source=chatgpt.com)
+
+That is directly relevant to the unfinished ET-8550 Gutenprint implementation.
+
+You could use the project as a starting point for writing a decoder that reconstructs the individual ink planes, carriage passes and physical dot positions from an ESC/P2 file.
+
+## 2.2 mikel-btw's L3110 driver
+
+The author documented ESC/P-R commands by examining Epson's source code and validating the results against USB captures from a physical L3110.
+
+The protocol notes include session initialization, IEEE 1284 device identification, raster transmission and binary command framing. [GitHub](https://github.com/mikel-btw/epson-l3110-driver/blob/main/docs/protocol-notes.md?utm_source=chatgpt.com)
+
+It is particularly useful as an example of how to turn a packet capture into a documented binary protocol.
+
+The L3110 is not the ET-8550, so its command parameters should not be copied blindly.
+
+## 2.3 mtheuma's Epson scanner reverse engineering
+
+Although this concerns scanning rather than printing, its methodology is excellent.
+
+The author encountered Epson communications protected by TLS and used three tools together:
+
+| Tool | Role |
+|---|---|
+| Wireshark | Observe the network communication and session structure |
+| Ghidra | Analyze the official Windows driver DLL |
+| Frida | Observe plaintext buffers inside the running driver |
+
+The combination allowed the researcher to observe data before encryption and after decryption. The protocol was subsequently reconstructed using repeatable capture fixtures. [GitHub](https://github.com/mtheuma/epson2paperless/blob/main/docs/REVERSE-ENGINEERING.md?utm_source=chatgpt.com)
+
+You can apply the same methodology to the ET-8550 printer driver if ordinary network captures do not expose sufficient information.
+
+---
+
+# 3. Existing technical documentation
+
+## 3.1 The Gutenprint developer guide
+
+**Read:** [The Developer's Guide to Gutenprint](https://gimp-print.sourceforge.io/reference-html/book1.html?utm_source=chatgpt.com)
+
+This is probably the single most useful technical manual for writing your own low-level printing engine.
+
+Its contents include:
+
+| Chapter | Relevance |
+|---|---|
+| Adding a new printer | How to define a printer model and tune its behavior |
+| ESC/P2 | Binary command formats |
+| Remote Mode | Device and mechanical configuration |
+| Weaving | Mathematical scheduling of printhead passes |
+| Weaving collisions | Avoiding overlapping or missing rows |
+| Oversampling | Producing higher output resolutions |
+| Dithering | Converting continuous ink values into discrete droplets |
+
+The manual is particularly interesting because its developers themselves reverse-engineered aspects of Epson's printing system.
+
+They developed a Perl parser, `tests/parse-escp2`, to analyze print files and implemented their own algorithmic approach to printhead weaving rather than attempting to duplicate Epson's patterns exactly. [Fossies](https://fossies.org/linux/gutenprint/doc/developer/reference-html/c1723.html?utm_source=chatgpt.com)
+
+## 3.2 Epson XP-410 programming guide
+
+**Read:** [Epson XP-410 Programming Manual](https://www.manualslib.com/manual/2263159/Epson-Xp-410.html?utm_source=chatgpt.com)
+
+Although this is an older four-color printer, the manual provides a detailed command-level specification.
+
+It covers raster transmission, print resolution, droplet-size configuration, paper path selection, media selection, print positioning, printer status and initialization sequences. [ManualsLib](https://www.manualslib.com/manual/2263159/Epson-Xp-410.html?page=19\&utm_source=chatgpt.com)
+
+This gives you a documented protocol against which to compare the undocumented behavior of the ET-8550.
+
+## 3.3 Epson ESC/P-R2 Linux source
+
+**Repository:** [Epson ESC/P-R2 driver source mirror](https://github.com/mark-nicholson/epson-inkjet-printer-escpr2?utm_source=chatgpt.com)
+
+Study the published C code and headers before disassembling anything.
+
+The distribution contains open-source portions and proprietary object code. The source provides useful names, types, enumerations and function boundaries that can guide analysis of the binary library.
+
+That significantly reduces the difficulty of reverse engineering.
+
+# 4. Tools you should use
+
+I would organize your reverse-engineering environment into six different toolchains.
+
+| Investigation | Tools |
+|---|---|
+| Network protocol | Wireshark, tshark, tcpdump |
+| USB protocol | usbmon, USBPcap, libusb, PyUSB |
+| Binary file analysis | ImHex, Kaitai Struct, xxd, radare2 |
+| Static software analysis | Ghidra, objdump, readelf, nm |
+| Dynamic software analysis | Frida, GDB, WinDbg, strace |
+| Firmware analysis | Binwalk, unblob, SquashFS tools, Ghidra |
+
+## 4.1 Essential software
+
+| Tool | Purpose | Resource |
+|---|---|---|
+| Wireshark | Network and USB communication analysis | [Wireshark](https://www.wireshark.org/?utm_source=chatgpt.com) |
+| Ghidra | Binary disassembly and decompilation | [Ghidra](https://ghidra-sre.org/?utm_source=chatgpt.com) |
+| ImHex | Hex editor with programmable binary structures | [ImHex](https://github.com/WerWolv/ImHex?utm_source=chatgpt.com) |
+| Frida | Inspect functions and buffers at runtime | [Frida documentation](https://frida.re/docs/home/?utm_source=chatgpt.com) |
+| Kaitai Struct | Declarative binary format specifications | [Kaitai Struct](https://kaitai.io/?utm_source=chatgpt.com) |
+| Construct | Python binary parsers and encoders | [Construct](https://construct.readthedocs.io/?utm_source=chatgpt.com) |
+| Binwalk | Firmware structure identification | [Binwalk](https://github.com/ReFirmLabs/binwalk?utm_source=chatgpt.com) |
+| unblob | Extract embedded binary formats | [unblob](https://github.com/onekey-sec/unblob?utm_source=chatgpt.com) |
+| Scapy | Protocol manipulation and packet analysis | [Scapy](https://scapy.net/?utm_source=chatgpt.com) |
+| sigrok/PulseView | Hardware signal analysis | [sigrok](https://sigrok.org/?utm_source=chatgpt.com) |
+
+On Debian or Ubuntu, a starting environment would be:
+
+```bash
+sudo apt install \
+    wireshark tshark tcpdump \
+    usbutils binutils gdb strace \
+    squashfs-tools p7zip-full \
+    git build-essential \
+    python3 python3-venv \
+    libcups2-dev libusb-1.0-0-dev
+```
+
+Python experimentation environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+
+pip install \
+    construct \
+    kaitaistruct \
+    numpy scipy \
+    matplotlib \
+    pillow tifffile \
+    pyusb scapy \
+    frida-tools hypothesis
+```
+
+Ghidra and ImHex can be installed separately.
+
+---
+
+# 5. Build a reverse-engineering laboratory
+
+Ideally, your setup would look like this:
+
+```text
+┌────────────────────────────┐
+│ Windows VM                 │
+│                            │
+│ Official Epson driver      │
+│ Epson printing utilities   │
+│ Frida / debugger           │
+└─────────────┬──────────────┘
+              │
+              ▼
+┌────────────────────────────┐
+│ Linux workstation          │
+│                            │
+│ Wireshark                  │
+│ Protocol capture proxy     │
+│ Ghidra                     │
+│ Gutenprint                 │
+│ Your experimental driver   │
+└─────────────┬──────────────┘
+              │
+       Ethernet / USB
+              │
+              ▼
+┌────────────────────────────┐
+│ Epson ET-8550              │
+└────────────────────────────┘
+```
+
+A Windows VM is useful because you can install Epson's complete proprietary driver while retaining Linux as your primary research environment.
+
+You do not need to disassemble the physical printer at this stage.
+
+## 5.1 Network discovery
+
+Start by documenting the interfaces that the printer exposes.
+
+```bash
+ippfind
+```
+
+```bash
+lpstat -v
+```
+
+```bash
+ipptool -tv \
+  ipp://PRINTER_IP/ipp/print \
+  get-printer-attributes.test
+```
+
+Investigate these services:
+
+| Port | Potential service |
+|---:|---|
+| 80 / 443 | Web configuration |
+| 161 UDP | SNMP |
+| 515 | LPR |
+| 631 | IPP |
+| 9100 | Raw printing |
+| 3289 UDP | EpsonNet configuration |
+
+These are candidate services, not a verified list of enabled services on your particular ET-8550.
+
+A useful distinction:
+
+```text
+Transport protocols
+    IPP
+    LPR
+    TCP raw printing
+    USB
+    IEEE 1284.4 / D4
+
+Printer languages
+    ESC/P2
+    ESC/P-R
+    ESC/P-R2
+    PWG Raster, if supported
+
+Management protocols
+    SNMP
+    EpsonNet
+    Epson Remote Mode
+```
+
+Do not conflate them.
+
+The same ESC/P2 document could potentially be transmitted through multiple transport mechanisms.
+
+---
+
+# 6. Technique I — capturing print jobs
+
+This should be your first practical investigation.
+
+## 6.1 Windows print-to-file
+
+Install the official Epson Windows driver and create a separate printer queue configured to print to a file, if the driver permits it.
+
+You want to generate files such as:
+
+```text
+plain-standard.prn
+plain-high.prn
+matte-high.prn
+velvet-fine-art.prn
+glossy-high.prn
+glossy-high-gamma-18.prn
+glossy-high-gamma-22.prn
+glossy-high-density-minus10.prn
+glossy-high-density-plus10.prn
+abw-neutral.prn
+abw-warm.prn
+```
+
+The advantage is that you can generate many reference jobs without wasting paper or ink.
+
+Be aware that not every Windows spool file is the final printer-language stream. Some contain intermediate EMF or XPS representations. Confirm what you have before attempting to parse it.
+
+## 6.2 Network capture
+
+Capture communication with your own printer:
+
+```bash
+sudo tcpdump \
+    -i any \
+    -s 0 \
+    -w et8550.pcap \
+    host PRINTER_IP
+```
+
+Print a single test document and stop the capture.
+
+Open it:
+
+```bash
+wireshark et8550.pcap
+```
+
+Useful display filters include:
+
+```text
+ip.addr == PRINTER_IP
+```
+
+```text
+tcp.port == 9100
+```
+
+```text
+ipp
+```
+
+```text
+tcp.port == 515
+```
+
+Use **Follow TCP Stream** to reconstruct the application-level byte stream.
+
+For IPP, you need to distinguish the HTTP framing, IPP attributes and actual document payload.
+
+For TLS-protected communication, a packet capture alone will not normally expose the printer-language payload. Capture at the driver or filter boundary instead.
+
+## 6.3 USB capture on Linux
+
+Load the USB monitoring facility:
+
+```bash
+sudo modprobe usbmon
+```
+
+Identify the printer:
+
+```bash
+lsusb
+lsusb -t
+```
+
+List capture interfaces:
+
+```bash
+tshark -D
+```
+
+Capture the relevant USB bus, for example:
+
+```bash
+sudo tshark \
+    -i usbmon1 \
+    -s 0 \
+    -w epson-usb.pcapng
+```
+
+USB monitoring records requests between host software and USB controllers. It does not necessarily expose every physical USB bus transaction, but it is generally sufficient for reconstructing application payloads. [wiki.wireshark.org](https://wiki.wireshark.org/CaptureSetup/USB?utm_source=chatgpt.com)
+
+## 6.4 USB capture on Windows
+
+Use USBPcap with Wireshark.
+
+[USBPcap repository](https://github.com/desowin/usbpcap?utm_source=chatgpt.com)
+
+This is especially useful for investigating the difference between ordinary print traffic and bidirectional printer-management communication.
+
+Record:
+
+- USB endpoint identifiers.
+- Control transfers.
+- Bulk OUT data.
+- Bulk IN responses.
+- Initialization sequences.
+- Status responses.
+- Job termination sequences.
+
+When reconstructing USB streams, account for submission and completion events so you do not accidentally duplicate payloads.
+
+---
+
+# 7. Technique II — differential protocol analysis
+
+This is arguably the most powerful technique for this particular project.
+
+Treat Epson's driver as an unknown function:
+
+\[
+D(I,\theta)=B
+\]
+
+where
+
+- \(I\) is an input image;
+- \(\theta\) is a configuration vector;
+- \(B\) is the generated binary stream.
+
+You want to infer the structure of \(D\) by controlling its inputs.
+
+## 7.1 Change one variable at a time
+
+For example:
+
+| Capture | Media | Quality | Brightness | Gamma |
+|---|---|---|---:|---:|
+| A | Glossy | High | 0 | 2.2 |
+| B | Matte | High | 0 | 2.2 |
+| C | Glossy | Standard | 0 | 2.2 |
+| D | Glossy | High | +10 | 2.2 |
+| E | Glossy | High | −10 | 2.2 |
+| F | Glossy | High | 0 | 1.8 |
+
+Initially, use ordinary binary comparison:
+
+```bash
+cmp -l baseline.prn modified.prn
+```
+
+```bash
+xxd baseline.prn > baseline.hex
+xxd modified.prn > modified.hex
+
+diff -u baseline.hex modified.hex
+```
+
+But binary offsets may shift if a packet changes size. Ultimately, you want to compare parsed commands rather than entire files.
+
+## 7.2 Discovering packet fields
+
+Suppose your captures produce this hypothetical sequence:
+
+```text
+Brightness -20:  EC 00 00 00
+Brightness -10:  F6 00 00 00
+Brightness   0:  00 00 00 00
+Brightness +10:  0A 00 00 00
+Brightness +20:  14 00 00 00
+```
+
+This is evidence for a signed eight-bit brightness field using two's-complement encoding.
+
+You could formulate hypotheses about each field:
+
+\[
+b_i=f_i(\theta).
+\]
+
+For a numerical setting \(s\), a simple relationship might be
+
+\[
+b_i(s)=as+c.
+\]
+
+Use regression to estimate \(a,c\), then generate additional captures to test the relationship.
+
+For categorical settings such as media type, use mappings rather than numerical regression.
+
+## 7.3 Investigating interactions
+
+Once individual fields are understood, test interactions.
+
+For example, does the meaning of a density field depend on the media type?
+
+\[
+b=f(\text{density},\text{media},\text{quality}).
+\]
+
+A paper setting might change fifteen different fields rather than just the media identifier.
+
+This is where **design of experiments**, factorial experiments, statistical inference and system identification become useful.
+
+## 7.4 Determine where processing happens
+
+Compare the decoded configuration commands and decompressed raster data independently.
+
+| Observation | Possible interpretation |
+|---|---|
+| Configuration changes, raster unchanged | Processing likely occurs inside the printer |
+| Raster changes, configuration unchanged | Processing likely occurs on the host |
+| Both change | Distributed processing |
+| Neither changes | Option ignored, or implemented elsewhere |
+
+This provides a systematic way to determine which components of Epson's pipeline you need to reproduce.
+
+---
+
+# 8. Technique III — reverse engineering the Linux binary library
+
+You have a major advantage here: Epson provides source code surrounding the proprietary library.
+
+## 8.1 Inspect the static libraries
+
+Download the driver's source distribution.
+
+```bash
+git clone \
+  https://github.com/mark-nicholson/epson-inkjet-printer-escpr2
+
+cd epson-inkjet-printer-escpr2
+
+find . -name '*.a' -o -name '*.so*'
+```
+
+For a library archive that you find:
+
+```bash
+file library.a
+
+ar t library.a
+
+nm -A --defined-only library.a
+
+nm -A -u library.a
+```
+
+Extract the object files:
+
+```bash
+mkdir objects
+cd objects
+
+ar x /absolute/path/to/library.a
+```
+
+Inspect individual objects:
+
+```bash
+readelf -h example.o
+readelf -s example.o
+
+objdump -dr example.o
+
+strings -a -t x example.o
+```
+
+## 8.2 Why object files are useful
+
+Unlike a completely stripped executable, relocatable object files may preserve:
+
+- Function symbols.
+- Global variable names.
+- Relocation information.
+- References to external functions.
+- Separately identifiable compilation units.
+- Data-table boundaries.
+
+Even when debugging information is missing, these can provide a substantial head start.
+
+## 8.3 Import into Ghidra
+
+Load the relevant executable or object files into Ghidra.
+
+I would start by locating:
+
+```text
+PrintBand
+Job initialization functions
+Page initialization functions
+Media lookup functions
+Compression functions
+Packet serialization functions
+```
+
+Because you already have Epson's public C headers, you can reconstruct structures and enumerations inside Ghidra.
+
+The decompiler might initially produce something like:
+
+```c
+*(uint8_t *)(param_1 + 0x24) = param_2;
+```
+
+After defining the appropriate structure, it could become something resembling:
+
+```c
+job->media_type = media;
+```
+
+The second representation is much easier to reason about.
+
+## 8.4 Trace known packet signatures backwards
+
+Suppose the protocol contains the ASCII sequence:
+
+```text
+setq
+```
+
+Search for that sequence in the executable and follow cross-references to code that accesses it.
+
+Possible call chain:
+
+```text
+Driver job configuration
+        ↓
+Quality configuration
+        ↓
+Media lookup table
+        ↓
+Packet construction
+        ↓
+Output callback
+```
+
+If the command string is constructed dynamically, look for the corresponding integer constants or instruction sequences.
+
+Your objective is to recover the serializer, then trace where each serialized value originates.
+
+---
+
+# 9. Technique IV — reverse engineering the Windows driver
+
+The Windows driver is likely to be particularly informative because it exposes settings absent from the Linux implementation.
+
+## 9.1 Static analysis
+
+Extract the Epson driver package and inspect:
+
+```text
+.dll
+.exe
+.inf
+.dat
+.icc
+.icm
+.xml
+.bin
+```
+
+Interesting targets include:
+
+| Component | Potential information |
+|---|---|
+| Configuration DLL | Settings, ranges and dependencies |
+| Rendering DLL | Image processing and raster generation |
+| Resource files | Media definitions and identifiers |
+| ICC files | Factory color characterization |
+| Port-monitor components | Printer communication |
+| Firmware updater | Firmware packaging |
+
+Use Ghidra to investigate exported functions, strings, cross-references and data structures.
+
+## 9.2 Dynamic analysis with Frida
+
+Instead of trying to understand every function statically, observe the driver's execution.
+
+You can instrument functions and record their arguments, return values and memory buffers. Frida provides an `Interceptor` API specifically for this purpose. [Frida](https://frida.re/docs/functions/?utm_source=chatgpt.com)
+
+For example, you might observe:
+
+```text
+ConfigureMedia(...)
+       ↓
+GenerateColorTable(...)
+       ↓
+EncodeRaster(...)
+       ↓
+WritePrinter(...)
+```
+
+These are hypothetical function names representing stages you would look for, not recovered Epson symbols.
+
+A particularly useful technique is to capture buffers at both sides of a suspected transformation:
+
+\[
+x \longrightarrow f(x).
+\]
+
+If you can collect many input-output pairs, you can characterize the function even before understanding its assembly code.
+
+For example:
+
+```text
+Input RGB buffer
+       ↓
+Unknown transformation
+       ↓
+Output RGB buffer
+```
+
+You could determine whether that transformation is a tone curve, multidimensional LUT, matrix operation, resampler or compression algorithm.
+
+For Windows printing, Process Monitor is also useful for discovering which files and libraries the driver accesses when different paper types are selected.
+
+[Microsoft Process Monitor](https://learn.microsoft.com/en-us/sysinternals/downloads/procmon?utm_source=chatgpt.com)
+
+---
+
+# 10. Technique V — reverse engineering compression
+
+There are at least two distinct proprietary compression problems relevant to this project.
+
+| Compression | Location |
+|---|---|
+| RHV2 | Printer raster streams |
+| CROM | Firmware containers |
+
+Do not confuse them.
+
+For printer raster compression, you have an unusually powerful experimental method: you can construct inputs with known mathematical structure.
+
+## 10.1 Chosen-input analysis
+
+Generate images containing:
+
+| Input | What it helps reveal |
+|---|---|
+| All zeros | Run-length representation |
+| All 255s | Alternative repeated values |
+| Alternating 0 and 255 | Literal runs or periodic encoding |
+| Sequential byte values | Literal blocks and ordering |
+| Repeated identical rows | Inter-row prediction |
+| Random bytes | Incompressible representation |
+| Single changed pixel | Locality of compression |
+| Repeated colored blocks | RGB channel organization |
+
+Measure compressed size:
+
+\[
+L_C(x)=|C(x)|.
+\]
+
+For example, if adding repeated rows barely increases compressed size, the compressor may exploit redundancy between rows.
+
+If changing one pixel changes a small local region, the compressor may use independently encoded blocks.
+
+These observations help distinguish run-length encoding, dictionary compression, predictive coding and entropy coding.
+
+## 10.2 Bypass compression initially
+
+Sami's reported ability to transmit uncompressed RGB is particularly useful.
+
+You could initially implement:
+
+```text
+RGB raster
+    ↓
+Uncompressed ESC/P-R encoding
+    ↓
+Printer
+```
+
+Then implement compression as a separate optimization.
+
+This removes an entire research problem from the critical path of your first driver.
+
+The exact uncompressed command parameters were not provided in the discussion I located, so those still need to be recovered or reproduced.
+
+---
+
+# 11. Technique VI — firmware reverse engineering
+
+This is the route most likely to reveal the factory media tables and internal print-engine algorithms, although success is not guaranteed.
+
+## 11.1 Obtain the official firmware package
+
+Start with Epson's official download center.
+
+[ET-8550 driver and firmware downloads](https://download-center.epson.com/softwares/?device_id=ET-8550+Series&os=WIN10&region=GB&utm_source=chatgpt.com)
+
+Keep the original package and record its checksum.
+
+```bash
+sha256sum firmware.rcx
+```
+
+Do not install or modify the printer firmware simply to investigate it. All the initial analysis can be performed on a copy of the downloaded files.
+
+## 11.2 Identify the firmware structure
+
+```bash
+file firmware.rcx
+
+xxd -l 256 firmware.rcx
+
+strings -a firmware.rcx | less
+
+binwalk firmware.rcx
+```
+
+Use the CROM decompressor described earlier to investigate the proprietary compressed sections.
+
+For any extracted SquashFS filesystem:
+
+```bash
+unsquashfs -s filesystem.img
+```
+
+```bash
+unsquashfs -d extracted-rootfs filesystem.img
+```
+
+Perform extraction in an isolated environment, and treat extracted executable files as untrusted.
+
+## 11.3 Investigate the filesystem
+
+You are looking for files associated with:
+
+```text
+Printer language interpretation
+Media definitions
+Color correction
+Lookup tables
+Halftoning
+Ink separation
+Print engine configuration
+Device calibration
+```
+
+Initial searches could include:
+
+```bash
+find extracted-rootfs -type f \
+  | grep -Ei \
+  'print|escp|media|color|gamma|lut|raster|ink'
+```
+
+Then identify executable architectures:
+
+```bash
+find extracted-rootfs -type f \
+  -exec file {} + | grep ELF
+```
+
+Do not assume that the entire printing engine runs on the Linux processor. The firmware may divide responsibilities between an application processor, one or more microcontrollers and dedicated hardware.
+
+## 11.4 Identifying multidimensional lookup tables
+
+Suppose you encounter a binary region of length:
+
+\[
+17^3\times6\times2=58956\text{ bytes}.
+\]
+
+That is consistent in size with a 17 × 17 × 17 grid containing six unsigned 16-bit values at each sample.
+
+It might represent a color-separation LUT:
+
+\[
+F:[0,1]^3\rightarrow[0,1]^6.
+\]
+
+But size alone does not prove that.
+
+You would investigate numerical ranges, continuity, byte order, repeated structures, correlations between channels and which executable functions reference the data.
+
+Python is excellent for this:
+
+```python
+import numpy as np
+
+data = np.fromfile(
+    "candidate-lut.bin",
+    dtype="<u2"
+)
+
+lut = data.reshape(17, 17, 17, 6)
+```
+
+You could plot slices through the candidate table and investigate its derivatives.
+
+For channel \(i\), calculate finite differences such as
+
+\[
+\frac{\partial F_i}{\partial R}
+\approx
+\frac{F_i(R+h,G,B)-F_i(R,G,B)}{h}.
+\]
+
+Smoothness and physically plausible channel behavior would provide evidence supporting the interpretation.
+
+This is where numerical analysis and reverse engineering intersect.
+
+---
+
+# 12. The ESC/P2 route: what I would investigate first
+
+Given the discoveries by Sami Liedes, I would spend considerable effort here before attempting firmware modification.
+
+## 12.1 Clone the experimental Gutenprint implementation
+
+```bash
+git clone \
+    --branch msg-20250719 \
+    --single-branch \
+    https://github.com/sliedes/gutenprint
+
+cd gutenprint
+```
+
+Find ET-8550-related definitions:
+
+```bash
+git grep -inE '8550|8500|8180|8160'
+```
+
+Look for the relevant ink configurations:
+
+```bash
+git grep -n 'headOffset'
+git grep -n 'GrayTrans'
+git grep -n 'RawChannels'
+git grep -n 'LightBlackTrans'
+```
+
+I was able to retrieve the raw source of his `printraw.c` implementation. Its relevant characteristics are:
+
+| Parameter | Value |
+|---|---|
+| Input image type | Raw |
+| Input bit depth | 8 bits |
+| Input channels | 5 |
+| Input TIFF organization | CMYKk |
+| Selected resolution | `720sw` |
+| Density | 1.0 |
+| Paper | A4 |
+
+The program reorders the TIFF channel data into Gutenprint's expected order and passes it to Gutenprint's dithering and rasterization engine. [GitHub](https://raw.githubusercontent.com/sliedes/gutenprint/msg-20250719/src/testpattern/printraw.c?utm_source=chatgpt.com)
+
+This means you already have an example of a pipeline resembling:
+
+```text
+Your mathematical ink-separation algorithm
+                 ↓
+        Five-channel TIFF
+                 ↓
+             Gutenprint
+                 ↓
+      Native Epson raster commands
+                 ↓
+              ET-8550
+```
+
+It is not yet a calibrated six-channel RIP, but it is a major head start.
+
+## 12.2 Investigate nozzle geometry
+
+You need to determine the physical arrangement of the printhead.
+
+For each ink channel \(i\), characterize:
+
+\[
+N_i=\text{number of active nozzles},
+\]
+
+\[
+s_i=\text{nozzle spacing},
+\]
+
+\[
+o_i=\text{vertical nozzle-bank offset}.
+\]
+
+A simple deposition coordinate model is
+
+\[
+y_{i,j,p}=y_p+o_i+js_i,
+\]
+
+where \(j\) is the nozzle index and \(p\) is the carriage pass.
+
+By printing sparse, low-coverage registration patterns using established commands and measuring their positions, you can estimate the unknown offsets.
+
+This would directly address the alignment issue reported in the experimental Gutenprint driver.
+
+## 12.3 Investigate droplet sizes
+
+The older ESC/P2 language supports multilevel raster representations on compatible printers.
+
+Your objective would be to determine a mapping
+
+\[
+Q_i:k\mapsto v_{i,k},
+\]
+
+where \(k\) is an encoded droplet state and \(v_{i,k}\) is its effective deposited volume.
+
+For example, the conceptual states are:
+
+| State | Meaning |
+|---:|---|
+| 0 | No drop |
+| 1 | Small drop |
+| 2 | Medium drop |
+| 3 | Large drop |
+
+The actual ET-8550 encoding and supported droplet modes still require verification.
+
+Once calibrated, this opens the way to your own multilevel halftoning algorithms.
+
+## 12.4 Investigate printhead weaving
+
+This is the mathematical problem of scheduling nozzle positions so that every intended raster row is covered.
+
+Let \(P\) denote the set of passes and \(J\) the set of nozzles.
+
+You want a scheduling function
+
+\[
+W:P\times J\rightarrow\mathbb Z
+\]
+
+such that the desired output rows are reached with appropriate coverage and without unintended collisions.
+
+At higher resolutions, the problem involves:
+
+- Modular arithmetic.
+- Integer lattices.
+- Combinatorial scheduling.
+- Spatial error distribution.
+- Optimization subject to mechanical constraints.
+
+The Gutenprint weaving implementation is an existing solution you can study, instrument and eventually replace.
+
+---
+
+# 13. Hardware reverse engineering
+
+I would leave this until you have exhausted the software-level interfaces.
+
+You may never need to open the printer to accomplish your driver project.
+
+If you eventually obtain a spare ET-8550 or ET-8500 for hardware research, these are the relevant instruments:
+
+| Instrument | Application |
+|---|---|
+| Logic analyzer | Digital buses and control signals |
+| Oscilloscope | Electrical waveforms and timing |
+| Digital multimeter | Voltage and continuity |
+| USB-UART adapter | Identified serial interfaces |
+| JTAG/SWD debugger | Supported processor debugging interfaces |
+| Digital microscope | Board inspection and printed dot analysis |
+| High-speed camera | Carriage movement and pass analysis |
+
+For software, investigate OpenOCD, sigrok, PulseView and Ghidra.
+
+There is also an ET-8550 printhead teardown video showing the internal physical construction.
+
+
+
+For the electrical investigation, keep in mind that piezoelectric printhead driving circuitry may use voltages substantially above ordinary digital logic levels. Do not connect a logic analyzer or microcontroller to unidentified signals.
+
+Firmware flashing, EEPROM modification and direct printhead actuation should not be part of your initial experiments.
+
+---
+
+# 14. Other researchers and communities
+
+The community working on these protocols is small, but there are several relevant groups.
+
+| Researcher/community | Area |
+|---|---|
+| Sami Liedes | ET-8550 ESC/P2 and raw ink printing |
+| DerFetzer | ET-8550 ESC/P-R2 |
+| Solomon Peachy | Gutenprint and printer reverse engineering |
+| Ircama | Epson configuration and ESC/P2 |
+| Daniel Gerber / atufi | Epson USB and D4 communication |
+| CiRIP | Epson END4 and Windows USB interfaces |
+| vxhare | ET-8550 firmware compression |
+
+An especially interesting discussion is:
+
+[Adding USB support and sharing Epson reverse-engineering research](https://github.com/Ircama/epson_print_conf/discussions/57?utm_source=chatgpt.com)
+
+The participants discuss D4, END4, Windows `USBPRINT.sys`, libusb and their independent efforts to understand Epson's communication stack.
+
+Other places to participate include the [Gutenprint discussions](https://sourceforge.net/p/gimp-print/discussion/?utm_source=chatgpt.com), [Gutenprint mailing lists](https://sourceforge.net/p/gimp-print/mailman/?utm_source=chatgpt.com) and [OpenPrinting](https://openprinting.github.io/?utm_source=chatgpt.com).
+
+I would particularly consider contacting Sami about his experimental ET-8550 work. There may be further unpublished findings concerning nozzle geometry, color-channel identifiers and media configuration.
+
+---
+
+# 15. Organizing your own research repository
+
+I would create a repository that is initially a research project rather than a printer driver.
+
+```text
+et8550-research/
+│
+├── docs/
+│   ├── escp2.md
+│   ├── escpr2.md
+│   ├── transport.md
+│   ├── media.md
+│   ├── printhead.md
+│   └── firmware.md
+│
+├── specifications/
+│   ├── escp2.ksy
+│   ├── escpr2.ksy
+│   ├── rcx.ksy
+│   └── crom.ksy
+│
+├── captures/
+│   ├── windows/
+│   ├── linux/
+│   ├── usb/
+│   └── network/
+│
+├── experiments/
+│   ├── compression/
+│   ├── media/
+│   ├── resolution/
+│   ├── ink_channels/
+│   ├── drop_sizes/
+│   └── nozzle_geometry/
+│
+├── tools/
+│   ├── decoder/
+│   ├── encoder/
+│   ├── capture_proxy/
+│   ├── stream_diff/
+│   └── raster_visualizer/
+│
+├── models/
+│   ├── spectral/
+│   ├── ink_separation/
+│   ├── halftoning/
+│   └── weaving/
+│
+└── driver/
+```
+
+Every experiment should record:
+
+```yaml
+experiment: media-005
+
+printer:
+  model: ET-8550
+  firmware: recorded-version
+
+driver:
+  platform: Windows
+  version: recorded-version
+
+input:
+  file: gray-ramp.png
+  sha256: recorded-hash
+
+settings:
+  media: Velvet Fine Art
+  quality: High
+  color_management: Disabled
+
+evidence:
+  capture: media-005.prn
+  decoded: media-005.json
+  measurements: media-005.csv
+
+status: observed
+```
+
+Use explicit confidence classifications:
+
+```text
+Documented
+Observed
+Reproduced
+Inferred
+Hypothesized
+Unknown
+```
+
+This prevents tentative interpretations from gradually turning into undocumented assumptions in your driver.
+
+# 16. The mathematics of reverse engineering itself
+
+Beyond the mathematics of printing, reverse engineering is essentially an inverse problem in system identification.
+
+You observe an unknown system:
+
+\[
+y=F(x,\theta).
+\]
+
+Your task is to infer \(F\) and its parameters from experimental observations.
+
+Relevant mathematical subjects include:
+
+| Subject | Application |
+|---|---|
+| Information theory | Compression and entropy analysis |
+| Formal language theory | Binary protocol grammars |
+| Automata theory | Printer session state machines |
+| Statistical inference | Identifying unknown parameter behavior |
+| System identification | Recovering hidden transformations |
+| Numerical optimization | Estimating calibration constants |
+| Signal processing | Raster analysis and hardware signals |
+| Combinatorics | Printhead weaving |
+| Constraint satisfaction | Valid combinations of printer settings |
+| Type theory | Correct-by-construction protocol implementations |
+
+For example, your printer-language parser and encoder should satisfy a round-trip property:
+
+\[
+\operatorname{decode}\circ\operatorname{encode}
+=
+\operatorname{id}.
+\]
+
+For canonical streams, you could additionally test whether:
+
+\[
+\operatorname{encode}\circ\operatorname{decode}
+=
+\operatorname{id}.
+\]
+
+The second identity is stronger and may fail if multiple binary representations encode equivalent commands.
+
+That distinction becomes important when reproducing unknown binary formats.
+
+---
+
+# 17. My recommended research order
+
+| Priority | Research task | Expected outcome |
+|---:|---|---|
+| 1 | Study Sami's Gutenprint branch | Establish direct ink-channel printing |
+| 2 | Study the Gutenprint developer manual | Understand ESC/P2 and weaving |
+| 3 | Capture official Windows print jobs | Establish known-good protocol fixtures |
+| 4 | Study and extend `escpr2-tools` | Decode advanced Epson settings |
+| 5 | Build a unified ESC/P2 and ESC/P-R2 decoder | Inspect and visualize native jobs |
+| 6 | Reproduce uncompressed RGB printing | Independent high-level driver |
+| 7 | Reproduce sparse individual ink printing | Independent colorant control |
+| 8 | Calibrate nozzle-bank offsets | Correct multichannel registration |
+| 9 | Characterize droplet modes | Independent multilevel halftoning |
+| 10 | Characterize inks and papers | Independent media engine |
+| 11 | Analyze Linux and Windows driver binaries | Recover proprietary algorithms |
+| 12 | Extract and analyze firmware | Investigate factory calibration tables |
+| 13 | Implement an independent RIP | Complete mathematical printing pipeline |
+
+## The five resources I would start with
+
+1. [Sami Liedes's ET-8550 reverse-engineering discussion](https://sourceforge.net/p/gimp-print/feature-requests/743/?utm_source=chatgpt.com)
+2. [His raw ink-channel printing source code](https://raw.githubusercontent.com/sliedes/gutenprint/msg-20250719/src/testpattern/printraw.c?utm_source=chatgpt.com)
+3. [Gutenprint developer manual](https://gimp-print.sourceforge.io/reference-html/book1.html?utm_source=chatgpt.com)
+4. [DerFetzer's ESC/P-R2 tools](https://github.com/DerFetzer/escpr2-tools?utm_source=chatgpt.com)
+5. [ET-8550 firmware CROM decompressor](https://github.com/vxhare/epson-crom-format?utm_source=chatgpt.com)
+
+**Research limitations:** I located published experimental results and inspected accessible source code, but have not independently reproduced these experiments on a physical ET-8550. I also did not find a complete, calibrated, independent six-channel driver, a complete RHV2 specification, or fully decoded Epson factory media tables.
+
+Nevertheless, the existing ESC/P2 experiments are sufficient evidence to substantially change the project's direction.
+
+You may not need to reverse-engineer Epson's proprietary color-separation and halftoning algorithms at all. Instead, you could bypass them, implement your own mathematical models, and use the ET-8550 as a programmable six-ink printing platform.

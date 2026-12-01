@@ -1,0 +1,1314 @@
+# **Project: Reverse-engineering the Epson ET-8550 on macOS**
+
+I would organize this as an **AI-assisted reverse-engineering laboratory**, with Codex developing the software, Computer Use operating Epson's proprietary applications, and your physical ET-8550 serving as an experimental platform.
+
+The ultimate objective would be a complete, open-source specification and printing system, rather than merely a replacement for Epson's print dialog.
+
+## **1. Project objectives**
+
+| Component          | Objective                                                                 |
+| ------------------ | ------------------------------------------------------------------------- |
+| ESC/P-R            | Complete RGB raster protocol implementation                               |
+| ESC/P-R2           | Advanced settings, color modes and compression                            |
+| ESC/P2             | Independent physical ink-channel control                                  |
+| Transport          | IPP, raw TCP, USB and printer status                                      |
+| macOS driver       | Understand Epson's host-side rendering pipeline                           |
+| Epson applications | Extract and characterize every exposed printing setting                   |
+| Firmware           | Recover internal configuration structures and algorithms where accessible |
+| Printhead          | Nozzle geometry, droplet sizes and registration                           |
+| Media engine       | Custom paper characterization, ink limits and calibration                 |
+| Color engine       | Independent ICC management and six-channel ink separation                 |
+| RIP                | Custom halftoning, rasterization and printhead weaving                    |
+| Final application  | Cross-platform print composer and Linux printer driver                    |
+
+The project has a substantial head start: existing researchers have demonstrated uncompressed RGB printing, individual ink-channel access through ESC/P2, experimental Gutenprint support, interception of ESC/P-R2 commands, and partial ET-8550 firmware extraction.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://sourceforge.net\&sz=32)
+
+sourceforge.net+2
+
+
+
+## **2. Overall laboratory architecture**
+
+\*Use Epson Print Layout if your installed version supports the ET-8550; otherwise use Epson Photo+ and the native Epson print dialog.
+
+The key architectural decision is to place a **recording and interception layer** between the Epson driver and the printer. That gives Codex an observable data source from which it can infer the protocol.
+
+Most of the initial reverse engineering should happen without depositing any ink.
+
+# **3. Configure Codex as your research agent**
+
+Use the **Codex desktop application on macOS**, rather than relying exclusively on the terminal-based Codex CLI.
+
+Codex supports operating desktop applications through Computer Use, and OpenAI also provides a Record & Replay capability for turning repeated GUI workflows into reusable skills, where available.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://openai.com\&sz=32)
+
+OpenAI+1
+
+
+
+Give Codex the necessary macOS Accessibility and Screen Recording permissions when requested.
+
+## **3.1 Divide the work among agents**
+
+I would use separate Codex threads working within the same Git repository, with separate branches or worktrees where appropriate.
+
+**Experiment operator**
+
+Operates Epson Print Layout, Photo+, print dialogs and printer settings. Generates reproducible reference jobs.
+
+**Protocol researcher**
+
+Builds the capture proxy, decodes ESC/P-R2 and ESC/P2, identifies unknown fields and state transitions.
+
+**Binary researcher**
+
+Analyzes Epson's macOS driver libraries, resource files, ICC profiles and firmware.
+
+**Mathematical researcher**
+
+Develops ink-separation, colorimetric, halftoning, media and printhead models.
+
+**Implementation engineer**
+
+Builds the independent driver, raster image processor and print composer.
+
+**Verification researcher**
+
+Checks experimental evidence, reproduces findings, tests parsers and identifies unsupported assumptions.
+
+Only one agent should control the printer or Epson GUI at a time. The other agents can independently analyze recorded evidence.
+
+# **4. Phase 0 — Install the research environment**
+
+## **macOS applications**
+
+| Application                                                                                                                              | Purpose                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [Epson ET-8550 software](https://epson.com/Support/Printers/All-In-Ones/ET-Series/Epson-ET-8550/s/SPT_C11CJ21201?utm_source=chatgpt.com) | Official reference driver                     |
+| Epson Print Layout                                                                                                                       | Advanced photographic printing, if compatible |
+| Epson Photo+                                                                                                                             | Epson's photographic printing application     |
+| ColorSync Utility                                                                                                                        | Inspect ICC profiles and color spaces         |
+| Preview                                                                                                                                  | Generate controlled PDF and image print jobs  |
+| [Wireshark](https://www.wireshark.org/?utm_source=chatgpt.com)                                                                           | Network packet captures                       |
+| [ImHex](https://github.com/WerWolv/ImHex?utm_source=chatgpt.com)                                                                         | Binary format investigation                   |
+| [Ghidra](https://ghidra-sre.org/?utm_source=chatgpt.com)                                                                                 | Driver and firmware disassembly               |
+| [Hopper](https://www.hopperapp.com/?utm_source=chatgpt.com)                                                                              | Optional macOS-native disassembler            |
+| Instruments                                                                                                                              | Process and performance investigation         |
+
+Epson explicitly documents advanced Mac printing settings for the ET-8550, including color matching, paper selection, print quality and printing preferences.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://files.support.epson.com\&sz=32)
+
+Epson Support Files
+
+
+
+## **Command-line tools**
+
+Assuming Homebrew is installed:
+
+```
+xcode-select --install
+
+brew install \
+    git \
+    python \
+    uv \
+    rust \
+    jq \
+    ripgrep \
+    cmake \
+    ninja \
+    libusb \
+    little-cms2 \
+    argyll-cms \
+    squashfs \
+    binutils
+```
+
+Codex should check package availability and existing installations before running this.
+
+Create the project:
+
+```
+mkdir -p ~/Projects/et8550-lab
+cd ~/Projects/et8550-lab
+
+git init
+
+uv venv
+source .venv/bin/activate
+
+uv pip install \
+    numpy scipy pandas \
+    matplotlib pillow tifffile \
+    construct kaitaistruct \
+    pytest hypothesis \
+    mitmproxy \
+    pyusb scapy \
+    frida-tools
+```
+
+## **Existing research repositories**
+
+```
+mkdir -p references
+cd references
+
+git clone https://github.com/DerFetzer/escpr2-tools
+
+git clone https://github.com/Ircama/epson_escp2
+
+git clone https://github.com/Ircama/epson_print_conf
+
+git clone https://github.com/ezrec/python-epson
+
+git clone https://github.com/mark-nicholson/epson-inkjet-printer-escpr2
+
+git clone https://github.com/sliedes/gutenprint
+
+git clone https://github.com/vxhare/epson-crom-format
+```
+
+Check out Sami's experimental Gutenprint revision:
+
+```
+cd gutenprint
+git checkout msg-20250719
+```
+
+Codex should record the commit hashes of every reference repository, so findings remain reproducible.
+
+# **5. Phase 1 — Inventory the entire macOS printing system**
+
+Before reverse-engineering the protocol, establish what software is actually involved in printing.
+
+## **5.1 Inspect macOS and printer configuration**
+
+Have Codex execute these read-only commands:
+
+```
+sw_vers
+uname -m
+
+system_profiler SPPrintersDataType
+
+lpstat -t
+lpstat -v
+lpinfo -v
+lpinfo -m
+```
+
+Discover the printer's advertised network services:
+
+```
+dns-sd -B _ipp._tcp local.
+```
+
+```
+dns-sd -B _ipps._tcp local.
+```
+
+Inspect printer capabilities using its actual advertised IPP URI:
+
+```
+ipptool -tv \
+    ipp://PRINTER_IP/ipp/print \
+    get-printer-attributes.test
+```
+
+These discovery commands may need to be adapted to the installed macOS version and available CUPS utilities.
+
+## **5.2 Identify every Epson component**
+
+```
+find /Library/Printers \
+    -iname '*epson*' 2>/dev/null
+
+find /Library/ColorSync/Profiles \
+    -iname '*epson*' 2>/dev/null
+
+find /Applications \
+    -iname '*epson*' 2>/dev/null
+
+pkgutil --pkgs | grep -i epson
+```
+
+Investigate these directories:
+
+```
+/Library/Printers/EPSON/
+/Library/Printers/PPDs/
+/Library/ColorSync/Profiles/
+/Library/Application Support/
+/Applications/
+/private/etc/cups/
+```
+
+The actual locations depend on the Epson driver version.
+
+For every discovered component, record its version, architecture, cryptographic hash, dependencies, file type and package of origin.
+
+## **5.3 Create three independent printer queues**
+
+| Queue               | Purpose                                             |
+| ------------------- | --------------------------------------------------- |
+| `ET8550_Production` | Ordinary working printer                            |
+| `ET8550_AirPrint`   | Driverless reference implementation                 |
+| `ET8550_Research`   | Epson native driver connected to the capture system |
+
+**Do not use AirPrint as the primary reverse-engineering queue.**
+
+AirPrint may send a completely different document format and expose fewer Epson-specific settings.
+
+Use System Settings → Printers & Scanners to verify that the research queue explicitly uses Epson's driver where available.
+
+### **Phase completion criteria**
+
+Codex produces:
+
+```
+research/inventory/
+├── hardware.json
+├── macos.json
+├── printer-capabilities.json
+├── installed-packages.json
+├── driver-files.json
+├── network-services.json
+├── printer-options.txt
+└── printing-architecture.md
+```
+
+# **6. Phase 2 — Build the capture infrastructure**
+
+This is the most important phase.
+
+You want to intercept **the actual bytes that reach the printer**, not merely the PDF document that the application submits to macOS.
+
+There are several possible interception points.
+
+Captures C and D are the most useful for protocol reconstruction. A and B help identify host-side processing.
+
+## **6.1 Passive network capture**
+
+Prefer Ethernet initially, if convenient, since it provides a stable connection.
+
+Determine which interface routes traffic to the printer:
+
+```
+route -n get PRINTER_IP
+```
+
+Then capture on that interface, for example `en0`:
+
+```
+sudo tcpdump \
+    -i en0 \
+    -s 0 \
+    -w captures/baseline.pcap \
+    host PRINTER_IP
+```
+
+Generate one ordinary, approved Epson print job.
+
+Analyze it with Wireshark.
+
+Determine whether the Mac sends IPP, IPPS, raw TCP, LPR or an Epson-specific transport. Do not assume the payload is ESC/P-R2 until you inspect it.
+
+## **6.2 Build an IPP reverse proxy**
+
+The existing `escpr2-tools` project already demonstrates this technique on the ET-8550.
+
+However, it expects port 631 to be available on the proxy host. macOS's printing service can already occupy that port.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+
+DerFetzer/escpr2-tools · GitHub
+
+
+
+Use a separate experimental port, such as 8631, if the Epson driver accepts it.
+
+An initial forwarding-proxy experiment could use:
+
+```
+mitmdump \
+    --mode reverse:http://PRINTER_IP:631@8631 \
+    --listen-host 127.0.0.1 \
+    -w captures/ipp.flows
+```
+
+Mitmproxy supports reverse HTTP and TCP proxying with configurable ports.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.mitmproxy.org\&sz=32)
+
+docs.mitmproxy.org
+
+
+
+The research queue would attempt to use:
+
+```
+ipp://127.0.0.1:8631/ipp/print
+```
+
+This example forwards traffic; use it only for an approved real print. It is not a capture-only implementation.
+
+Codex should investigate whether IPP attributes, advertised printer URIs, authentication or Epson's discovery mechanism require additional handling.
+
+## **6.3 Build a capture-only virtual ET-8550**
+
+This should be the main engineering deliverable of Phase 2.
+
+Create a virtual printer that can present previously recorded ET-8550 capabilities, receive jobs, store the original binary data, report consistent job status and never forward documents unless explicitly authorized.
+
+The three operating modes should be:
+
+| Mode           | Behavior                                               |
+| -------------- | ------------------------------------------------------ |
+| `CAPTURE_ONLY` | Save jobs without sending them to the physical printer |
+| `PASSTHROUGH`  | Record and forward unchanged, approved jobs            |
+| `EXPERIMENTAL` | Forward explicitly reviewed experimental jobs          |
+
+Default to `CAPTURE_ONLY`.
+
+An optional fallback is a localhost TCP capture server receiving jobs from a CUPS AppSocket queue, if Epson's filter works with that transport. CUPS supports AppSocket device URIs with custom ports.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://openprinting.github.io\&sz=32)
+
+openprinting.github.io
+
+
+
+You could also investigate the CUPS backend interface, which exposes the final print data after processing by the filters. macOS applies sandbox restrictions to filters and backends, so avoid modifying system printing components unless necessary.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://apple.github.io\&sz=32)
+
+apple.github.io
+
+
+
+### **Why this matters**
+
+Once you have a functioning virtual ET-8550, Computer Use could generate hundreds of print-job captures without consuming hundreds of sheets of paper.
+
+Before allowing unattended capture batches, verify that the physical printer receives no jobs and that Epson's application cannot bypass the research queue.
+
+# **7. Phase 3 — Use Computer Use to explore every Epson setting**
+
+This is where AI-assisted reverse engineering becomes particularly powerful.
+
+Have Codex operate Epson Print Layout, Epson Photo+ and the native macOS print dialog systematically.
+
+## **7.1 Discover the settings tree**
+
+The settings are not independent. Choosing a paper type may change the available qualities, resolutions, sources and color modes.
+
+Represent the Epson GUI as a state graph:
+
+\\[ G=(V,E) \\]
+
+where each vertex is a configuration state and each edge represents changing a setting.
+
+The agent should enumerate valid states rather than randomly combine options.
+
+## **7.2 Settings to investigate**
+
+### **Experiment coverage tracker**
+
+0 / 26
+
+**Page geometry**
+
+Paper size and custom dimensions
+
+Orientation
+
+Margins and positioning
+
+Borderless expansion
+
+Scaling and cropping
+
+**Media**
+
+Every available paper type
+
+Paper source
+
+Quality levels
+
+Thick paper mode
+
+Bidirectional printing
+
+**Color**
+
+Epson color correction
+
+ColorSync
+
+No color adjustment
+
+Gamma
+
+Brightness and contrast
+
+Saturation
+
+RGB or CMY adjustments
+
+**Black and white**
+
+Advanced Black and White, if exposed
+
+Warm and cool toning
+
+Highlight and shadow settings
+
+Density and contrast
+
+**Rendering and transport**
+
+Print data compression
+
+Quiet mode
+
+Blank-page handling
+
+Duplex
+
+Job status and cancellation
+
+Some of these settings may be unavailable in the macOS ET-8550 driver. Mark them as absent rather than assuming they exist.
+
+## **7.3 Automate the GUI workflow**
+
+Demonstrate the process once using Codex Record & Replay, if available.
+
+The workflow should be:
+
+```
+Load controlled test image
+          ↓
+Select ET8550_Research
+          ↓
+Restore baseline settings
+          ↓
+Change exactly one setting
+          ↓
+Screenshot final configuration
+          ↓
+Submit job to capture-only printer
+          ↓
+Wait for capture completion
+          ↓
+Hash and label binary data
+          ↓
+Compare with baseline
+          ↓
+Record findings
+```
+
+Use Computer Use primarily for controls that do not have a programmatic interface.
+
+Once Codex discovers a setting's CUPS option name or another stable API, use that interface instead of repeatedly clicking through dialogs.
+
+That will make large-scale experimentation substantially more reliable.
+
+# **8. Phase 4 — Generate an experimental corpus**
+
+Have Codex write a deterministic test-image generator using Python, NumPy, Pillow and TIFF libraries.
+
+White
+
+Black
+
+RGB bars
+
+Gray ramp
+
+Impulse
+
+Checkerboard
+
+Vertical lines
+
+Horizontal lines
+
+Coordinates
+
+These are digital test fixtures. Full-coverage patterns should remain capture-only until appropriate physical test conditions are established.
+
+| Pattern             | Research objective                       |
+| ------------------- | ---------------------------------------- |
+| White               | Blank raster representation              |
+| Black               | Compression and black processing         |
+| RGB bars            | Channel ordering                         |
+| Gray ramp           | Gamma and tone transformations           |
+| Impulse             | Pixel placement and compression locality |
+| Checkerboard        | Resampling and periodic patterns         |
+| Vertical lines      | Horizontal raster resolution             |
+| Horizontal lines    | Vertical raster resolution               |
+| Coordinates         | Rotation, scaling and alignment          |
+| Seeded random noise | Compression analysis                     |
+
+## **First capture batch**
+
+| Experiment | Variable                                    |
+| ---------- | ------------------------------------------- |
+| E001–E003  | Three identical baseline jobs               |
+| E004–E006  | Different supported quality levels          |
+| E007–E016  | Different media types                       |
+| E017–E020  | Paper sizes                                 |
+| E021–E024  | Supported borderless expansion settings     |
+| E025–E027  | Color management modes                      |
+| E028–E032  | Brightness values, if exposed               |
+| E033–E037  | Contrast values, if exposed                 |
+| E038–E042  | Saturation values, if exposed               |
+| E043–E046  | Paper sources                               |
+| E047–E050  | Compression and other supported preferences |
+
+Repeated baseline jobs help identify timestamps, job identifiers and other irrelevant changes.
+
+For each experiment, preserve:
+
+```
+experiments/E025/
+├── input.png
+├── manifest.json
+├── settings-before.png
+├── settings-after.png
+├── network.pcap
+├── ipp-request.bin
+├── document.prn
+├── decoded.json
+├── comparison.json
+└── findings.md
+```
+
+This becomes your empirical protocol database.
+
+# **9. Phase 5 — Reverse-engineer the binary protocols**
+
+## **9.1 Build a universal Epson protocol analyzer**
+
+Have Codex build a CLI initially in Python.
+
+Proposed interface:
+
+```
+epsonlab inspect job.prn
+
+epsonlab decode job.prn
+
+epsonlab diff baseline.prn modified.prn
+
+epsonlab extract-raster job.prn
+
+epsonlab visualize-raster job.prn
+
+epsonlab validate job.prn
+```
+
+These are proposed commands for software Codex would develop, not existing utilities.
+
+The parser should support transport envelopes and multiple printer-language formats.
+
+```
+Binary stream
+    ├── HTTP / IPP
+    ├── LPR
+    ├── Epson transport envelope
+    ├── ESC/P-R
+    ├── ESC/P-R2
+    ├── ESC/P2
+    └── Unknown data
+```
+
+It must preserve unknown bytes, command ordering, duplicate commands, original offsets and declared payload lengths.
+
+## **9.2 Automatically infer field meanings**
+
+Suppose the official driver implements
+
+\\[ D(I,\theta)=B. \\]
+
+Codex can generate observations of \\(D\\) while varying the settings vector \\(\theta\\).
+
+Then construct a dependency relation between settings and packet fields:
+
+\\[ R\subseteq\Theta\times\mathcal F. \\]
+
+An example of what the resulting analysis dashboard might look like:
+
+### **Protocol dependency analysis**
+
+Illustrative results, not actual ET-8550 measurements.
+
+For every candidate field, the agent should test signedness, endianness, integer width, scaling, enumerations, dependencies and whether the field is repeated elsewhere.
+
+## **9.3 Generate a formal specification**
+
+Use Kaitai Struct for binary data descriptions, Markdown for protocol documentation and Rust or Python for executable encoders.
+
+```
+specifications/
+├── escpr.ksy
+├── escpr2.ksy
+├── escp2.ksy
+├── rhv2.ksy
+├── epson-transport.ksy
+└── printer-state-machine.md
+```
+
+The objective is to turn empirical discoveries into a machine-readable specification.
+
+Required property tests include:
+
+\\[ \operatorname{decode}(\operatorname{encode}(x))=x \\]
+
+and, for losslessly represented captured streams,
+
+\\[ \operatorname{encode}(\operatorname{decode}(b))=b. \\]
+
+The first decoder milestone should be exact preservation of captured files, even before every field is understood.
+
+# **10. Phase 6 — Reverse-engineer RHV2 compression**
+
+Do this in parallel with the configuration-command analysis.
+
+RHV2 is especially suitable for automated chosen-input experiments.
+
+Generate raster patterns such as:
+
+```
+import numpy as nprng = np.random.default_rng(8550)patterns = {    "zero": np.zeros((256, 256, 3), dtype=np.uint8),    "white": np.full((256, 256, 3), 255, dtype=np.uint8),    "random": rng.integers(        0, 256,        (256, 256, 3),        dtype=np.uint8    ),}
+```
+
+Then investigate how compressed stream length behaves as you change the data.
+
+For a compressor \\(C\\), study
+
+\\[ L(x)=|C(x)| \\]
+
+and
+
+\\[ \Delta L= |C(x+\delta)|-|C(x)|. \\]
+
+Questions to investigate:
+
+| Question                    | Experiment                                     |
+| --------------------------- | ---------------------------------------------- |
+| Run-length encoding?        | Increase repeated pixel run lengths            |
+| Inter-row prediction?       | Repeat identical rows                          |
+| Channel separation?         | Change only one RGB channel                    |
+| Block-based encoding?       | Move a single impulse                          |
+| Huffman coding?             | Change symbol frequencies                      |
+| Dictionary encoding?        | Repeat nontrivial byte patterns                |
+| Multiple compression modes? | Change official data-size settings, if exposed |
+
+Also trace the compression functions in Epson's native libraries.
+
+Sami Liedes demonstrated that uncompressed RGB is accepted by his ET-8550, so recovering RHV2 need not block the development of your initial independent driver.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://sourceforge.net\&sz=32)
+
+sourceforge.net
+
+
+
+The completion criterion is not simply plausible-looking decoded images. It is exact recovery of known raster data after accounting for host-side color processing and resampling.
+
+# **11. Phase 7 — Disassemble Epson's macOS driver**
+
+macOS is particularly useful here because you have access to the official native application and driver binaries.
+
+## **11.1 Extract the installer package**
+
+Use an original Epson installer obtained from its official support page.
+
+```
+hdiutil attach -readonly EpsonDriver.dmg
+```
+
+If it contains a standard installer package:
+
+```
+pkgutil --expand-full \
+    EpsonDriver.pkg \
+    extracted-driver
+```
+
+Do this on copies of the installer and binaries.
+
+## **11.2 Inspect the Mach-O binaries**
+
+```
+file driver-binary
+
+lipo -info driver-binary
+
+otool -L driver-binary
+
+otool -l driver-binary
+
+nm -m driver-binary
+
+strings -a driver-binary
+
+codesign -dv --verbose=4 driver-binary
+```
+
+Have Codex catalog every executable, framework, dynamic library and data file.
+
+## **11.3 Investigate the driver in Ghidra**
+
+Use Ghidra to trace:
+
+| Target              | Desired information                              |
+| ------------------- | ------------------------------------------------ |
+| Media selection     | Tables of paper IDs and configuration parameters |
+| Color controls      | Tone curves and transformation functions         |
+| ICC selection       | Profile associations with media and quality      |
+| Raster conversion   | Input formats and resampling                     |
+| Compression         | RHV2 implementation                              |
+| Packet construction | Protocol command serializers                     |
+| Printer discovery   | Device identification and capability negotiation |
+| Status handling     | Printer responses and job state                  |
+
+Search for known command signatures:
+
+```
+setj
+setq
+sttp
+dsnd
+setm
+seti
+setb
+RHV2
+```
+
+Follow cross-references from those signatures to their serializers, and then to the code responsible for generating the values.
+
+## **11.4 Dynamic instrumentation**
+
+Where macOS security policies and the target process permit it, use LLDB, Instruments and Frida to observe functions and buffers.
+
+You want to recover an execution trace like:
+
+```
+Media settings
+     ↓
+Color processing
+     ↓
+Raster conversion
+     ↓
+Compression
+     ↓
+Packet serialization
+     ↓
+Transport
+```
+
+For each identifiable transformation, capture its input and output.
+
+This turns an unknown function
+
+\\[ y=f(x) \\]
+
+into a dataset of observations that can be studied mathematically.
+
+Do not disable System Integrity Protection or globally weaken macOS security to make instrumentation work. If attachment to a signed Epson process is unavailable, prioritize static analysis, public interfaces and the capture proxy.
+
+# **12. Phase 8 — Analyze all Epson ICC profiles**
+
+Have Codex locate and parse every ICC profile installed by Epson.
+
+Build a profile explorer capable of inspecting:
+
+| ICC component          | Research objective             |
+| ---------------------- | ------------------------------ |
+| `A2B0`, `A2B1`, `A2B2` | Forward transformations        |
+| `B2A0`, `B2A1`, `B2A2` | Inverse transformations        |
+| TRCs                   | Tone-response curves           |
+| CLUTs                  | Multidimensional lookup tables |
+| Media white point      | Paper color                    |
+| Gamut                  | Reproducible color volume      |
+| Metadata               | Paper and printer associations |
+
+The agent should generate visualizations of the color gamut for every media configuration.
+
+Glossy
+
+Matte
+
+Plain
+
+Illustrative gamut comparison. The real boundaries must be computed from Epson's profiles or physical measurements.
+
+This may reveal substantial differences between media configurations even before you perform physical printing experiments.
+
+However, an ICC profile describes colorimetric behavior. It does not necessarily reveal the underlying six-channel ink-separation algorithm.
+
+# **13. Phase 9 — Reverse-engineer the firmware**
+
+Download firmware files without installing them.
+
+Start with the existing research:
+
+[epson-crom-format](https://github.com/vxhare/epson-crom-format?utm_source=chatgpt.com)
+
+The project has already identified proprietary compression structures and extracted portions of an ET-8550 firmware image.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+
+GitHub
+
+
+
+## **Investigation workflow**
+
+```
+Original Epson firmware
+       ↓
+Container identification
+       ↓
+Section extraction
+       ↓
+CROM decompression
+       ↓
+Filesystem extraction
+       ↓
+Processor architecture identification
+       ↓
+Disassembly
+       ↓
+Data-table reconstruction
+```
+
+Investigate potential structures associated with nozzle geometry, ink limits, media definitions, droplet modes, print resolution, color lookup tables, weaving and maintenance.
+
+Codex should develop a table-discovery tool that scans extracted data for candidate numerical arrays.
+
+For example, a six-channel LUT with a \\(17^3\\) RGB lattice and 16-bit entries occupies
+
+\\[ 17^3\cdot6\cdot2=58956 \\]
+
+bytes.
+
+Candidate arrays can be scored according to properties such as smoothness, expected numerical range and inter-channel correlation.
+
+A possible smoothness measure is
+
+\\[ S(F)= \sum\_{x,i} \left\\|F(x+e_i)-F(x)\right\\|^2. \\]
+
+Low local variation might suggest a LUT, although it does not prove that interpretation.
+
+The firmware investigation must remain read-only. Do not flash modified firmware or change EEPROM calibration data.
+
+# **14. Phase 10 — Independent ESC/P2 printhead control**
+
+This phase moves beyond reproducing Epson's RGB driver and toward developing your own raster image processor.
+
+Use Sami's experimental Gutenprint branch as the reference implementation.
+
+The reported ink identifiers are:
+
+| Ink           | ESC/P2 identifier |
+| ------------- | ----------------- |
+| Pigment black | `0x00`            |
+| Magenta       | `0x01`            |
+| Cyan          | `0x02`            |
+| Yellow        | `0x04`            |
+| Gray          | `0x10`            |
+| Photo black   | `0x40`            |
+
+These identifiers have been reported from physical ET-8550 experiments, but the complete calibrated printing configuration remains unfinished.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://sourceforge.net\&sz=32)
+
+sourceforge.net
+
+
+
+## **Physical experiments**
+
+| Experiment                    | Objective                           |
+| ----------------------------- | ----------------------------------- |
+| Sparse single-channel pattern | Reproduce channel selection         |
+| Registration patterns         | Estimate nozzle-bank offsets        |
+| Horizontal line patterns      | Determine address-grid behavior     |
+| Vertical line patterns        | Determine nozzle spacing            |
+| Supported droplet modes       | Investigate effective drop sizes    |
+| Low-coverage tone ramps       | Characterize physical ink response  |
+| Repeated sparse patterns      | Determine positioning repeatability |
+
+Sami also reported that raw ink amounts can produce unexpectedly heavy ink loading. Do not assume normalized values between zero and one correspond to safe deposition levels.
+
+## **Model the printhead**
+
+Conceptual six-bank printhead model, not a verified physical diagram of the ET-8550.
+
+Represent each ink bank mathematically:
+
+\\[ y\_{i,j,p}=y_p+o_i+js_i. \\]
+
+Estimate its parameters by comparing commanded dot positions against measured dot positions.
+
+Develop a printhead simulator before implementing unrestricted physical raster generation.
+
+# **15. Phase 11 — Build the independent media and color engine**
+
+Once physical ink-channel printing is sufficiently understood, you can implement the mathematical work discussed earlier.
+
+The complete rendering pipeline would be:
+
+```
+Source image
+      ↓
+Source color-space interpretation
+      ↓
+Linear-light processing
+      ↓
+Paper-specific sharpening
+      ↓
+Gamut mapping
+      ↓
+Six-channel ink separation
+      ↓
+Ink limits and linearization
+      ↓
+Multilevel halftoning
+      ↓
+Printhead weaving
+      ↓
+ESC/P2 encoding
+      ↓
+ET-8550
+```
+
+## **Mathematical modules**
+
+| Module                 | Theory                                     |
+| ---------------------- | ------------------------------------------ |
+| Colorimetry            | Spectral integration, XYZ, Lab             |
+| ICC                    | Multidimensional interpolation             |
+| Media characterization | Regression and inverse problems            |
+| Ink mixing             | Spectral Neugebauer models                 |
+| Ink separation         | Constrained nonlinear optimization         |
+| Ink limits             | Porous-media physics                       |
+| Drying                 | Differential equations                     |
+| Spatial correction     | Fourier analysis                           |
+| Halftoning             | Quantization and stochastic processes      |
+| Weaving                | Number theory and combinatorial scheduling |
+| Calibration            | Least squares and statistical estimation   |
+
+At this stage, Codex can help implement the numerical algorithms and build simulations, but physical characterization still requires measuring the real printer output.
+
+For color measurements, a spectrophotometer would be particularly valuable.
+
+# **16. Repository structure**
+
+I would make the research itself a first-class part of the codebase.
+
+```
+et8550-lab/
+├── AGENTS.md
+├── GOALS.md
+├── RESEARCH_PLAN.md
+├── PROGRESS.md
+├── OPEN_QUESTIONS.md
+│
+├── .agents/
+│   └── skills/
+│       ├── epson-gui-capture/
+│       ├── protocol-analysis/
+│       ├── experiment-review/
+│       └── firmware-analysis/
+│
+├── references/
+├── research/
+│   ├── inventory/
+│   ├── papers/
+│   ├── driver-analysis/
+│   ├── firmware-analysis/
+│   └── laboratory-notebook/
+│
+├── experiments/
+├── captures/
+├── fixtures/
+├── specifications/
+│
+├── tools/
+│   ├── capture-proxy/
+│   ├── virtual-printer/
+│   ├── protocol-decoder/
+│   ├── protocol-diff/
+│   ├── test-pattern-generator/
+│   └── raster-visualizer/
+│
+├── models/
+│   ├── color/
+│   ├── ink/
+│   ├── paper/
+│   ├── printhead/
+│   └── halftoning/
+│
+├── crates/
+│   ├── escpr/
+│   ├── escpr2/
+│   ├── escp2/
+│   ├── transport/
+│   ├── geometry/
+│   ├── imaging/
+│   ├── media/
+│   └── rip/
+│
+├── apps/
+│   ├── laboratory/
+│   ├── print-composer/
+│   └── printer-application/
+│
+└── tests/
+```
+
+I would use Python for research, data analysis and prototypes; Rust for the final protocol implementations and rendering engine; and Little CMS for production ICC processing.
+
+# **17. The AGENTS.md file for Codex**
+
+Place the following in the root of the repository. Codex recognizes `AGENTS.md` as persistent project guidance.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developers.openai.com\&sz=32)
+
+OpenAI Developers
+
+
+
+# Epson ET-8550 Reverse Engineering Laboratory
+
+## Mission
+
+Reverse-engineer the Epson ET-8550 printing system for interoperability, scientific investigation, and development of an independent open-source printing engine.
+
+The long-term objective is to understand and independently implement the printer protocols, media configuration system, color transformations, ink separation, rasterization, halftoning, printhead scheduling, and application integration.
+
+## Research methodology
+
+Treat all undocumented behavior as a hypothesis until supported by evidence.
+
+Use official documentation, existing open-source implementations, captured printer traffic, static binary analysis, controlled experiments, mathematical modeling, and independent reproduction.
+
+Distinguish between:
+
+- Documented
+- Observed
+- Reproduced
+- Inferred
+- Hypothesized
+- Unknown
+- Disproven
+
+Every protocol discovery must reference its supporting captures, source files, documentation, or experimental measurements.
+
+Never invent packet fields, command identifiers, numerical constants, firmware structures, or experimental results.
+
+## Experimental procedure
+
+1. Define the research question.
+2. Establish a reproducible baseline.
+3. Generate deterministic test inputs.
+4. Change one independent variable initially.
+5. Capture original binary data.
+6. Record the complete configuration.
+7. Parse and compare results.
+8. Formulate hypotheses.
+9. Test hypotheses against independent observations.
+10. Update the specification and regression tests.
+
+Preserve original captures. Never overwrite experimental evidence.
+
+## Computer Use
+
+Use Computer Use to investigate Epson Print Layout, Epson Photo+, macOS printer settings, ColorSync Utility, and native printing dialogs.
+
+Record relevant screenshots and the exact configuration used for each experiment.
+
+Prefer programmatic interfaces once discovered.
+
+Only one agent may control the printing GUI or physical device at a time.
+
+## Device safety
+
+Default all experimental printing to capture-only mode.
+
+Never submit a physical print job without explicit authorization.
+
+Never disable firmware safeguards, modify EEPROM, flash firmware, initiate unnecessary cleaning cycles, change undocumented mechanical parameters, or arbitrarily increase ink deposition.
+
+Use sparse, low-coverage patterns when investigating raw ink channels.
+
+Do not disable macOS security protections.
+
+Do not modify the production printer queue.
+
+## Implementation requirements
+
+Use Python for experimental analysis and Rust for robust production implementations.
+
+Use typed protocol structures, explicit units, strict length validation, property-based tests, and reproducible fixtures.
+
+Parsers must preserve unknown commands, original offsets, payloads, duplicate commands, and ordering.
+
+Do not infer physical ink quantities directly from RGB values.
+
+## Documentation
+
+Maintain:
+
+- RESEARCH_PLAN.md
+- PROGRESS.md
+- OPEN_QUESTIONS.md
+- A laboratory notebook
+- Machine-readable protocol specifications
+- A registry of experiments and evidence
+- Reproducible build and test instructions
+
+Record failed experiments as well as successful experiments.
+
+## Work prioritization
+
+Prioritize:
+
+1. Read-only environment inventory.
+2. Capture-only virtual printer.
+3. Reproducible official-driver captures.
+4. Protocol decoding and differential analysis.
+5. Independent ESC/P-R RGB printing.
+6. Reproduction of reported ESC/P2 capabilities.
+7. Physical characterization.
+8. Independent media and color engine.
+9. Complete raster image processor.
+
+At the end of each work unit, document what was established, what remains uncertain, what changed in the repository, and the next experiment that would provide the most useful evidence.
+
+# **18. Initial master prompt to give Codex**
+
+Open the `et8550-lab` directory as a local project in Codex, enable Computer Use if available, and provide this prompt.
+
+You are the lead reverse-engineering researcher and software engineer for an Epson ET-8550 research laboratory running on my macOS computer.
+
+Read AGENTS.md and follow its research and device-safety requirements.
+
+Our ultimate objective is to understand and independently implement the entire Epson printing pipeline, including ESC/P-R, ESC/P-R2, ESC/P2, native printer transports, media presets, RGB processing, ink separation, ICC color management, halftoning, printhead geometry, raster compression, and firmware configuration structures.
+
+Use Computer Use to operate the installed Epson applications and macOS printing interfaces when necessary.
+
+Begin with the following deliverables:
+
+1. Inspect the macOS environment, architecture, installed Epson software, printing queues, driver binaries, ICC profiles, and available research tools.
+2. Locate my ET-8550 through ordinary printer discovery and read-only capability queries. Record its available transport protocols and reported capabilities.
+3. Study the existing escpr2-tools, Epson ESC/P-R source, Ircama ESC/P2 implementation, Sami Liedes's experimental Gutenprint branch, and Epson CROM firmware research.
+4. Create a detailed repository structure, research plan, experiment registry, evidence database, and open-questions registry.
+5. Design and implement a capture-only virtual printer that allows the official Epson macOS driver to generate native print jobs without forwarding them to the physical printer.
+6. Verify the capture mechanism using deterministic test inputs. Determine the actual printer-language format emitted by the macOS driver.
+7. Develop a binary protocol analyzer that identifies commands, preserves original byte sequences, extracts payloads, compares captures, and reports unknown structures.
+8. Use Computer Use to inspect Epson Print Layout, Epson Photo+, and the macOS Epson print settings. Enumerate available settings and their dependencies.
+9. Generate an experiment matrix for media type, print quality, page geometry, color processing, borderless expansion, and other available controls.
+10. Begin differential analysis using capture-only jobs once the capture infrastructure has been verified.
+
+Work from evidence rather than assumptions. Write executable research tools, tests, formal specifications, and detailed mathematical explanations as appropriate.
+
+Do not submit physical print jobs or make privileged system changes without my explicit approval. Do not modify the production printing queue.
+
+For now, complete the read-only inventory and repository foundation, then implement and test the offline capture infrastructure. Report verified findings, blockers, and the next concrete research tasks.
+
+# **19. Project milestones**
+
+**M0**
+
+**Laboratory established**
+
+Mac, tools, repositories and evidence system documented.
+
+**M1**
+
+**Virtual printer**
+
+Epson-generated jobs captured without physical printing.
+
+**M2**
+
+**Protocol explorer**
+
+Print streams decoded, compared and visualized.
+
+**M3**
+
+**Independent RGB driver**
+
+Known-good ESC/P-R jobs generated without Epson's driver.
+
+**M4**
+
+**Advanced settings**
+
+Media, geometry and color controls reconstructed.
+
+**M5**
+
+**Direct ink control**
+
+Reported ESC/P2 capabilities independently reproduced.
+
+**M6**
+
+**Printhead simulator**
+
+Nozzle geometry and supported raster modes modeled.
+
+**M7**
+
+**Media characterization**
+
+Measured paper response, gamut and safe ink limits.
+
+**M8**
+
+**Independent RIP**
+
+Custom separation, dithering and weaving.
+
+**M9**
+
+**Production driver**
+
+Linux integration, graphical composer and GIMP plugin.
+
+# **20. What I would prioritize**
+
+| Research area                   | Potential automation by Codex | Priority  |
+| ------------------------------- | ----------------------------- | --------- |
+| Software inventory              | Very high                     | Immediate |
+| Epson GUI setting exploration   | High                          | Immediate |
+| Capture generation              | Very high once configured     | Immediate |
+| Binary differential analysis    | Very high                     | Immediate |
+| Protocol parser implementation  | Very high                     | Immediate |
+| ICC inspection                  | Very high                     | High      |
+| Compression reverse engineering | High                          | High      |
+| Driver disassembly              | Moderate to high              | High      |
+| Firmware extraction             | High                          | Medium    |
+| Firmware semantic analysis      | Moderate                      | Medium    |
+| Nozzle geometry measurement     | Partial                       | High      |
+| Physical ink characterization   | Partial                       | Later     |
+| Independent mathematical RIP    | High for software             | Later     |
+
+**The most important first milestone is the virtual ET-8550.** Once Codex can operate the official Epson software, vary settings and collect native printer streams without consuming ink, you have the foundation for an automated reverse-engineering laboratory.
+
+The limitations of this plan are that I have not inspected your Mac, installed driver or physical printer. The actual macOS transport, Epson Print Layout desktop compatibility, available GUI settings, proxy compatibility and accessibility of proprietary binaries need local verification. Recovering every firmware algorithm may also prove infeasible.
+
+Those uncertainties are precisely what the first research phases are designed to resolve.

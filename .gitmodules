@@ -1,0 +1,6 @@
+[submodule "upstream/escpr2-tools"]
+	path = upstream/escpr2-tools
+	url = https://github.com/DerFetzer/escpr2-tools.git
+[submodule "upstream/gutenprint"]
+	path = upstream/gutenprint
+	url = https://github.com/sliedes/gutenprint.git
