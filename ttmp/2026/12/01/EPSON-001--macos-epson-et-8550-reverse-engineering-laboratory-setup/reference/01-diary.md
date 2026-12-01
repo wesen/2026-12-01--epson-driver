@@ -2546,3 +2546,79 @@ byte-level control and a clear evidence boundary.
 
 - Header: `1b 71 09 00 00 00 73 65 74 71`; payload offsets 3–5 are signed B/C/S.
 - This tool does not submit to CUPS or the printer.
+
+## Step 35: Validate and submit a captured native stream directly to the ET-8550
+
+Added a guarded direct-IPP harness and used it first without document bytes,
+then with the unchanged neutral native stream. This moves the work from an
+offline ESC/P-R2 fixture to a physical printer experiment.
+
+### Prompt Context
+
+**User prompt (verbatim):** (same as Step 32)
+
+**Assistant interpretation:** Verify that the protocol mapping can reach the
+actual ET-8550, not only a Linux filter output file.
+
+**Inferred user intent:** Establish a direct native-print route for the CLI.
+
+**Commit (code):** `aa85c66` — "Add guarded native ESC/P-R2 IPP submission"
+
+### What I did
+
+- Added `scripts/23-submit-native-escpr.sh`, which always performs IPP
+  `Validate-Job` first and requires `--confirm-submit` before `Print-Job`.
+- Validated `application/vnd.epson.escpr` successfully with no `FILE`
+  directive, so no document bytes were sent for that request.
+- Submitted the untouched baseline stream, SHA-256
+  `1b7556f9de71a1891f62f60161a4335112156dabdff85aae2ef96774eaa051b1`,
+  directly to `ipp://EPSON5ADBED.local.:631/ipp/print` with Letter media.
+- Queried printer state twice afterward and retained all IPP output under
+  ignored `artifacts/native-escpr-submit/20261201-01/`.
+
+### Why
+
+- The printer advertises this MIME type, but only a direct IPP experiment can
+  verify acceptance of a complete native stream.
+
+### What worked
+
+- `Validate-Job` returned `successful-ok`.
+- After submission, the printer reported `processing`, `queued-job-count=1`,
+  `printer-alert-description=printing`, and stopped accepting further jobs.
+
+### What didn't work
+
+- `ipptool`'s Print-Job output stopped while waiting for the response, so it
+  did not yield a job URI. Completion remains unconfirmed at this checkpoint;
+  the printer was still processing at the two subsequent state checks.
+
+### What I learned
+
+- The ET-8550 accepts the observed ESC/P-R2 MIME type and places the stream in
+  its internal queue. This is direct printer transport, not the macOS vendor
+  filter or AirPrint raster pipeline.
+
+### What was tricky to build
+
+- Direct IPP jobs are not visible in the local CUPS queue; printer-side IPP
+  attributes are the authoritative status source.
+
+### What warrants a second pair of eyes
+
+- Confirm physical page output and final idle transition before treating this
+  as a completed native print rather than accepted printer-side processing.
+
+### What should be done in the future
+
+- Poll the printer to idle, then send a separately patched control fixture and
+  compare its visual result.
+
+### Code review instructions
+
+- Review `scripts/23-submit-native-escpr.sh` for the confirmation gate and
+  mandatory validation request.
+
+### Technical details
+
+- Submission MIME type: `application/vnd.epson.escpr`; media: `na_letter_8.5x11in`.
