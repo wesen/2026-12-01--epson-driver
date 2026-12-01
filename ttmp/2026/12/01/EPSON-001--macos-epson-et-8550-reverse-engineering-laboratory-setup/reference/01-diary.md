@@ -352,3 +352,5 @@ Checked official Epson listings and exact crash-symbol searches, then switched t
 - Official listing: https://www.epson.ie/en_IE/support/sc/epson-ecotank-et-8550/s/s1864
 - Corroborating listing: https://www.epson.eu/en_EU/support/sc/epson-ecotank-et-8550/s/s1864
 - Lookup date: 2026-12-01. No physical printing and no driver replacement performed.
+
+**Commit for Steps 4–5:** 609f43f — Record native capture experiments and prioritize bounded image probes.
