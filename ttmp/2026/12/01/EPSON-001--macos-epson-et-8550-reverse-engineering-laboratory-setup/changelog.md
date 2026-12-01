@@ -62,3 +62,13 @@ Step 9: instrumented the pre-backend filter chain and identified rastertoescpII 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/PROGRESS.md — Direct raster filter crash diagnosis
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/10-print-layout-filter-diagnostics.py — Bounded diagnostic and crash-report harvesting
 
+
+## 2026-12-01
+
+Step 10: localized the raster crash to the first skip-page dictionary lookup, `CopyMode`, using a reproducible read-only LLVM analysis script; identified Epson's dormant prefilter debug hook.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/PROGRESS.md — Static crash localization
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/OPEN_QUESTIONS.md — Narrowed repair question
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/11-analyze-skip-page-settings.py — Read-only symbol and disassembly analyzer

@@ -670,3 +670,80 @@ Both diagnostic runs restored the production queue safely. The second run genera
 - Filter: `rastertoescpII` 13.51, arm64, bundle `com.epson.ijprinter.rastertoescpII`.
 - Capture result: no `.prn`; zero-byte `transport.flows`.
 - Final state: production Epson queue enabled/idle on the original DNS-SD URI; no active Epson jobs; research queue paused; Brother default.
+
+## Step 10: Pinpoint the first invalid print-setting lookup
+
+Used the installed LLVM tools and Epson's retained private symbols to map the job 2917 crash offset to an exact instruction. The failure occurs during the first dictionary lookup in `InitializeSkipPageSettings()`, for `CopyMode`. Added a read-only script so the conclusion can be reproduced without Ghidra, executing a filter, changing a queue, or contacting the printer.
+
+### Prompt Context
+
+**User prompt (verbatim):** "don't use the skill, you can use ghidra if you want but the skill is obsolete"
+
+**Additional user prompts (verbatim):** "look for better resources online if you want" and "it's just a printer"
+
+**Assistant interpretation:** Do not use the obsolete Ghidra skill or turn this into a large tooling exercise. Use the smallest practical local analysis needed to advance image printing.
+
+**Inferred user intent:** Diagnose and repair the ordinary printer path pragmatically, retaining reproducible evidence without overengineering the reverse-engineering environment.
+
+### What I did
+
+- Confirmed Ghidra is not installed and avoided installing it; the existing LLVM disassembler and `nm` expose the required symbols and instructions.
+- Disassembled `CRasterToESCP::InitializeSkipPageSettings()` in the installed `rastertoescpII` 13.51 binary.
+- Matched its start address `0x10000cc6c` with the crash report's symbol offset `0x3c`. The resulting address `0x10000cca8` is the return address after the first `CCFDictionary::GetValue` call.
+- Enumerated the setting reads in order: `CopyMode`, `PageNumber`, `Collate` for SureLab or `AutoCut` otherwise, `com.apple.print.PrintSettings.PMCopies`, and `com.apple.print.PrintSettings.PMCopyCollate`.
+- Traced `pdftopdf2` far enough to confirm it asks an Epson conversion framework for a filter-parameter dictionary and contains dormant debug support under `EPpdftopdfDebug/DebugParameter.xml`.
+- Checked user, system, and root cache locations; no `EPpdftopdfDebug`, `DebugParameter.xml`, or `PrintSetting.xml` exists, so debug mode is not currently enabled.
+- Added script 11 to extract the function, enumerate the lookups, and correlate a crash offset. Its default run reports `matching_setting_lookup: CopyMode`.
+
+### Why
+
+- The crash stack identified a function but not the exact setting. Mapping the offset prevents speculative changes to unrelated PPD options or transport code.
+- A repo-local analyzer preserves the reasoning across driver updates and makes the finding independently reviewable.
+
+### What worked
+
+- The installed binary retains stable local function labels and CoreFoundation string annotations even though LLVM's Mach-O disassembler does not demangle local labels.
+- Script 11 reproduces the `CopyMode` mapping and all subsequent setting reads in under a second.
+- No live print job, filter execution, queue mutation, software installation, or firmware action was required.
+
+### What didn't work
+
+- The first command used the filter bundle directory as if it were the executable and returned `No such file or directory`; resolving the `.app/Contents/MacOS/` paths fixed it.
+- LLVM's `--demangle` option left Mach-O local labels mangled. The script now selects the mangled function header while reporting the readable C++ name.
+- The first instruction parser expected spaces between disassembly columns, while LLVM emitted tabs. Matching the four instruction bytes explicitly fixed extraction.
+- Searching ASCII strings returned nothing because these constants are represented as Mach-O CoreFoundation string references; disassembly annotations exposed them reliably.
+
+### What I learned
+
+- The crash happens on `CopyMode`, before any later skip-page value is read.
+- An absent `CopyMode` value alone should normally produce a null value result, so the CoreFoundation crash more likely implicates the dictionary/object supplied to the getter. That distinction remains a hypothesis until the generated dictionary is observed.
+- Epson already included a debug mechanism capable of reading `DebugParameter.xml`; using that reversible hook may be simpler than patching a signed binary.
+
+### What was tricky to build
+
+- The crash report records a symbol-relative return address, while the disassembly shows the branch instruction. Adding four bytes to the call address is necessary to correlate the `0x3c` offset correctly on arm64.
+- Control flow differs for SureLab and ordinary inkjet devices, so the script preserves both `Collate` and `AutoCut` branches instead of pretending they execute sequentially.
+
+### What warrants a second pair of eyes
+
+- Review the inference that the underlying dictionary/object is malformed rather than merely missing `CopyMode`; the exact CoreFoundation register state has not been reconstructed.
+- Determine the minimal valid `DebugParameter.xml` schema before enabling Epson's debug mode. Do not guess by placing arbitrary files in system cache directories.
+
+### What should be done in the future
+
+- Inspect `CPrefilterDebugManager::InitializeDebugSetting()` and its XML keys to derive a minimal reversible debug configuration.
+- If that hook can dump `PrintSetting.xml`, run one bounded Print Layout job through the existing safe harness and compare the resulting dictionary with `CopyMode` expectations.
+- Prefer repairing the generated ticket or queue state over modifying the signed raster filter.
+
+### Code review instructions
+
+- Run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/11-analyze-skip-page-settings.py` and verify `matching_setting_lookup` is `CopyMode`.
+- Inspect the reported call at `0x10000cca4` and return offset 60 (`0x3c`).
+- Confirm the script invokes only `nm` and `llvm-objdump` and does not execute the Epson filter.
+
+### Technical details
+
+- Binary SHA256: `a9c2d9a27e9be63f694bee392b7e3d012b52ef9c6b1bac27dd55c57d02632ab4`.
+- Function start: `0x10000cc6c`; first getter call: `0x10000cca4`; return address: `0x10000cca8`; return offset: `0x3c`.
+- Debug path construction: Epson cache → `IJPrinter` → `EPpdftopdfDebug` → `DebugParameter.xml`.
+- Printer state was unchanged throughout this step.
