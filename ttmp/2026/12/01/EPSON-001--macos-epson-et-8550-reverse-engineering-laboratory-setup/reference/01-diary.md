@@ -59,6 +59,10 @@ RelatedFiles:
       Note: |-
         Step 34 observed-record inspector and patcher (commit c78ecce).
         Produced the physical contrast fixture (commit c78ecce).
+    - Path: repo://tools/escpage_s04.py
+      Note: Step 42 offline static ESC/Page S04 ColorControl fixture encoder and decoder.
+    - Path: repo://tests/test_escpage_s04.py
+      Note: Step 42 static frame, CMY offset, and sign regression coverage.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
       Note: |-
         records evidence-backed ET-8550 control-field map
@@ -3145,3 +3149,110 @@ plausible but unverified mapping.
   `0x2be10` (Magenta), and `0x2bebc` (Yellow).
 - Calls target `SetESCPageS04Parameter(unsigned int, unsigned char)` with
   IDs `0x11`, `0x12`, and `0x13`.
+
+## Step 42: Recover the static ESC/Page S04 color-control frame
+
+Followed the recovered CMY setters through the shared S04 command constructor
+and serializer, then encoded the resulting frame as an offline test fixture.
+
+### Prompt Context
+
+**User prompt (verbatim):** "in the worst case i'll reinstall stuff or we can clean up later"
+
+**Assistant interpretation:** Continue the driver analysis without treating
+temporary local research artifacts as a blocker; retain only reproducible
+scripts and documentation in the repository.
+
+**Inferred user intent:** Turn the CMY static evidence into a concrete,
+reviewable command fixture while keeping the active physical printer job and
+the direct ET-8550 protocol path untouched.
+
+### What I did
+
+- Disassembled `CESCPageS04SetColorControl::InitializeClass`,
+  `CESCPageS04Command::SetESCPageS04CommandHeader`,
+  `SetESCPageS04CommandLength`, and the unsigned-byte parameter setter.
+- Recovered a 32-byte frame: `GS`, ASCII length `24`, `eps{I`, command ID
+  `K`, then 24 parameter bytes. The three CMY values occupy absolute bytes
+  25, 26, and 27.
+- Added `tools/escpage_s04.py`, an offline encoder/decoder. It uses the
+  recovered defaults for ColorControlVersion and XBandDataFormatNo, encodes
+  signed tonal fields, and applies the driver’s explicit CMY negation.
+- Added fixture tests and expanded the control map with framing, offsets, and
+  the model-selection limitation.
+
+### Why
+
+- The setter parameter IDs alone identify logical fields, but a byte-level
+  frame is required before we can distinguish a valid static fixture from a
+  guessed injection into another protocol family.
+- The direct ET-8550 stream is ESC/P-R2. Keeping S04 support in a separate
+  no-submit tool prevents silently mixing two Epson command families.
+
+### What worked
+
+- The constructor calls `CalcESCPageS04CommandSize(24)`, producing an
+  8-byte header and 24-byte payload. Its header is `1d 32 34 65 70 73 7b 49`
+  (`GS24eps{I`), followed by `K` at the first payload byte.
+- `SetColorControlVersion` writes parameter 2 to one and
+  `SetXBandDataFormatNo` writes parameter 3 to one. CMY parameters 17–19
+  therefore map to complete-frame offsets 25–27.
+- The generated `cyan=25`, `magenta=-25`, `yellow=0` fixture carries
+  `e7 19 00` at those offsets and round-trips to the requested slider values.
+- The focused suite passed: `22 passed in 0.09s`.
+
+### What didn't work
+
+- The recovered command still comes from a universal Epson library. Nothing
+  in this static trace proves the ET-8550 selects the S04 `K` command rather
+  than its observed ESC/P-R2 pipeline.
+- No printer stream was emitted, no CUPS queue was created, and no physical
+  job was modified during this step; this intentionally cannot validate S04
+  acceptance by the printer.
+
+### What I learned
+
+- The driver’s own command log schema names every meaningful S04 parameter:
+  ID, command version, X-band format, screen kinds, color-adjust modes,
+  brightness/contrast/saturation, R/G/B strength, and input gamma.
+- The exact static CMY serialization is now known. The remaining question is
+  model-family applicability, not field placement or CMY sign.
+
+### What was tricky to build
+
+- The frame length is decimal ASCII rather than a binary length. Its value
+  `24` covers the full parameter table, while the complete frame is 32 bytes
+  after the control byte, two ASCII digits, five-byte signature, and payload.
+- The command log has reserved parameter gaps. Preserving a 24-byte table and
+  indexing by Epson’s parameter number was less error-prone than attempting
+  a packed struct of only named fields.
+
+### What warrants a second pair of eyes
+
+- Confirm the family selection with a completed macOS vendor-filter capture
+  or another model-specific resource before enabling any S04 submission.
+- Review the use of zero in the unpopulated screen-kind and color-adjust
+  parameters; it reproduces the constructor buffer but is not a statement
+  that zero has a documented semantic meaning for the ET-8550.
+
+### What should be done in the future
+
+- Determine which command manager the ET-8550 PPD/model selects at runtime.
+- If it selects S04, capture a neutral vendor frame and compare it byte for
+  byte against the fixture before adding a guarded physical submission path.
+- Otherwise retain this evidence as macOS driver research and continue CMY
+  discovery in the ESC/P-R2 path.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_escpage_s04.py tests/test_macos_cmy_analysis.py tests/test_escprctl.py tests/test_escpr_image.py tests/test_epsonctl.py`.
+- Run `uv run python tools/escpage_s04.py emit --cyan 25 --magenta=-25 --yellow 0` and inspect bytes 25–27 in the emitted hex.
+- Confirm `tools/escpage_s04.py` has no IPP, socket, CUPS, or subprocess code.
+
+### Technical details
+
+- The driver allocates 24 parameters in `InitializeClass` and emits the
+  header via `SetGS`, `SetESCPageS04CommandLength`, and
+  `SetESCPageS04CommandHeader`.
+- Complete static frame: `1d 32 34 65 70 73 7b 49 4b` followed by parameters
+  1 through 23; parameters 17–19 lie at absolute frame bytes 25–27.

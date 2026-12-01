@@ -24,6 +24,10 @@ RelatedFiles:
       Note: |-
         Inspects and patches only observed q-setq controls (commit c78ecce).
         Decodes structural p-setq records for future CMY differential evidence
+    - Path: repo://tools/escpage_s04.py
+      Note: Offline encoder/decoder for the statically recovered S04 ColorControl frame
+    - Path: repo://tests/test_escpage_s04.py
+      Note: Locks down recovered S04 frame length, offsets, and CMY sign transform
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
       Note: Records Step 33 byte-level protocol results.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
@@ -86,9 +90,9 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | decoder plus native differential captures | `q-setq` confirmed as signed `i8`; Linux `-25`, `0`, and `25` captured. macOS path unverified |
 | Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
 | Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
-| Cyan (`EPIJ_Cyan`) | ESC/Page S04 `SetColorControl` parameter 17 | Installed ARM64 `SetRStrength` setter | Static driver mapping confirmed; command framing and ET-8550 runtime selection remain unobserved |
-| Magenta (`EPIJ_Mage`) | ESC/Page S04 `SetColorControl` parameter 18 | Installed ARM64 `SetGStrength` setter | Static driver mapping confirmed; command framing and ET-8550 runtime selection remain unobserved |
-| Yellow (`EPIJ_Yell`) | ESC/Page S04 `SetColorControl` parameter 19 | Installed ARM64 `SetBStrength` setter | Static driver mapping confirmed; command framing and ET-8550 runtime selection remain unobserved |
+| Cyan (`EPIJ_Cyan`) | ESC/Page S04 `SetColorControl` parameter 17 | Installed ARM64 `SetRStrength` setter and serializer | Static driver frame and mapping recovered; ET-8550 runtime selection remains unobserved |
+| Magenta (`EPIJ_Mage`) | ESC/Page S04 `SetColorControl` parameter 18 | Installed ARM64 `SetGStrength` setter and serializer | Static driver frame and mapping recovered; ET-8550 runtime selection remains unobserved |
+| Yellow (`EPIJ_Yell`) | ESC/Page S04 `SetColorControl` parameter 19 | Installed ARM64 `SetBStrength` setter and serializer | Static driver frame and mapping recovered; ET-8550 runtime selection remains unobserved |
 | Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` | `EscprCommandQSetb` | Field known; encoding and scale unverified |
 | Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` | same | Field known; encoding and scale unverified |
 | Maximum optical density | `q-setb.MaxOpticalDensity` | same | Field known; encoding and scale unverified |
@@ -140,9 +144,39 @@ but they are not a safe substitute for this observed macOS driver behavior.
 
 The direct CLI currently produces Linux ESC/P-R2 jobs, so it continues to
 render CMY locally. It must not inject S04 parameters into an ESC/P-R2 stream.
-The remaining native milestone is to decode the S04 SetColorControl command
-framing and establish that the ET-8550 selects that macOS command family at
-runtime.
+The S04 command framing is now recovered from its constructor and shared
+serializer. The remaining native milestone is to establish that the ET-8550
+selects that macOS command family at runtime.
+
+### ESC/Page S04 `SetColorControl` — 24 parameter bytes
+
+`CESCPageS04SetColorControl::InitializeClass` allocates 24 parameter bytes,
+starts the command with `GS`, writes the ASCII length `24`, the signature
+`eps{I`, and command ID `K`. The complete static fixture is 32 bytes:
+
+```text
+1d 32 34 65 70 73 7b 49 4b ...24 parameter bytes total...
+GS  '2''4'  e  p  s  {  I  K
+```
+
+The frame has the following recovered offsets. Parameter zero is the `K`
+identifier at absolute byte 8; subsequent parameter numbers add directly to
+that offset.
+
+| Parameter | Absolute byte | Meaning | Driver behavior |
+| ---: | ---: | --- | --- |
+| 0 | 8 | ID | `K` |
+| 2 | 10 | ColorControlVersion | initialized to `1` |
+| 3 | 11 | XBandDataFormatNo | initialized to `1` |
+| 14–16 | 22–24 | Brightness, contrast, saturation | signed bytes |
+| 17–19 | 25–27 | Cyan, magenta, yellow | `(-slider) mod 256` |
+| 21–22 | 29–30 | input gamma | unsigned big-endian 16-bit |
+
+`tools/escpage_s04.py` reproduces and validates this frame completely
+offline. For example, `--cyan 25 --magenta -25 --yellow 0` produces CMY bytes
+`e7 19 00` at absolute offsets 25–27. This is a fixture generator, not a
+submission tool: no S04 frame is accepted as an ET-8550 command until the
+model-family selection is captured or otherwise established.
 
 `tools/escprctl.py --input STREAM inspect-page` decodes every structural
 `p-setq` record and displays its three raw adjustment bytes. It has no CMY

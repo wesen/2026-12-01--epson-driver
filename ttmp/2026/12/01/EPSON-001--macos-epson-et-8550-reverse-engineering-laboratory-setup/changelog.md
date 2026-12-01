@@ -310,3 +310,14 @@ Step 41: statically proved the macOS CMY path targets ESC/Page S04 SetColorContr
 
 - tests/test_macos_cmy_analysis.py — Analyzer regression coverage
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/25-analyze-macos-cmy-path.py — Native CMY static analyzer
+
+## 2026-12-01 - Recover static S04 CMY frame
+
+Recovered the macOS driver's 32-byte ESC/Page S04 SetColorControl frame and added an offline encoder/decoder with CMY offset regression tests. The ET-8550 runtime family remains unproven, so the tool cannot submit data.
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — Recovered S04 framing and ET-8550 scope
+- reference/01-diary.md — Step 42 static serializer trace
+- tests/test_escpage_s04.py — Frame and CMY sign regression tests
+- tools/escpage_s04.py — Offline static S04 ColorControl fixture encoder and decoder
