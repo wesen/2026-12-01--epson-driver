@@ -50,7 +50,9 @@ RelatedFiles:
         local shadow and highlight rendering for the working AirPrint path
         implements locally effective CMY controls for AirPrint after complete loopback evidence
     - Path: repo://tools/escprctl.py
-      Note: Step 34 observed-record inspector and patcher (commit c78ecce).
+      Note: |-
+        Step 34 observed-record inspector and patcher (commit c78ecce).
+        Produced the physical contrast fixture (commit c78ecce).
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
       Note: |-
         records evidence-backed ET-8550 control-field map
@@ -87,12 +89,15 @@ RelatedFiles:
       Note: Reproducible Apple UNIRAST header inspector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
       Note: Runs the network-isolated native protocol capture harness (commit 8d31ab5).
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/23-submit-native-escpr.sh
+      Note: Submitted the physical contrast fixture (commit aa85c66).
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2622,3 +2627,74 @@ actual ET-8550, not only a Linux filter output file.
 ### Technical details
 
 - Submission MIME type: `application/vnd.epson.escpr`; media: `na_letter_8.5x11in`.
+
+## Step 36: Exercise the observed contrast field on the physical native route
+
+The original direct native submission completed: a later printer query showed
+idle state, zero queued jobs, and normal job acceptance. I then generated the
+`contrast=25` native variant with the bounded patcher and sent it directly to
+the printer as the first physical control-field experiment.
+
+### Prompt Context
+
+**User prompt (verbatim):** (same as Step 32)
+
+**Assistant interpretation:** Verify a mapped Epson control byte through the
+actual direct printer route.
+
+**Inferred user intent:** Demonstrate that native control mapping is usable,
+not merely a static decoding exercise.
+
+### What I did
+
+- Confirmed the baseline job's terminal printer state: idle, accepting jobs,
+  and `queued-job-count=0`.
+- Used `escprctl patch --contrast 25` on the baseline stream.
+- Compared that output with the independent Epson Linux-filter contrast
+  fixture using `cmp`; they are byte-for-byte identical.
+- Submitted the resulting stream through the guarded direct-IPP harness.
+
+### Why
+
+- The differential fixture already proves byte 130 is native contrast. Direct
+  submission tests that the same record can reach the ET-8550 unchanged.
+
+### What worked
+
+- The patched stream decoded as contrast 25 and was exact-equal to the Epson
+  Linux-filter fixture.
+- The printer accepted it, reporting `processing`, `printing`, and one queued
+  job on its own IPP endpoint.
+
+### What didn't work
+
+- At this checkpoint, the contrast job remains processing; visual comparison
+  and final completion need a subsequent state poll.
+
+### What I learned
+
+- The direct native route accepts both the neutral fixture and a fixture-
+  equivalent contrast control variant.
+
+### What was tricky to build
+
+- Direct printer submissions are asynchronous and do not produce a local CUPS
+  job ID, so printer-side IPP state remains the completion signal.
+
+### What warrants a second pair of eyes
+
+- Compare the two physical pages for contrast change before calibrating the
+  CLI scale to Print Layout.
+
+### What should be done in the future
+
+- Confirm terminal state, then repeat for brightness and saturation before
+  extending to unobserved CMY and tone controls.
+
+### Code review instructions
+
+- Inspect ignored evidence under `artifacts/native-escpr-submit/20261201-02/`.
+
+### Technical details
+
+- Only absolute stream byte 130 changed from `00` to `19`.

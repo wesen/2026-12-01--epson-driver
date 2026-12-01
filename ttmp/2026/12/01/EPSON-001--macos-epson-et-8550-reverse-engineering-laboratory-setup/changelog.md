@@ -275,3 +275,12 @@ Step 34: added a test-covered native q-setq inspector/patcher and reproduced the
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tests/test_escprctl.py — Parser and mutation tests.
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/escprctl.py — Bounded native control utility.
+
+## 2026-12-01
+
+Step 36: confirmed baseline native job completion and submitted an Epson-filter-identical contrast=25 native fixture to the physical ET-8550.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/escprctl.py — Exact q-setq contrast mutation.
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/23-submit-native-escpr.sh — Guarded direct IPP route.
