@@ -985,3 +985,80 @@ The initial replay establishes an important boundary: adding `CopyMode=0` or `Co
 - Replayed filter SHA256: `a9c2d9a27e9be63f694bee392b7e3d012b52ef9c6b1bac27dd55c57d02632ab4`.
 - Variants: absent `CopyMode`, `CopyMode=0`, and `CopyMode=1`.
 - All output files were zero bytes; no CUPS job, backend, or printer connection was created.
+
+## Step 14: Trace CopyMode through Epson's conversion framework
+
+Traced the installed `pdftopdf2` filter into its dynamically loaded `EPConvertManager.framework` and resolved the private conversion path that creates the raster filter's print-setting dictionary. The result replaces the earlier hypothesis that a literal missing CUPS `CopyMode` option was itself the fault: Epson synthesizes `CopyMode` internally as a typed signed 64-bit value.
+
+The framework trace is static and read-only. It does not execute an Epson filter, change a queue, or contact the printer. It narrows the active fault to the framework-to-raster-filter handoff: the producer is present and has an explicit writer for the key, while the receiving filter crashes when it tries to look up that key.
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok let's continue"
+
+**Assistant interpretation:** Continue the existing Epson investigation from the contained replay evidence.
+
+**Inferred user intent:** Identify a reliable route to usable image printing and preserve enough technical detail to safely investigate the vendor driver failure.
+
+**Commit (code):** `e10224bd65aad373e9a095c7a7a025b72379f733` — "Trace Epson CopyMode synthesis"
+
+### What I did
+
+- Examined the installed arm64 `pdftopdf2` filter and found that it loads `/Library/Printers/EPSON/InkjetPrinter2/Libraries/EPConvertManager.framework`.
+- Followed its `SendGetFilterParameterMessage(0xC1C, ...)` call to the framework's exported `SendMessageToConvertManager` dispatcher and `CERCMGetFilterParameter::OnOperation()`.
+- Confirmed `CERCMGetFilterParameter::OnOperation()` copies the converter's CUPS printing-data dictionary with `CFDictionaryCreateCopy`.
+- Located `CERCMCopyMode::OnConvertCopySetting()` at `0x3ccb0`; it writes `CopyMode` through `CCFMutableDictionary::SetValue(..., long long)`.
+- Located the raster-specific follow-up at `CERCMRasterToESCPFilterConvertManagerSystem::UpdateCopyMode()` (`0x4293c`), which can set `CopyMode=3` for an uncollated hardware-copy case.
+- Added script 16 to check those addresses and markers reproducibly against the installed framework.
+
+### Why
+
+- Job 2921 showed no literal `CopyMode` token in the public CUPS option string, while the raster filter crash localized to a `CopyMode` lookup. The framework was the remaining private layer that could reconcile both facts.
+- The offline string variants from Step 13 were inconclusive because they did not reproduce CUPS/framework context. Static analysis avoids another live job while establishing the intended value source and type.
+
+### What worked
+
+- `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/16-analyze-convert-manager.py` verified all expected symbols and disassembly markers against the installed arm64 framework.
+- The trace establishes that `CopyMode` is produced internally from `HardwareOption`, paper/cut state, `com.apple.print.PrintSettings.PMCopies`, `com.apple.print.PrintSettings.PMCopyCollate`, and printer gestalt data.
+- The analyzer is contained: it runs `nm`, `c++filt`, and LLVM disassembly only.
+
+### What didn't work
+
+- The initial documentation command `docmgr relate EPSON-001 --file ...` failed exactly as follows: `Error: unknown command "relate" for "docmgr"`.
+- Corrected it using the documented command `docmgr doc relate --doc ... --file-note ...`, which linked script 16 to this diary.
+
+### What I learned
+
+- An absent public `CopyMode` CUPS option is expected. Epson's conversion framework synthesizes a typed private dictionary entry before the raster filter uses it.
+- The raster filter's crash cannot be explained by merely omitting a string option. The more specific failure is that its `CRasterDataManager::GetPrintSetting()` result is not a valid dictionary at the first lookup, despite the framework's intended producer path.
+- The private conversion framework is a real executable dependency, not merely static code in `pdftopdf2`; future containment experiments must preserve that CUPS/framework execution context.
+
+### What was tricky to build
+
+- The installed filter itself does not contain the conversion implementation. Its `CConvertManagerFramework::OnInitialize()` opens an Epson bundle and resolves the exported `SendMessageToConvertManager` function by name. Following only `pdftopdf2` would therefore stop at an indirect call.
+- The framework is universal. The live macOS filter path uses arm64, so script 16 explicitly selects `nm -arch arm64` and LLVM's `--arch=arm64`; otherwise symbol addresses can silently refer to the x86_64 slice.
+- The internal writer's type matters: disassembly shows `SetValue(..., long long)`, which rules out treating the public string token as a faithful representation of the private setting.
+
+### What warrants a second pair of eyes
+
+- Review the inference that the framework's `CUPSPrintingData` dictionary is the same object, or is correctly transferred into the object later returned by `CRasterDataManager::GetPrintSetting()`. The static trace proves producer and intended handoff, but not the runtime object identity at the crash.
+- Review the `CopyMode=3` branch before using it as a candidate recovery value; it is conditional on a hardware-copy and collation path, not a general default.
+
+### What should be done in the future
+
+- Use a temporary CUPS-mediated, capture-only experiment to observe the framework-to-raster-filter handoff while retaining the real CUPS environment.
+- Keep the target restricted to captured stdout or a loopback backend; do not send a vendor-driver recovery probe to the physical printer until the handoff object is observed.
+- If CUPS-context capture cannot reveal the object, inspect the raster filter's `CRasterDataManager::GetPrintSetting()` construction and lifecycle next.
+
+### Code review instructions
+
+- Start with script 16 and run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/16-analyze-convert-manager.py`.
+- Confirm it reports the `CERCMGetFilterParameter`, `CERCMCopyMode`, and raster-specific `UpdateCopyMode` entries with the addresses documented above.
+- Run `python3 -m py_compile ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/16-analyze-convert-manager.py` and `git diff --check`.
+
+### Technical details
+
+- `pdftopdf2` request: `CConvertManager::GetConvertData()` invokes `SendGetFilterParameterMessage(0xC1C, ...)`.
+- Framework locations: `CERCMGetFilterParameter::OnOperation()` `0x2866c`; `CERCMCopyMode::OnConvertCopySetting()` `0x3ccb0`; `CERCMRasterToESCPFilterConvertManagerSystem::UpdateCopyMode()` `0x4293c`.
+- `CERCMGetFilterParameter` calls `CFDictionaryCreateCopy` on `GetCUPSPrintingDataRef()`.
+- `CERCMCopyMode` writes the final setting under CoreFoundation key `@"CopyMode"` via the signed-64-bit `SetValue` overload.

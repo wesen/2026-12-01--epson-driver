@@ -102,3 +102,11 @@ Step 13: replayed the captured raster through the restored Epson filter with abs
 ### Related Files
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/15-replay-raster-filter.py — Contained offline replay harness
+
+## 2026-12-01
+
+Step 14: traced EPConvertManager's typed CopyMode synthesis and private filter-parameter handoff (commit e10224b)
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/16-analyze-convert-manager.py — Reproducible static framework trace
