@@ -160,3 +160,12 @@ Added a loopback-only derived-PPD capture harness; CUPS safely rejected the user
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/19-capture-loopback-raster.sh — Guarded derived-PPD capture harness
+
+## 2026-12-01 - Step 21: capture a full normal-image Apple raster
+
+Captured a complete 20 MB, 6120x7920 Letter Apple raster through a localhost-only trusted-filter harness; proved page size and 720 dpi ticket fields are required alongside Epson photo options.
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/20-capture-loopback-pwg.sh — Trusted-filter loopback capture harness
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/21-inspect-apple-raster.py — UNIRAST evidence inspector

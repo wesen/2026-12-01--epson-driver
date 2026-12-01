@@ -8,6 +8,15 @@ epsonctl = importlib.util.module_from_spec(spec)
 assert spec.loader is not None
 spec.loader.exec_module(epsonctl)
 
+inspect_spec = importlib.util.spec_from_file_location(
+    "inspect_apple_raster", ROOT / "ttmp" / "2026" / "12" / "01" /
+    "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" /
+    "scripts" / "21-inspect-apple-raster.py"
+)
+apple_raster = importlib.util.module_from_spec(inspect_spec)
+assert inspect_spec.loader is not None
+inspect_spec.loader.exec_module(apple_raster)
+
 
 def test_parse_ppd_keeps_vendor_option_values_and_ignores_localizations(tmp_path):
     ppd = tmp_path / "sample.ppd"
@@ -47,3 +56,11 @@ def test_print_plan_rejects_unknown_option(tmp_path):
         assert str(exc) == "unknown Epson option: NotEpson"
     else:
         raise AssertionError("unknown setting accepted")
+
+
+def test_inspect_apple_raster_reads_observed_geometry(tmp_path):
+    capture = tmp_path / "capture.urf"
+    capture.write_bytes(b"UNIRAST\0" + b"\0" * 16 + (6120).to_bytes(4, "big") + (7920).to_bytes(4, "big"))
+    result = apple_raster.inspect(capture)
+    assert result["observed_width_pixels"] == 6120
+    assert result["observed_height_pixels"] == 7920

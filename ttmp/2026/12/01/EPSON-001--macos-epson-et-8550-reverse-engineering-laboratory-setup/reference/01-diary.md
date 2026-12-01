@@ -48,12 +48,17 @@ RelatedFiles:
       Note: Loopback-only live Epson CUPS image probe with guarded cleanup
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/19-capture-loopback-raster.sh
       Note: Loopback-only normal-raster comparison capture harness
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/20-capture-loopback-pwg.sh
+      Note: Loopback-only trusted-filter Apple raster capture
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/21-inspect-apple-raster.py
+      Note: Reproducible Apple UNIRAST header inspector
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1494,3 +1499,75 @@ The test did not reach the stub because macOS CUPS rejects user-owned filter exe
 - CUPS rejected stub mode/owner `0100755/uid=501/gid=20`; its root-owned vendor filter directory is `dr-xr-xr-x root wheel`.
 - The temporary queue's captured URI was `socket://127.0.0.1:9` and its cleanup record confirms removal.
 - The normal raster comparison remains pending a trusted temporary filter; no physical printer URI was used by this experiment.
+
+## Step 21: Capture a full normal-image Apple raster without privileged filters
+
+Captured a complete normal-image raster path using Apple’s installed, root-owned `rastertopwg` filter and the existing loopback TCP capture service. The first control showed why the initial CLI plan was incomplete; after adding the paper-size and 720 dpi ticket fields present in the Print Layout trace, the job produced a complete 20,794,306-byte `UNIRAST` stream.
+
+This is not the Epson printer language and does not repair the vendor raster filter. It is a reliable, capture-only reference for how macOS renders a CLI image job using the Epson PPD and chosen color settings.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation; see Step 20)
+
+**Assistant interpretation:** Continue toward a self-contained image-printing CLI by obtaining a reproducible ordinary-image raster baseline without requiring privileged replacement of Epson files.
+
+**Inferred user intent:** Identify the complete setting set that controls high-quality photo output, including geometry and color behavior, rather than only a short list of UI-like options.
+
+### What I did
+
+- Added `scripts/20-capture-loopback-pwg.sh`, which derives a temporary PPD pointing to `/usr/libexec/cups/filter/rastertopwg`, starts the local capture-only server on port 19101, checks that its physical destination is `null`, creates a temporary loopback queue, and cleans everything up.
+- Ran job 2924 with only six photo options. It produced a four-byte `UNIR` control marker and stopped because `rastertopwg` rejected the 360 dpi/vendor-margin raster.
+- Ran job 2925 with the six photo settings plus `EPIJ_PSrc=2`, `EPIJ_Size=4`, `EPIJ_PageSize=Letter`, `EPIJ_PageRegion=Letter`, `PageSize=Letter`, `Resolution=720x720dpi`, and `printer-resolution=720x720dpi`.
+- Captured the complete local stream and added `scripts/21-inspect-apple-raster.py` to report its stable leading fields.
+
+### Why
+
+- Apple’s root-owned filter satisfies CUPS' trusted-filter requirement, so it avoids both the user-owned-stub restriction and any modification of Epson’s signed executable.
+- Capturing its output through a loopback-only TCP service preserves a real CUPS pipeline while preventing physical output.
+
+### What worked
+
+- The first full-ticket capture completed with TCP EOF, 20,794,306 bytes, and SHA-256 `8cc1fd88f5a0f43af956e6375ac9e536073cee589d684a359765ae3d0838556f`.
+- The stream starts `UNIRAST\\0`. The reproducible inspector reports observed header dimensions `6120 × 7920` pixels, which corresponds to full Letter at 720 dpi.
+- `uv run pytest tests/test_epsonctl.py` passed four tests, including synthetic header coverage for the new inspector.
+- The temporary `ET8550_PWG_Capture_Probe` queue used only `socket://127.0.0.1:19101`; its cleanup evidence confirms removal and the listener session records `"physical_destination": null`.
+
+### What didn't work
+
+- Job 2924, without explicit page/dpi ticket fields, captured only `UNIR`. Its CUPS error was `Unsupported raster data.` followed by `Bad bottom/left/top margin on page 1.`
+- That control rendered at 360 dpi with `cupsWidth=3152`, `cupsHeight=4079`, and zero margins. It proves the abbreviated option vector is not sufficient for a faithful high-quality photo path.
+
+### What I learned
+
+- The CLI must model page geometry and resolution as first-class settings alongside media and color. The Print Layout ticket fields materially change the pipeline.
+- The successful ordinary-image capture is full Letter `6120 × 7920`; the existing Print Layout capture is `5952 × 7752`. The difference is consistent with Print Layout’s Epson imageable bounds/margins and must be preserved or deliberately controlled by the eventual renderer.
+- The ordinary job’s `UNIRAST` output is a macOS Apple raster transport, not a direct ESC/P-R stream. It is useful as a controlled rendering baseline but cannot itself be sent to the printer through the vendor path.
+
+### What was tricky to build
+
+- CUPS selected `cgimagetopdf`, Epson `pdftopdf2`, `cgpdftoraster`, `rastertopwg`, and the socket backend. The derived PPD had to retain Epson prefilter behavior while replacing only the final raster consumer.
+- The transport capture must run before the queue is enabled, use a nonprivileged high port, and be shut down before queue cleanup to ensure there is no route outside localhost.
+
+### What warrants a second pair of eyes
+
+- Review the interpretation of offsets 24 and 28 as observed width/height fields. The script names them deliberately as observed fields rather than claiming a complete URF specification.
+- Review whether the desired CLI should render full-page Letter or Print Layout's reduced imageable area by default; the captures show these are distinct outputs.
+
+### What should be done in the future
+
+- Add a named high-quality photo preset to `epsonctl` that includes the verified geometry/resolution ticket fields as well as media and color settings.
+- Decode or convert the captured Apple raster as needed, then compare the normal output pixel data with the Print Layout raster to isolate color-management versus page-layout differences.
+- Continue the separate vendor-filter recovery only after normal CLI rendering is reproducible.
+
+### Code review instructions
+
+- Run `zsh -n` on script 20 and `uv run pytest tests/test_epsonctl.py`.
+- Run script 21 against `artifacts/cups-pwg-baseline/20261201-02/transport/*.prn` locally and verify its magic, hash, and dimensions.
+- Inspect script 20's `physical_destination` and loopback URI assertions before accepting any capture result.
+
+### Technical details
+
+- Trusted filter: `/usr/libexec/cups/filter/rastertopwg`, root-owned by the OS.
+- Capture backend: `socket://127.0.0.1:19101`; listener sink uses a separate ephemeral localhost port and stores an ignored `transport.flows` evidence file.
+- Job 2925 baseline settings include manual color (`EPIJ_CMat=0`), Adobe RGB mode (`EPIJ_CCor=6`), vendor matching (`EPIJ_OSColMat=1`), Premium Presentation Paper Matte (`EPIJ_Medi=12`), rear feeder (`EPIJ_FdSo=0`), and high quality (`EPIJ_Qual=306`).
