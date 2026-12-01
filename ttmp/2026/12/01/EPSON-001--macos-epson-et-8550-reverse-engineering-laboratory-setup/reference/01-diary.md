@@ -428,6 +428,7 @@ The Print Layout printer chooser showed the registered Epson device but did not 
 - Verify current state with `lpstat -p EPSON_ET_8550_Series -p ET8550_Research -o EPSON_ET_8550_Series -o ET8550_Research -d`.
 
 ### Technical details
+- **Commit (code):** c4290d6 — `Investigate Epson Print Layout queue identity`
 - Installed filter version after the experiment: 13.50 (`CFBundleShortVersionString` and `CFBundleVersion`).
 - Offered updater versions: Driver and Utilities 13.51; firmware OP09QA. Firmware remained unchecked.
 - Final state: EPSON_ET_8550_Series enabled and idle; ET8550_Research disabled; no queued Epson jobs; Brother_HL_L2460DW default.

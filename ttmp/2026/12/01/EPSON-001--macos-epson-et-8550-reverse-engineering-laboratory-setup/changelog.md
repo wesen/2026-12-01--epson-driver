@@ -19,3 +19,12 @@ Step 2 committed as e30a845650494dcfa3e9b2efd5c2313607a10d76. Doctor, Python syn
 
 Steps 4–5: verified raw CUPS transport, retained corrected PDF and bounded PNG probes, recorded native stalls and driver 13.51 lead; prioritize images (commit 609f43f).
 
+
+## 2026-12-01
+
+Step 6: confirmed Print Layout JPEG processing, safely identified its physical queue binding, and added read-only queue comparison tooling (commit c4290d6).
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/08-compare-cups-queues.py — Queue identity evidence
+
