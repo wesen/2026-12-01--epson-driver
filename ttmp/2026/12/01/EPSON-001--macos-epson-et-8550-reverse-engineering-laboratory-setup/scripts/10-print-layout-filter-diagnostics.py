@@ -131,23 +131,10 @@ def main() -> int:
 
         print("Registered Epson queue now points only to loopback.", flush=True)
         print("Submit exactly one Epson Print Layout job.", flush=True)
-        deadline = time.monotonic() + args.job_timeout
-        while time.monotonic() < deadline:
-            new_jobs = jobs() - baseline_jobs
-            if new_jobs:
-                if len(new_jobs) != 1:
-                    raise RuntimeError(f"Expected one new job, found {sorted(new_jobs)}")
-                observed_job = next(iter(new_jobs))
-                break
-            time.sleep(0.1)
-        if observed_job is None:
-            raise RuntimeError("Timed out waiting for a Print Layout job.")
-
-        print(f"Observing {observed_job} for {args.observe_seconds:g} seconds.", flush=True)
         seen: set[int] = set()
         timeline: list[dict[str, object]] = []
-        deadline = time.monotonic() + args.observe_seconds
-        while time.monotonic() < deadline:
+
+        def sample_processes() -> None:
             _, matches = process_snapshot()
             now = datetime.now(timezone.utc).isoformat()
             timeline.append({"time": now, "processes": matches})
@@ -155,13 +142,31 @@ def main() -> int:
                 if pid not in seen:
                     seen.add(pid)
                     collect_pid(diagnostics, pid, line)
+
+        deadline = time.monotonic() + args.job_timeout
+        while time.monotonic() < deadline:
+            sample_processes()
+            new_jobs = jobs() - baseline_jobs
+            if new_jobs:
+                if len(new_jobs) != 1:
+                    raise RuntimeError(f"Expected one new job, found {sorted(new_jobs)}")
+                observed_job = next(iter(new_jobs))
+                break
+            time.sleep(0.05)
+        if observed_job is None:
+            raise RuntimeError("Timed out waiting for a Print Layout job.")
+
+        print(f"Observing {observed_job} for {args.observe_seconds:g} seconds.", flush=True)
+        deadline = time.monotonic() + args.observe_seconds
+        while time.monotonic() < deadline:
+            sample_processes()
             time.sleep(0.1)
         (diagnostics / "process-timeline.json").write_text(
             json.dumps(timeline, indent=2) + "\n"
         )
         write_command(
             diagnostics / "job-state.txt",
-            ["lpstat", "-l", "-o", observed_job],
+            ["lpstat", "-W", "all", "-l", "-o", QUEUE],
         )
         write_command(
             diagnostics / "cups-error-log.txt",
@@ -206,9 +211,9 @@ def main() -> int:
                     "/usr/bin/log",
                     "show",
                     "--start",
-                    started.isoformat(),
+                    started.astimezone().strftime("%Y-%m-%d %H:%M:%S"),
                     "--end",
-                    ended.isoformat(),
+                    ended.astimezone().strftime("%Y-%m-%d %H:%M:%S"),
                     "--style",
                     "compact",
                     "--predicate",
