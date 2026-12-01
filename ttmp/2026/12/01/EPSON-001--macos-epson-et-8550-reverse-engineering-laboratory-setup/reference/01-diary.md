@@ -38,6 +38,8 @@ RelatedFiles:
         tests the local tone curve
     - Path: repo://tests/test_escprctl.py
       Note: Step 34 regression coverage (commit c78ecce).
+    - Path: repo://tools/epson_native.py
+      Note: Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -101,6 +103,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2772,3 +2775,77 @@ only historical capture fixtures.
 ### Technical details
 
 - Filter input is 138,419,714 bytes: marker plus 5952x7752x3 RGB bytes.
+
+## Step 38: Expose the native image path as a guarded CLI
+
+Combined the tested image adapter, Linux serializer, and IPP submit harness
+under one command. The command builds by default and can only contact the
+printer when the caller supplies an explicit confirmation flag.
+
+### Prompt Context
+
+**User prompt (verbatim):** (same as Step 32)
+
+**Assistant interpretation:** Turn the protocol investigation into a usable
+CLI while keeping unsupported Epson fields honest.
+
+**Inferred user intent:** Print new images directly with the ET-8550 and
+expose Print Layout-style controls in one interface.
+
+**Commit (code):** `1bb47dc` — "Add native Epson image CLI"; `3db324a` — "Add local CMY and tonal controls to native CLI"
+
+### What I did
+
+- Added `tools/epson_native.py` with image, evidence, native B/C/S, and
+  `--confirm-submit` arguments.
+- Verified a build-only run with brightness 5, contrast 10, and saturation
+  -5; its decoded `q-setq` fields exactly matched the requested values.
+- Added cyan, magenta, yellow, shadows, and highlights as explicit local
+  pre-rendering transforms before native serialization.
+
+### Why
+
+- The previous route was correct but required knowing three lower-level tools
+  and artifact paths.
+
+### What worked
+
+- The public CLI generates an inspected native stream without printing by
+  default; all 15 focused tests pass.
+- `--confirm-submit` routes the generated stream through the already-proven
+  direct IPP harness.
+
+### What didn't work
+
+- The Linux ET-8550 filter exposes only B/C/S command-line serializer inputs.
+  It provides no captured CMY or shadow/highlight wire path in this route.
+
+### What I learned
+
+- B/C/S are native `q-setq` fields. CMY and tonal controls remain useful in
+  the CLI but must be labeled local until their own ET-8550 record captures
+  exist.
+
+### What was tricky to build
+
+- Applying B/C/S twice would be incorrect. The CLI passes them only to the
+  native serializer and sends the unproven CMY/tone family only to the local
+  image stage.
+
+### What warrants a second pair of eyes
+
+- Review the local-transform labeling in CLI help before users rely on it for
+  Epson Print Layout color matching.
+
+### What should be done in the future
+
+- Capture/identify CMY and tonal ESC/P-R2 records, then replace the local
+  fallback only where the printer-language behavior is observed.
+
+### Code review instructions
+
+- Run `uv run python tools/epson_native.py --help` and the focused pytest set.
+
+### Technical details
+
+- `epson_native.py` defaults to `submission: not submitted`.

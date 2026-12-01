@@ -284,3 +284,11 @@ Step 36: confirmed baseline native job completion and submitted an Epson-filter-
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/escprctl.py — Exact q-setq contrast mutation.
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/23-submit-native-escpr.sh — Guarded direct IPP route.
+
+## 2026-12-01
+
+Step 38: added the guarded native image CLI, exposing observed native B/C/S and explicitly local CMY/tone controls.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/epson_native.py — Public native print CLI.
