@@ -134,3 +134,12 @@ Ran the installed Epson PPD and raster filter through a loopback-only image job;
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/18-cups-loopback-probe.sh — Loopback-only CUPS harness
+
+## 2026-12-01 - Step 18: expose Epson color controls as a CLI manifest
+
+Added a read-only PPD parser and test that expose the installed ET-8550 driver options and paper ICC profiles as JSON for the future CLI.
+
+### Related Files
+
+- tests/test_epsonctl.py — PPD parser validation
+- tools/epsonctl.py — Vendor option and ICC capability manifest

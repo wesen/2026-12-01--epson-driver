@@ -19,3 +19,19 @@ The collector only reads host state. CUPS queries may require execution outside 
 See [tools/README.md](tools/README.md), [RESEARCH_PLAN.md](RESEARCH_PLAN.md), [PROGRESS.md](PROGRESS.md), and [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md). The two original ChatGPT resources are saved verbatim in [research/sources](research/sources/README.md).
 
 Clone source references with `git submodule update --init --recursive`. Install the locked environment with `UV_CACHE_DIR=artifacts/uv-cache uv sync --locked --python /opt/homebrew/bin/python3.12` on this Mac. Upstream source pins are recorded as Git submodules, not copied into the project.
+
+## Vendor capability manifest
+
+`tools/epsonctl.py` reads the installed Epson PPD without changing CUPS or
+printing. It is the machine-readable bridge between the CLI being built here
+and the values Epson's own driver accepts:
+
+```sh
+uv run python tools/epsonctl.py --pretty color
+uv run python tools/epsonctl.py --pretty profiles
+```
+
+The color manifest currently includes Epson's color-management mode, matching
+mode, tonal adjustments, CMY controls, media/source, and print-quality choices.
+It does not yet submit a job; the vendor raster filter crash remains under
+investigation.

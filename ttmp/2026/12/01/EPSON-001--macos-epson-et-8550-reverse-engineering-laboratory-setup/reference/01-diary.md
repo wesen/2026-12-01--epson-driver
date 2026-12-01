@@ -16,6 +16,10 @@ RelatedFiles:
       Note: Driver 13.51 comparison and final safe queue state
     - Path: repo://README.md
       Note: Repository entry point
+    - Path: repo://tests/test_epsonctl.py
+      Note: Fixture coverage for vendor PPD parsing
+    - Path: repo://tools/epsonctl.py
+      Note: Read-only ET-8550 vendor PPD capability and profile manifest
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -44,6 +48,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1275,3 +1280,73 @@ The vendor raster filter started and remained alive during the eight-second obse
 - Epson chain includes `pdftopdf2` as a PDF prefilter and `rastertoescpII` as the `application/vnd.cups-raster` filter.
 - Probe job: `ET8550_Loopback_Probe-2922`; input: Gutenprint's `colorsweep.png`.
 - Unified log captured `rastertoescpII[45880:500dd6]` initializing CUPS-related preferences at `16:20:08.846`; no crash record appeared in the observed window.
+
+## Step 18: Expose vendor color controls as a CLI manifest
+
+Added the first user-facing piece of the eventual ET-8550 CLI: a read-only PPD parser that emits Epson's actual option keys, integer values, defaults, labels, and installed ICC profiles as JSON. It provides a reliable configuration vocabulary without making an irreversible print or pretending that ordinary CUPS names represent Epson's private options.
+
+The installed PPD confirms that the ET-8550 driver offers the adjustment family needed for an Epson Print Layout-like CLI: media, source, quality, ink mode, color-management mode, vendor/ColorSync matching, brightness, contrast, saturation, CMY, shadows, highlights, color toning, and LUT-related controls.
+
+### Prompt Context
+
+**User prompt (verbatim):** Goal continuation: "reverse engineer how to print to the epson by myself, with all the color adjustments and other options from epson print layout, as a CLI tool or so. Use diary and docmgr skill, commit at paporpriate intervals"
+
+**Assistant interpretation:** Turn verified vendor capabilities into a stable CLI-facing interface while continuing the printer-path investigation.
+
+**Inferred user intent:** Build a practical, independently inspectable image-printing tool rather than only maintain reverse-engineering notes.
+
+### What I did
+
+- Added `tools/epsonctl.py` with `capabilities`, `color`, and `profiles` commands.
+- Parsed `*OpenUI`, `*Default`, and nonlocalized choice lines from `/etc/cups/ppd/EPSON_ET_8550_Series.ppd`.
+- Added `tests/test_epsonctl.py` to prove the parser retains Epson values/defaults and rejects localized duplicate choice records.
+- Added a README usage section for the manifest.
+- Ran the color command against the installed PPD and confirmed 13 selected color controls and 9 installed ET-8550 ICC profiles.
+
+### Why
+
+- The PPD is direct local evidence of the option keys accepted by Epson's filters. Treating its numeric values as a manifest avoids guessing at mapping names from UI labels.
+- A future `print` subcommand needs validated option names and allowed values before it can safely generate an `lp` request or a vendor raster job.
+
+### What worked
+
+- `uv run pytest tests/test_epsonctl.py` passed: `1 passed in 0.01s`.
+- `uv run python tools/epsonctl.py --pretty color` read the active ET-8550 PPD and reported `EPIJ_CMat` choices `0` Manual Settings, `1` Fix Photo, and `3` Off (No Color Adjustment).
+- The same manifest reported the full `-25` through `25` range for `EPIJ_Brit`; equivalent control ranges exist for the other manual color adjustments.
+
+### What didn't work
+
+- The host `python3` is Python 3.10.3 and emitted `/Users/manuel/.pyenv/versions/3.10.3/bin/python3: No module named pytest`. This is an environment mismatch, not a parser failure.
+- Initial `uv run` under the filesystem sandbox failed with `failed to open file .../.cache/uv/sdists-v6/.git: Operation not permitted`; the same locked environment succeeded when granted read access to its existing cache.
+
+### What I learned
+
+- The driver gives us a complete local vocabulary for major Print Layout-style output controls even though the vendor raster path remains unreliable on this macOS release.
+- `EPIJ_CMat=3` explicitly selects no Epson color adjustment, and `EPIJ_OSColMat` distinguishes Vendor Color Matching from ColorSync Matching. This is essential for preventing accidental double color conversion in the eventual CLI.
+- The ET-8550 profile bundle supplies nine paper-specific ICC profiles, including Premium Luster, Photo Glossy, Velvet Fine Art, Premium Semigloss, Premium Glossy, and Matte.
+
+### What was tricky to build
+
+- The PPD includes many localized copies of every choice. The parser limits itself to exact `*Option` records and deliberately ignores `*fr.Option`, `*de.Option`, and related records so JSON consumers receive each value once.
+- Epson expresses many controls as numeric choice values, so the manifest retains both numeric value and human label rather than replacing one with the other.
+
+### What warrants a second pair of eyes
+
+- Review whether any selected color controls require an enabling parent option such as `EPIJ_CMat=0` before they take effect; the PPD declares availability but does not prove every dependency.
+- Review the intended profile-selection policy before automatic rendering is added, especially the boundary between a user-provided source ICC profile and Epson/ColorSync matching.
+
+### What should be done in the future
+
+- Add a dry-run print-plan command that validates a concise user preset against this manifest and renders the exact `lp -o` option list without submitting it.
+- Capture the normal image job's PPD options and compare them with the Print Layout capture before claiming the vendor filter can reliably enact all controls.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Run `uv run python tools/epsonctl.py --pretty color` on the ET-8550 Mac and compare the result with `*OpenUI` sections in the installed PPD.
+- Run `git diff --check` and inspect that the parser does not invoke `lp`, `lpadmin`, or any filter.
+
+### Technical details
+
+- Key PPD options include `EPIJ_Medi` (media), `EPIJ_FdSo` (source), `EPIJ_Qual` (quality), `EPIJ_CMat` (color settings), `EPIJ_CCor` (mode), `EPIJ_OSColMat` (matching), and `EPIJ_Brit`/`Cont`/`Satu`/`Cyan`/`Mage`/`Yell`.
+- ET-8550 ICC profile location: `/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources/`.
