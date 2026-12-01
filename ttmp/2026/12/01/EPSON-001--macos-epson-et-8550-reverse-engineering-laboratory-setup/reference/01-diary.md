@@ -24,12 +24,14 @@ RelatedFiles:
         Planner validation coverage
         Preset ticket coverage
         Renderer adjustment coverage
+        Submission guard coverage
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
         Validated non-submitting Epson print-plan CLI
         Captured high-quality photo ticket preset and strict validation
         Local deterministic image adjustment renderer
+        Explicitly confirmed validated CUPS submission boundary
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/01-inventory.py
       Note: Host inventory collector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/02-offline-filter-probe.py
@@ -64,6 +66,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1711,3 +1714,69 @@ This is a deliberately separate rendering model, not an assertion that Epson's p
 
 - Dependency: `pillow>=10.4,<11`, locked to 10.4.0.
 - Positive CMY offsets are `round(value * 255 / 100)` subtracted from RGB's red, green, and blue channels respectively.
+
+## Step 24: Add an explicit CUPS submission boundary
+
+Added `epsonctl submit`, the command that can send a previously validated CLI plan to a named CUPS queue. It requires `--confirm-submit`; without that flag it stops with an argument error before invoking `lp`.
+
+This makes the tool operational while retaining an explicit boundary between rendering/planning and a physical print. The implementation was unit-tested with a mocked subprocess only; no printer job was submitted in this step.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation: build a CLI tool that can print to the Epson)
+
+**Assistant interpretation:** Connect validated plans to CUPS without weakening the safety and reviewability of the work so far.
+
+**Inferred user intent:** Use the CLI directly for image printing once a plan has been inspected.
+
+### What I did
+
+- Added `submit_plan()` and the `submit` command to `tools/epsonctl.py`.
+- Required `--confirm-submit` before it may invoke `lp`.
+- Reused the exact validated argument vector from `plan`; submission does not reconstruct or alter options.
+- Added a mocked-subprocess test that verifies both rejection without confirmation and the exact accepted `lp` arguments.
+- Documented an AirPrint queue example in the README.
+
+### Why
+
+- A CLI print command must be capable of reaching a working queue, but a bare command name should not turn an exploratory plan into an accidental physical job.
+- Reusing the plan’s `lp_args` prevents a discrepancy between reviewed output and actual submission.
+
+### What worked
+
+- `uv run pytest tests/test_epsonctl.py` passed seven tests.
+- A real command invocation without confirmation returned the exact error `submit requires --confirm-submit` and did not submit a job.
+- The mock confirms that confirmed submission calls only the plan's exact `lp_args` list.
+
+### What didn't work
+
+- No physical printer submission was made in this implementation step. This is intentional; the feature was verified at the command boundary with a mock, and the vendor filter remains unresolved.
+
+### What I learned
+
+- The CLI can now carry a user-reviewed plan all the way to CUPS without introducing a second option-assembly path.
+- The existing AirPrint queue is suitable for actual image submission; the vendor queue needs the separate option/capture validation already documented in prior steps.
+
+### What was tricky to build
+
+- The submission guard must live beside the subprocess call, not merely in command-line documentation, so programmatic reuse cannot bypass it accidentally.
+
+### What warrants a second pair of eyes
+
+- Review whether successful `lp` queueing is enough status for the eventual UX, or whether the CLI should also poll job completion before reporting success.
+
+### What should be done in the future
+
+- Add job-status polling and an explicit AirPrint profile-managed preset.
+- Validate a rendered image through the loopback capture before enabling vendor-queue submission for Epson-specific options.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Invoke `submit` without `--confirm-submit` and verify it errors without a CUPS job.
+- Confirm the only process invocation in `submit_plan()` is the existing validated `lp_args` vector.
+
+### Technical details
+
+- `submit` returns CUPS stdout/stderr and return code in JSON after an explicit confirmation.
+- README example uses `EPSON_ET_8550_Series_2`, the existing AirPrint queue, as the presently working image transport.

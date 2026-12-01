@@ -52,3 +52,18 @@ uv run python tools/epsonctl.py --input image.jpg --output adjusted.png \
 The renderer implements a documented local RGB adjustment model for the
 six `-25..25` manual controls. It is not a claim that Epson's proprietary LUT
 or Print Layout color output has been reproduced.
+
+## Submission
+
+After reviewing a `plan`, submit an image to a chosen CUPS queue explicitly:
+
+```sh
+uv run python tools/epsonctl.py --queue EPSON_ET_8550_Series_2 \
+  --input adjusted.png --preset photo-matte-adobe-rgb \
+  --confirm-submit submit
+```
+
+`submit` will not invoke `lp` unless `--confirm-submit` is present. The
+AirPrint queue is the current working image path; Epson-vendor options are
+still being validated through loopback captures before relying on them for a
+physical vendor-driver job.

@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,3 +93,18 @@ def test_render_image_applies_cyan_as_red_reduction(tmp_path):
     result = epsonctl.render_image(source, output, cyan=25)
     assert result["adjustments"]["cyan"] == 25
     assert Image.open(output).getpixel((0, 0)) == (136, 100, 50)
+
+
+def test_submit_plan_requires_confirmation_and_runs_validated_args(monkeypatch):
+    plan = {"lp_args": ["lp", "-d", "queue", "image.png"], "submission": "not submitted (dry run)"}
+    try:
+        epsonctl.submit_plan(plan, False)
+    except ValueError as exc:
+        assert str(exc) == "submit requires --confirm-submit"
+    else:
+        raise AssertionError("submission ran without confirmation")
+    calls = []
+    monkeypatch.setattr(epsonctl.subprocess, "run", lambda args, **kwargs: calls.append((args, kwargs)) or SimpleNamespace(returncode=0, stdout="queued\n", stderr=""))
+    result = epsonctl.submit_plan(plan, True)
+    assert calls[0][0] == plan["lp_args"]
+    assert result["submission"] == "submitted"

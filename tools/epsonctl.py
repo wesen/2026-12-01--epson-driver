@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from collections import OrderedDict
 from pathlib import Path
@@ -128,6 +129,15 @@ def render_image(input_file: Path, output_file: Path, brightness: int = 0, contr
             "note": "local RGB adjustment; not a claim of Epson LUT equivalence"}
 
 
+def submit_plan(plan: dict[str, object], confirmed: bool) -> dict[str, object]:
+    """Submit a previously validated plan only after an explicit CLI opt-in."""
+    if not confirmed:
+        raise ValueError("submit requires --confirm-submit")
+    result = subprocess.run(plan["lp_args"], text=True, capture_output=True, check=False)
+    return {**plan, "submission": "submitted", "returncode": result.returncode,
+            "stdout": result.stdout, "stderr": result.stderr}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ppd", type=Path, default=DEFAULT_PPD)
@@ -136,11 +146,12 @@ def main() -> int:
     parser.add_argument("--queue", default="EPSON_ET_8550_Series", help="target queue used only in a print plan")
     parser.add_argument("--input", type=Path, help="image or document for a print plan; never submitted")
     parser.add_argument("--output", type=Path, help="output image for render")
+    parser.add_argument("--confirm-submit", action="store_true", help="allow the submit command to invoke lp")
     parser.add_argument("--preset", choices=tuple(PRESETS), help="verified Epson/CUPS ticket preset for a print plan")
     parser.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE", help="validated Epson PPD setting; repeat as needed")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local RGB adjustment (-25..25) for render")
-    parser.add_argument("command", choices=("capabilities", "color", "profiles", "plan", "render"))
+    parser.add_argument("command", choices=("capabilities", "color", "profiles", "plan", "render", "submit"))
     args = parser.parse_args()
     if not args.ppd.is_file():
         parser.error(f"PPD not found: {args.ppd}")
@@ -156,11 +167,12 @@ def main() -> int:
             parser.error(str(exc))
     elif args.command == "profiles":
         output: object = {"profiles": installed_profiles(args.profile_dir)}
-    elif args.command == "plan":
+    elif args.command in {"plan", "submit"}:
         if args.input is None:
-            parser.error("plan requires --input")
+            parser.error(f"{args.command} requires --input")
         try:
-            output = print_plan(args.queue, args.input, args.settings, manifest["options"], args.preset)
+            plan = print_plan(args.queue, args.input, args.settings, manifest["options"], args.preset)
+            output = submit_plan(plan, args.confirm_submit) if args.command == "submit" else plan
         except ValueError as exc:
             parser.error(str(exc))
     elif args.command == "color":

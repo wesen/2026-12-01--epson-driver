@@ -188,3 +188,12 @@ Added a test-covered non-printing RGB render stage for the six Epson-style manua
 - pyproject.toml — Pillow dependency
 - tests/test_epsonctl.py — Renderer tests
 - tools/epsonctl.py — Local adjustment renderer
+
+## 2026-12-01 - Step 24: add explicit CUPS submission
+
+Added a tested submit command that invokes only a validated plan and requires --confirm-submit before it may call lp.
+
+### Related Files
+
+- tests/test_epsonctl.py — Submission safety tests
+- tools/epsonctl.py — Confirmed plan submission
