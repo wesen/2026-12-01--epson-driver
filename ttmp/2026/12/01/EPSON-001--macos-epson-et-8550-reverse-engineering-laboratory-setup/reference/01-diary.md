@@ -49,6 +49,8 @@ RelatedFiles:
         Opt-in paper-specific Epson ICC rendering
         local shadow and highlight rendering for the working AirPrint path
         implements locally effective CMY controls for AirPrint after complete loopback evidence
+    - Path: repo://tools/escpr_image.py
+      Note: Step 37 deterministic image-to-filter adapter (commit 6354b07).
     - Path: repo://tools/escprctl.py
       Note: |-
         Step 34 observed-record inspector and patcher (commit c78ecce).
@@ -88,7 +90,9 @@ RelatedFiles:
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/21-inspect-apple-raster.py
       Note: Reproducible Apple UNIRAST header inspector
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
-      Note: Runs the network-isolated native protocol capture harness (commit 8d31ab5).
+      Note: |-
+        Runs the network-isolated native protocol capture harness (commit 8d31ab5).
+        Step 37 accepts generated filter input (commit 58d8608).
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/23-submit-native-escpr.sh
       Note: Submitted the physical contrast fixture (commit aa85c66).
 ExternalSources: []
@@ -97,6 +101,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -2698,3 +2703,72 @@ not merely a static decoding exercise.
 ### Technical details
 
 - Only absolute stream byte 130 changed from `00` to `19`.
+
+## Step 37: Generate and print a new image through the native path
+
+Replaced the captured-raster dependency with a deterministic image adapter,
+then generated and printed a new gradient image as direct ESC/P-R2.
+
+### Prompt Context
+
+**User prompt (verbatim):** (same as Step 32)
+
+**Assistant interpretation:** Make the native path accept new images, not
+only historical capture fixtures.
+
+**Inferred user intent:** Obtain a usable self-contained image-printing CLI.
+
+**Commit (code):** `6354b07` — "Prepare images for native ESC/P-R2 filter"; `58d8608` — "Accept generated native filter inputs"
+
+### What I did
+
+- Added `tools/escpr_image.py`, which EXIF-normalizes, scales, centers, and
+  writes a 5952x7752 RGB Letter canvas with the observed `01 00` marker.
+- Extended script 22 with `--filter-input` to bypass CUPS-raster extraction
+  for this already native-filter-ready input.
+- Produced a 5,291,745-byte native stream from a new local RGB gradient and
+  submitted it through direct IPP.
+
+### Why
+
+- An image-printing CLI cannot depend on a one-time Print Layout raster.
+
+### What worked
+
+- All 15 focused tests passed.
+- The generated stream parsed as the expected ET-8550 `q-setq` record.
+- The printer processed it and subsequently returned idle, accepting jobs,
+  with zero queued jobs.
+
+### What didn't work
+
+- The filter's old Autotools warnings and implicit-declaration warnings remain
+  upstream build noise; they did not prevent deterministic output.
+
+### What I learned
+
+- The complete native route works from a new image: local image adapter,
+  Epson Linux serializer, direct IPP, and physical job completion.
+
+### What was tricky to build
+
+- The filter input is not a generic RGB file; it needs the two-byte marker and
+  exact uncompressed page geometry before the driver can serialize it.
+
+### What warrants a second pair of eyes
+
+- Review scaling/canvas behavior against Epson Print Layout's crop and border
+  choices before presenting it as visual-equivalent layout behavior.
+
+### What should be done in the future
+
+- Expose this pipeline under one public CLI command and map remaining CMY/tone
+  protocol fields through differential captures.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_escpr_image.py tests/test_escprctl.py tests/test_epsonctl.py`.
+
+### Technical details
+
+- Filter input is 138,419,714 bytes: marker plus 5952x7752x3 RGB bytes.
