@@ -57,7 +57,9 @@ RelatedFiles:
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/17-analyze-raster-setting-handoff.py
       Note: Read-only static analysis of rastertoescpII print-setting ownership and copy path
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/18-cups-loopback-probe.sh
-      Note: Loopback-only live Epson CUPS image probe with guarded cleanup
+      Note: |-
+        Loopback-only live Epson CUPS image probe with guarded cleanup
+        accepts captured CUPS options for a loopback-only vendor filter test
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/19-capture-loopback-raster.sh
       Note: Loopback-only normal-raster comparison capture harness
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/20-capture-loopback-pwg.sh
@@ -70,6 +72,8 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
+
 
 
 
@@ -1982,3 +1986,132 @@ The transform is opt-in because a profile-managed file can interact differently 
 
 - Sample profile: `/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources/EPSON ET-8550 L8180 Series Matte.icc`.
 - The transform uses Pillow `ImageCms` with default sRGB source when `--source-profile` is absent.
+
+## Step 28: Prove Epson brightness is downstream of the captured CUPS raster
+
+Ran a controlled upstream-raster comparison with only `EPIJ_Brit` changed from its neutral value to `25`. The complete Apple-raster captures were byte-for-byte identical, proving that this Epson brightness option does not alter the CUPS rendering stream before the final Epson raster filter.
+
+This turns the local renderer from a convenience into a necessary compatibility layer for the working AirPrint path: passing `EPIJ_Brit` to CUPS alone cannot reproduce the visible vendor adjustment when the final vendor filter is bypassed or crashes.
+
+### Prompt Context
+
+**User prompt (verbatim):** (goal continuation: reverse engineer color adjustments from Epson Print Layout)
+
+**Assistant interpretation:** Determine where an Epson manual color setting takes effect in the real pipeline.
+
+**Inferred user intent:** Know whether CLI color settings can be represented by CUPS options alone or must be rendered locally.
+
+### What I did
+
+- Reused the trusted-filter, localhost-only PWG capture harness from Step 21.
+- Submitted the same `colorsweep.png` and complete 720 dpi Letter photo ticket as the neutral baseline, with the sole added option `EPIJ_Brit=25`.
+- Compared captured stream bytes, size, and SHA-256 against the neutral job.
+
+### Why
+
+- A one-variable experiment distinguishes an option that affects `pdftopdf2`/`cgpdftoraster` from one handled solely in Epson's final filter.
+- The loopback capture retains the real CUPS prefilter path without consuming paper or sending data to the printer.
+
+### What worked
+
+- The capture completed through a queue bound only to localhost and removed the temporary queue afterward.
+- Both captures are exactly 20,794,306 bytes with SHA-256 `8cc1fd88f5a0f43af956e6375ac9e536073cee589d684a359765ae3d0838556f`.
+- `cmp` returned `0`, proving the captured files are byte-for-byte identical.
+
+### What didn't work
+
+- `EPIJ_Brit=25` did not produce a distinguishable upstream raster. This is the expected negative result for the experiment, not a harness failure.
+
+### What I learned
+
+- Epson brightness is applied after the captured CUPS raster stage, likely by `rastertoescpII` or its private conversion data. It is not enacted by the PDF prefilter or macOS rasterizer.
+- The AirPrint-compatible CLI cannot rely on passing Epson manual adjustment tokens through CUPS. Its own renderer must apply those adjustments before submission.
+
+### What was tricky to build
+
+- A matching byte count alone could hide equivalent compression sizes; comparing the complete stream with `cmp` and a SHA-256 digest establishes identity.
+
+### What warrants a second pair of eyes
+
+- Review whether the conclusion generalizes to contrast, saturation, and CMY. It directly proves only brightness; each adjustment family should receive a similarly isolated capture test.
+
+### What should be done in the future
+
+- Run the same one-variable protocol for contrast, saturation, and a CMY axis.
+- Use those results to document which controls the local renderer must own and which, if any, can be delegated to a working downstream backend.
+
+### Code review instructions
+
+- Inspect the ignored evidence under `artifacts/cups-pwg-baseline/20261201-02/` and `artifacts/cups-pwg-brightness/20261201-01/` locally.
+- Verify identical SHA-256 values and `cmp` exit status `0`.
+- Confirm the brightness run used `EPIJ_Brit=25` and a loopback-only URI.
+
+### Technical details
+
+- Neutral capture job: 2925; brightness capture used the same 720 dpi Letter ticket with `EPIJ_Brit=25`.
+- Both captures are Apple `UNIRAST` streams emitted by the trusted `/usr/libexec/cups/filter/rastertopwg` replacement, not printer language.
+
+## Step 29: Isolate the Epson vendor crash from the core Print Layout ticket
+
+Ran the core photo ticket that Epson Print Layout used through the original Epson filters on a temporary CUPS queue whose only destination was the closed loopback socket `127.0.0.1:9`. The vendor filter remained alive for the eight-second observation window and the queue was then removed. No data could reach the physical printer.
+
+This excludes the recorded PPD choices themselves as the crash trigger. The observed crash must involve additional private macOS/Print Layout ticket data or its conversion into the dictionary read by `rastertoescpII`.
+
+### Prompt Context
+
+**User prompt (verbatim):** "can we figure out why it crashes? can we print to the actual printer?"
+
+**Assistant interpretation:** Separate a vendor-filter crash from printer transport and establish whether a real print path exists.
+
+**Inferred user intent:** Get a reliable way to print now while narrowing the defect safely.
+
+### What I did
+
+- Extended `scripts/18-cups-loopback-probe.sh` to accept arbitrary CUPS `OPTION=VALUE` pairs, preserving its guarded temporary loopback queue and cleanup behavior.
+- Submitted `colorsweep.png` with the captured core ticket: `EPIJ_Medi=12`, `EPIJ_FdSo=0`, `EPIJ_Qual=306`, `EPIJ_CMat=0`, `EPIJ_CCor=6`, `EPIJ_OSColMat=1`, tray/source selections, Letter media, and 720 dpi resolution.
+- Examined the existing macOS crash report for vendor version 13.51 and checked for a new report after the contained test.
+
+### Why
+
+- Reusing the Epson PPD and original filters tests the vendor path without transmitting to the printer.
+- It separates ordinary CUPS/PPD settings from the app-specific values that accompany a Print Layout submission.
+
+### What worked
+
+- Job `ET8550_Loopback_Probe-2928` entered printing and remained there while it attempted the deliberately unreachable loopback endpoint. The absence of a new `rastertoescpII` crash report is evidence that the filter did not fail during initialization.
+- The queue was removed only after its URI was verified as `socket://127.0.0.1:9`.
+- The prior real AirPrint CLI job 2926 had already completed page 1 and returned the actual ET-8550 queue to idle, so physical printing is independently confirmed.
+
+### What didn't work
+
+- The loopback test cannot identify the exact private key because CUPS does not retain the typed macOS Print Manager values as normal PPD options.
+
+### What I learned
+
+- Epson Driver 13.51 on macOS 15.7.7 crashes with `EXC_BAD_ACCESS` at address zero in `CFDictionaryGetValue`, called by `CCFDictionary::GetValue` and then `CRasterToESCP::InitializeSkipPageSettings`.
+- The complete PPD-level photo ticket is valid. The likely fault boundary is the vendor filter's handling of an app-specific Core Foundation dictionary, including its expected `CopyMode` value, rather than printer communication, media selection, or raster input alone.
+- The working production route is the AirPrint queue with local image rendering; the vendor queue remains useful only for contained investigation until Epson fixes or the app-specific handoff is reconstructed.
+
+### What was tricky to build
+
+- A loopback socket normally leaves a job in `printing`; that is the intended backend behavior and must not be confused with a filter crash. The decisive signals are the lack of a new crash report and the job surviving the filter startup window.
+
+### What warrants a second pair of eyes
+
+- A developer familiar with Epson's private `CCFDictionary` wrapper could map the first `InitializeSkipPageSettings` key lookup against disassembly and determine which typed entry is null.
+
+### What should be done in the future
+
+- Capture and compare the complete Print Layout job ticket before the final filter with a supported diagnostic mechanism, then minimize its private values one at a time.
+- Continue using `epsonctl render` plus AirPrint for actual image work; add controlled visual calibration prints rather than relying on the crashing driver.
+
+### Code review instructions
+
+- Review `scripts/18-cups-loopback-probe.sh` for the option forwarding and loopback cleanup guard.
+- Inspect ignored evidence in `artifacts/vendor-exact-ticket/20261201-01/`; `submission.txt` identifies job 2928 and `queue-created.txt` records the loopback URI.
+- Compare the crash report `/Library/Logs/DiagnosticReports/rastertoescpII-2026-12-01-151528.ips` with the documented frame chain.
+
+### Technical details
+
+- Crash report: Epson `rastertoescpII` 13.51, macOS 15.7.7 arm64, `SIGSEGV` / `KERN_INVALID_ADDRESS` at `0x0`.
+- Fault chain: `CFDictionaryGetValue` -> `CCFDictionary::GetValue` -> `CRasterToESCP::InitializeSkipPageSettings` -> `CRasterToESCP::PrintOut`.

@@ -8,13 +8,14 @@ URI="socket://127.0.0.1:9"
 PPD="/etc/cups/ppd/EPSON_ET_8550_Series.ppd"
 
 usage() {
-  print -u2 "usage: $0 <input-image-or-document> <evidence-directory>"
+  print -u2 "usage: $0 <input-image-or-document> <evidence-directory> [OPTION=VALUE ...]"
   exit 64
 }
 
-(( $# == 2 )) || usage
+(( $# >= 2 )) || usage
 INPUT="$1"
 EVIDENCE_DIR="$2"
+shift 2
 [[ -f "$INPUT" ]] || { print -u2 "input does not exist: $INPUT"; exit 66; }
 [[ -f "$PPD" ]] || { print -u2 "Epson source PPD does not exist: $PPD"; exit 66; }
 
@@ -49,7 +50,12 @@ grep -F -- "$URI" "$EVIDENCE_DIR/queue-created.txt" >/dev/null || {
   exit 1
 }
 
-lp -d "$QUEUE" -t "ET-8550 loopback probe" "$INPUT" > "$EVIDENCE_DIR/submission.txt"
+lp_args=(lp -d "$QUEUE" -t "ET-8550 loopback probe")
+for setting in "$@"; do
+  lp_args+=(-o "$setting")
+done
+lp_args+=("$INPUT")
+"${lp_args[@]}" > "$EVIDENCE_DIR/submission.txt"
 sleep 8
 lpstat -W all -o "$QUEUE" > "$EVIDENCE_DIR/jobs.txt" || true
 lpstat -p "$QUEUE" -l > "$EVIDENCE_DIR/printer-status.txt" || true

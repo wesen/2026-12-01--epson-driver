@@ -224,3 +224,11 @@ Added opt-in source-to-printer ICC transforms with embedded destination profile 
 
 - tests/test_epsonctl.py — ICC renderer tests
 - tools/epsonctl.py — ICC-aware local renderer
+
+## 2026-12-01 - Isolate vendor crash and document AirPrint print path
+
+Proved the captured PPD-level Print Layout ticket survives the Epson filter on loopback; the remaining crash is in app-specific private ticket handling. Documented confirmed real AirPrint image job.
+
+### Related Files
+
+- reference/01-diary.md — Steps 28-29 and scripts/18-cups-loopback-probe.sh contain the evidence
