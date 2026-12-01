@@ -5,6 +5,7 @@ import argparse
 import json
 import subprocess
 import sys
+import os
 from pathlib import Path
 from epsonctl import render_image
 
@@ -12,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "tools" / "escpr_image.py"
 CAPTURE = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" / "scripts" / "22-capture-linux-escpr2.sh"
 SUBMIT = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" / "scripts" / "23-submit-native-escpr.sh"
+MEDIA_TYPES = ("PLAIN_DRAFT", "PLAIN_NORMAL", "PLAIN_HIGH", "SFINE_HIGH", "PMMATT_NORMAL", "PMMATT_HIGH", "PLATINA_NORMAL", "PLATINA_HIGH", "PMPHOTO_HIGH", "PSGLOS_HIGH", "LCPP_HIGH", "VELVET_FINE_HIGH")
+INPUT_SLOTS = ("RearPaperFeed", "Upper", "Lower", "Rear", "DiskTray", "Auto")
 
 
 def adjustment(value: int, name: str) -> int:
@@ -34,7 +37,8 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
         adjusted = evidence / "local-adjusted.png"
         render_image(input_file, adjusted, cyan=cyan, magenta=magenta, yellow=yellow, shadows=shadows, highlights=highlights)
     subprocess.run([sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw)], check=True)
-    subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True)
+    env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed")}
+    subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)
     return output / "output.escpr"
 
 
@@ -45,11 +49,15 @@ def main() -> int:
     parser.add_argument("--brightness", type=int, default=0)
     parser.add_argument("--contrast", type=int, default=0)
     parser.add_argument("--saturation", type=int, default=0)
+    parser.add_argument("--media-type", choices=MEDIA_TYPES, default="PMMATT_HIGH")
+    parser.add_argument("--input-slot", choices=INPUT_SLOTS, default="RearPaperFeed")
     for name in ("cyan", "magenta", "yellow", "shadows", "highlights"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local model pending native ET-8550 record capture")
     parser.add_argument("--confirm-submit", action="store_true")
     args = parser.parse_args()
     try:
+        os.environ["EPS_MEDIA_TYPE"] = args.media_type
+        os.environ["EPS_INPUT_SLOT"] = args.input_slot
         stream = build(args.input, args.evidence, args.brightness, args.contrast, args.saturation,
                        args.cyan, args.magenta, args.yellow, args.shadows, args.highlights)
     except (ValueError, subprocess.CalledProcessError) as exc:

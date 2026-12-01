@@ -24,6 +24,8 @@ EVIDENCE=${2:A}
 BRIGHTNESS=${3:-0}
 CONTRAST=${4:-0}
 SATURATION=${5:-0}
+MEDIA_TYPE=${EPS_MEDIA_TYPE:-PMMATT_HIGH}
+INPUT_SLOT=${EPS_INPUT_SLOT:-RearPaperFeed}
 [[ -f "$INPUT" && -f "$EXTRACTOR" && -d "$SOURCE" ]] || { print -u2 "missing input, source, or extractor"; exit 66; }
 [[ "$INPUT" == "$REPO_ROOT"/* && "$EVIDENCE" == "$REPO_ROOT"/* ]] || { print -u2 "input and evidence must be inside the repository"; exit 64; }
 for value in "$BRIGHTNESS" "$CONTRAST" "$SATURATION"; do
@@ -44,6 +46,8 @@ mkdir -p "$EVIDENCE"
   --env BRIGHTNESS="$BRIGHTNESS" \
   --env CONTRAST="$CONTRAST" \
   --env SATURATION="$SATURATION" \
+  --env MEDIA_TYPE="$MEDIA_TYPE" \
+  --env INPUT_SLOT="$INPUT_SLOT" \
   "$IMAGE" bash -lc '
     set -euo pipefail
     cp -a /work/upstream/epson-inkjet-printer-escpr2 /tmp/escpr2
@@ -61,7 +65,7 @@ mkdir -p "$EVIDENCE"
     else
       /tmp/extract-linux-filter-input "$INPUT" > "$EVIDENCE/filter-input.rgb"
     fi
-    src/epson-escpr2 "EPSON ET-8550 Series" 5952 7752 720 COLOR Letter PMMATT_HIGH None RearPaperFeed \
+    src/epson-escpr2 "EPSON ET-8550 Series" 5952 7752 720 COLOR Letter "$MEDIA_TYPE" None "$INPUT_SLOT" \
       "$BRIGHTNESS" "$CONTRAST" "$SATURATION" Off \
       3 16 0 \
       < "$EVIDENCE/filter-input.rgb" > "$EVIDENCE/output.escpr"
