@@ -816,3 +816,89 @@ Submitted the existing 256×256 RGB gradient fixture once through the ET-8550's 
 - Source fixture: 256×256 RGB PNG, 181319 bytes.
 - Completion: queue idle at Tue Dec 1 15:29:43 2026.
 - Final state: vendor and AirPrint Epson queues enabled/idle; no active Epson jobs; research queue paused; Brother remains default.
+
+## Step 12: Replace the crashing raster filter and capture its real input
+
+Temporarily replaced Epson's signed `rastertoescpII` with capture-only stubs and submitted the loaded gradient from Epson Print Layout. After adapting the output path to the CUPS sandbox, job 2921 captured the complete raster input that the real filter receives. Restored the original binary byte-for-byte and verified its code signature before returning the queue to service.
+
+### Prompt Context
+
+**User prompt (verbatim):** "can we replace the binary with a stub and do a proper print and see what happens?"
+
+**Assistant interpretation:** Preserve the vendor executable, replace it only for bounded Print Layout jobs, capture filter inputs without producing printer-language output, and restore it immediately afterward.
+
+**Inferred user intent:** Observe the real Print Layout-to-driver contract directly instead of continuing to infer it solely from crashes and disassembly.
+
+### What I did
+
+- Recorded the installed binary's owner, mode, signature, universal architectures, and SHA256 `a9c2d9a27e9be63f694bee392b7e3d012b52ef9c6b1bac27dd55c57d02632ab4`.
+- Added an arm64 C capture filter, a reproducible build script, and a synthetic stdin test. The stub records arguments/environment, consumes the raster stream, writes no stdout, and exits.
+- Disabled the vendor queue, copied the original executable to ignored artifacts, verified its hash, and installed the stub through macOS administrator authorization.
+- Submitted Print Layout job 2919. The stub launched as PID 42420, but the CUPS sandbox denied creation of `/private/tmp/epson-raster-stub`; upstream `cgpdftoraster` then saw a broken pipe.
+- Added a shell stub to distinguish code-signing enforcement from sandbox behavior. Job 2920 launched the shell stub as PID 42628 and failed on the same forbidden path, proving replacement scripts are executable too.
+- Changed the shell stub to use the filter-provided `TMPDIR=/private/var/spool/cups/tmp` and submitted job 2921.
+- Copied the protected capture into ignored `artifacts/captures/print-layout-raster-stub-2921` under administrator authorization, then restored the original Epson executable in the same operation.
+- Added a small libcups inspector and script 14. It successfully reads the first CUPS raster header.
+- Verified the restored installed executable matches the original backup SHA256, passes `codesign -vvv`, and the vendor queue is enabled/idle with no active jobs. Brother remains default.
+
+### Why
+
+- The stub observes the exact data boundary immediately before Epson's crashing code.
+- Consuming the raster while writing nothing to stdout prevents the backend from receiving printer-language data or producing a physical page.
+- Hash and signature verification make restoration reviewable rather than assumed.
+
+### What worked
+
+- CUPS executed both the ad-hoc signed Mach-O stub and the root-owned shell stub from the Epson filter path.
+- Job 2921 captured 138,421,512 bytes with SHA256 `8661a6008e6f4b4b651eba9a850eeb3b52e08545e4fb0754b84ecb7e40212d25`.
+- libcups parsed the stream as a 5952×7752, 720×720 dpi, three-channel RGB page with 8 bits per color, 24 bits per pixel, 17,856 bytes per line, one copy, and Letter dimensions (612×792 points).
+- The capture records filter uid/gid 26, five CUPS arguments after argv[0], and stdin input rather than a file argument.
+- The option ticket contains Adobe RGB vendor matching, Epson media/source/quality settings, Apple copy and page-range settings, and no `CopyMode` token.
+- The original vendor binary and clean queue state were fully restored after every attempt.
+
+### What didn't work
+
+- `sudo -n` could not install or inspect protected files because it reported `a password is required`; standard macOS administrator dialogs were used instead.
+- The first C stub emitted `stub cannot create capture directory: Operation not permitted` for `/private/tmp`. The shell stub reproduced `mkdir: ... Operation not permitted`.
+- Unified logging showed an AMFI warning for the ad-hoc signature, but AMFI did not prevent execution; the CUPS error log proves the stub started and reached its own directory-creation error.
+- The initial assumption that no capture meant no execution was wrong. Reading `/var/log/cups/error_log` exposed both the actual launch and the sandbox denial.
+
+### What I learned
+
+- Print Layout, Epson `pdftopdf2`, and Apple `cgpdftoraster` successfully create a complete raster before the vendor filter crashes.
+- The real filter receives the raster on stdin. For job 2921, its CUPS arguments are job id, user, title, copies, and one long option string.
+- The CUPS filter sandbox permits writes beneath its supplied `TMPDIR` but denies the otherwise world-writable `/private/tmp` path.
+- `CopyMode` is absent from the externally visible option ticket. Epson must expect another layer to synthesize it into the internal print-setting dictionary.
+- The data failure is therefore after valid rasterization and before ESC/P output; image rendering itself is not the blocker.
+
+### What was tricky to build
+
+- Replacing a root-owned signed bundle executable required a separate macOS authorization for each install and restoration. The queue remained disabled during every pending restoration.
+- A successful consume-only filter makes the CUPS job leave the active queue quickly. The protected capture had to be copied before cleanup using administrator authorization.
+- The raw raster is roughly 138 MB despite the tiny source image because Print Layout requested a full Letter page at 720 dpi in 24-bit RGB.
+
+### What warrants a second pair of eyes
+
+- Confirm whether `CopyMode` should be derived by Epson `pdftopdf2`, by the raster filter's framework bridge, or from a queue/preset dictionary unavailable on macOS 15.7.
+- Inspect the full CUPS raster header and option mapping before attempting to invoke the real filter offline with modified ticket data.
+- Raw capture content is ignored because it is large and contains rendered image pixels; retain its hash and compact header summary in tracked documentation.
+
+### What should be done in the future
+
+- Build an offline wrapper that feeds the captured raster to an untouched copy of `rastertoescpII` while varying only the missing settings source, keeping stdout redirected to a file.
+- Trace where Epson converts the CUPS option string into its internal dictionary and identify the exact producer for `CopyMode`.
+- Keep AirPrint as the working image path until the vendor filter can consume this known-good raster without crashing.
+
+### Code review instructions
+
+- Review both stubs for the invariant that they consume input and never write raster or printer-language data to stdout.
+- Run script 14 against the ignored capture and compare the parsed values with the CUPS log.
+- Verify the installed Epson binary hash and signature before any further vendor-filter experiment.
+
+### Technical details
+
+- Jobs: 2919 (native stub, forbidden path), 2920 (shell stub, forbidden path), 2921 (successful raster capture).
+- Capture: 138,421,512 bytes; SHA256 `8661a6008e6f4b4b651eba9a850eeb3b52e08545e4fb0754b84ecb7e40212d25`.
+- Header magic: `3SaR`; width 5952; height 7752; resolution 720 dpi; RGB; 24 bits/pixel.
+- Installed/restored filter SHA256: `a9c2d9a27e9be63f694bee392b7e3d012b52ef9c6b1bac27dd55c57d02632ab4`.
+- Final state: original Epson filter restored and signature-valid; vendor and AirPrint queues enabled/idle; no active Epson jobs; Brother default.

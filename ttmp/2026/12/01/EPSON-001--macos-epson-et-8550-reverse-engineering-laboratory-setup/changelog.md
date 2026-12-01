@@ -81,3 +81,15 @@ Step 11: established a working RGB image path through the existing ET-8550 AirPr
 ### Related Files
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/12-airprint-image.py — Reproducible driverless image submission
+
+
+## 2026-12-01
+
+Step 12: temporarily replaced the crashing Epson raster filter with a capture stub, obtained a complete 138 MB Print Layout CUPS raster from job 2921, and restored the exact signed Epson 13.51 executable.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/raster_filter_stub.c — Native capture-stub experiment
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/raster_filter_stub.sh — CUPS-sandbox-aware capture filter
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/inspect_cups_raster.c — libcups header inspector
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/14-inspect-captured-raster.sh — Reproducible raster inspection
