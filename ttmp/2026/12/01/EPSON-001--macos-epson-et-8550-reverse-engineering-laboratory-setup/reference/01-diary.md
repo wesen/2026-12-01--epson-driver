@@ -36,12 +36,15 @@ RelatedFiles:
       Note: Read-only static analysis of EPConvertManager CopyMode synthesis and filter-parameter handoff
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/17-analyze-raster-setting-handoff.py
       Note: Read-only static analysis of rastertoescpII print-setting ownership and copy path
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/18-cups-loopback-probe.sh
+      Note: Loopback-only live Epson CUPS image probe with guarded cleanup
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -1199,3 +1202,76 @@ The filter also has a guarded `PrintSetting.xml` export after it attaches the co
 - Required plist key: `ArgumentArray`.
 - Debug export names: `PrintSetting.xml` and `AppletParameter.xml`.
 - Filter signature reports hardened runtime (`flags=0x10000(runtime)`).
+
+## Step 17: Run an isolated live CUPS image probe
+
+Ran the Epson PPD and `rastertoescpII` through a real CUPS image job without giving the job any route to the ET-8550. A short-lived queue used only `socket://127.0.0.1:9`; its cleanup guard verified that exact URI before removing the queue.
+
+The vendor raster filter started and remained alive during the eight-second observation window for a basic PNG. That is a useful contrast with the Print Layout crash: the filter can operate in the real CUPS context for a conventional image submission, so the remaining investigation should compare the two job-setting paths rather than assume every vendor-filter invocation fails.
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok go ahead"
+
+**Assistant interpretation:** Execute the proposed isolated CUPS loopback experiment.
+
+**Inferred user intent:** Advance the driver diagnosis while ensuring no experimental job reaches the physical printer.
+
+### What I did
+
+- Added `scripts/18-cups-loopback-probe.sh`, a fail-safe CUPS probe that creates `ET8550_Loopback_Probe` from the installed Epson PPD with backend `socket://127.0.0.1:9`.
+- Made the script refuse to reuse a queue unless its existing URI is already the probe URI, and made its exit trap delete only after the same URI check succeeds.
+- Submitted `upstream/gutenprint/samples/colorsweep.png` through that queue and retained ignored local evidence under `artifacts/cups-loopback/20261201-02/`.
+- Read the unified log for the test window and confirmed `rastertoescpII[45880]` started at `2026-12-01 16:20:08`.
+- Confirmed afterward that `lpstat -v ET8550_Loopback_Probe` reported no such destination, proving cleanup removed the temporary queue.
+
+### Why
+
+- The prior direct filter replay was sandbox-constrained and did not preserve the framework/CUPS initialization path. This probe keeps that path while the loopback backend prevents transport to the printer.
+- A non-crashing baseline image job narrows the Print Layout failure to job-specific state, conversion, or timing rather than the raster executable alone.
+
+### What worked
+
+- `zsh -n scripts/18-cups-loopback-probe.sh` and `git diff --check` passed before the live run.
+- CUPS accepted the PPD, emitting only `lpadmin: Printer drivers are deprecated and will stop working in a future version of CUPS.`
+- The submission returned `request id is ET8550_Loopback_Probe-2922 (1 file(s))`; CUPS reported it printing after eight seconds, and the unified log recorded the vendor filter process without a corresponding crash during that window.
+- Evidence shows the queue URI at creation and just before cleanup was exactly `socket://127.0.0.1:9`, followed by `removed ET8550_Loopback_Probe after confirming socket://127.0.0.1:9`.
+
+### What didn't work
+
+- The first invocation safely stopped before configuration because an absent queue produced `lpstat: Invalid destination name in list “ET8550_Loopback_Probe”.` The first version treated that nonempty diagnostic as an existing queue and printed `refusing to reuse ET8550_Loopback_Probe: it is not already this probe's loopback queue`.
+- The script was corrected to use `lpstat`'s exit status to distinguish an absent queue, then the second invocation completed. No queue was created by the failed first invocation.
+
+### What I learned
+
+- `rastertoescpII` can launch under its normal CUPS context for a basic PNG without crashing immediately. The failing Print Layout path is therefore more specific than the generic raster executable startup.
+- The loopback backend and cleanup invariant provide a reusable containment method for later vendor-driver tests.
+- The eight-second run cannot establish eventual successful conversion or printer-language output because cleanup intentionally interrupts the job while it is still printing. It establishes only safe live startup and baseline behavior.
+
+### What was tricky to build
+
+- CUPS reports a missing named queue as a diagnostic string rather than an empty result. Treating text as queue existence would risk deleting an unrelated queue, so the probe now relies on the command's exit status and independently validates the URI before deletion.
+- The target must use the installed Epson PPD to preserve the filter chain, while its backend must be local loopback to preserve the no-physical-output invariant.
+
+### What warrants a second pair of eyes
+
+- Review the conclusion from the eight-second window: it is evidence of non-immediate startup, not evidence that the job could complete successfully.
+- Review the next capture mechanism before enabling Epson's debug argument override; its `ArgumentArray` behavior still makes a generic debug cache unsafe.
+
+### What should be done in the future
+
+- Use this loopback harness to compare a basic image job with a Print Layout-originated job, retaining CUPS/job logs and any safe framework export.
+- Focus instrumentation on the private CUPS-printing-data dictionary and the handoff before `InitializeSkipPageSettings()`, since the baseline no longer supports a universal startup-failure theory.
+
+### Code review instructions
+
+- Run `zsh -n ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/18-cups-loopback-probe.sh`.
+- Inspect the `URI` invariant and both cleanup checks in script 18; the script must never remove a queue unless it confirms `socket://127.0.0.1:9`.
+- Read `artifacts/cups-loopback/20261201-02/{queue-created,submission,jobs,cleanup}.txt` locally, then run `git diff --check`.
+
+### Technical details
+
+- Source PPD: `/etc/cups/ppd/EPSON_ET_8550_Series.ppd`.
+- Epson chain includes `pdftopdf2` as a PDF prefilter and `rastertoescpII` as the `application/vnd.cups-raster` filter.
+- Probe job: `ET8550_Loopback_Probe-2922`; input: Gutenprint's `colorsweep.png`.
+- Unified log captured `rastertoescpII[45880:500dd6]` initializing CUPS-related preferences at `16:20:08.846`; no crash record appeared in the observed window.

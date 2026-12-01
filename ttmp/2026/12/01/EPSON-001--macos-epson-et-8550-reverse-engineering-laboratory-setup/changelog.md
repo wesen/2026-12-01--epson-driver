@@ -126,3 +126,11 @@ Step 16: decoded the raster debug hook and documented that it substitutes full C
 ### Related Files
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Debug-hook safety constraint
+
+## 2026-12-01 - Step 17: isolated live CUPS image probe
+
+Ran the installed Epson PPD and raster filter through a loopback-only image job; rastertoescpII started without an immediate crash and cleanup verified removal of the temporary queue.
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/18-cups-loopback-probe.sh — Loopback-only CUPS harness
