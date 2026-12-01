@@ -1065,3 +1065,73 @@ The framework trace is static and read-only. It does not execute an Epson filter
 - Framework locations: `CERCMGetFilterParameter::OnOperation()` `0x2866c`; `CERCMCopyMode::OnConvertCopySetting()` `0x3ccb0`; `CERCMRasterToESCPFilterConvertManagerSystem::UpdateCopyMode()` `0x4293c`.
 - `CERCMGetFilterParameter` calls `CFDictionaryCreateCopy` on `GetCUPSPrintingDataRef()`.
 - `CERCMCopyMode` writes the final setting under CoreFoundation key `@"CopyMode"` via the signed-64-bit `SetValue` overload.
+
+## Step 15: Trace the raster filter's print-setting ownership path
+
+Traced the receiving side of the Epson conversion handoff in `rastertoescpII`. The raster filter creates a converter with the actual CUPS argv, environment, PPD, page header, and printer-status data; it obtains the private `0xC1C` dictionary, attaches it to its long-lived raster data manager, and makes subsequent CoreFoundation copies before the `CopyMode` crash.
+
+This makes the earlier raw-option theory untenable. The setting object should already be an internally synthesized and retained dictionary by the time `InitializeSkipPageSettings()` reaches its first lookup. The remaining live issue is in runtime behavior or compatibility of that conversion chain.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 14)
+
+**Assistant interpretation:** Continue the contained investigation toward the real vendor-filter failure.
+
+**Inferred user intent:** Preserve a clear technical path to repairing or bypassing the broken Epson image-printing workflow.
+
+**Commit (code):** `b9aaccc3e1621ba72989261ac21c599c0da50442` — "Trace Epson raster setting handoff"
+
+### What I did
+
+- Added script 17 to statically verify the raster filter's `CreatePrintSetting`, `AppendPrintSetting`, `GetPrintSetting`, and conversion-framework fetch paths.
+- Confirmed `CreatePrintSetting()` initializes `CERCMConvertManagerSystem` with the live CUPS argument, environment, PPD, and page-header objects; calls conversion; fetches the private printing-data dictionary; and attaches it to the persistent setting wrapper.
+- Confirmed `GetCUPSPrintingDataRef()` sends message `0xC1C` and calls `CFDictionaryCreateMutableCopy` on the returned setting dictionary.
+- Confirmed `AppendPrintSetting()` makes a mutable dictionary copy, applies page-level changes, and copies it back before the later `CopyMode` lookup.
+
+### Why
+
+- Step 14 proved the conversion framework produces `CopyMode`. This step determines whether `rastertoescpII` preserves that dictionary or merely receives an untyped external option object.
+- A verified receiving-side ownership path tells us what a CUPS-context capture must observe if further runtime instrumentation is needed.
+
+### What worked
+
+- `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/17-analyze-raster-setting-handoff.py` verified all expected symbols and static handoff markers against the installed arm64 filter.
+- The trace shows `GetPrintSetting()` simply returns the persistent wrapper at raster-data-manager offset `0x850`; it is not reparsing the CUPS option string at crash time.
+
+### What didn't work
+
+- `lpstat -v -p` failed in this environment with the exact output `lpstat: Bad file descriptor` twice. It did not affect static analysis and no queue configuration was changed.
+
+### What I learned
+
+- The filter establishes the print setting before `PrintOut()` and retains it through the raster manager. The crash occurs after a converter fetch plus attach/mutable-copy/copy-back sequence.
+- The `CopyMode` failure is now best treated as a live conversion/runtime incompatibility or object corruption problem. It cannot be repaired faithfully by appending a public string option.
+- `CreatePrintSetting()` contains a dormant debug export branch for `PrintSetting.xml`, guarded by its debug manager. That is a possible future observation point if it can be enabled safely.
+
+### What was tricky to build
+
+- The relevant logic is split across the raster filter and the same conversion framework used by `pdftopdf2`. Script 17 validates both the call sequence and the copy operations, instead of inferring ownership solely from symbol names.
+- Selecting the arm64 Mach-O slice remains essential; the framework and filter are universal binaries and x86_64 addresses would not be reliable evidence for the local CUPS execution path.
+
+### What warrants a second pair of eyes
+
+- Review the conclusion that the copied dictionary remains valid through `AppendPrintSetting()`; the static calls show the intended retain/copy path but cannot prove CoreFoundation runtime state in the crashing process.
+- Review any plan to enable Epson's debug export: the existing branch can write a `PrintSetting.xml`, so it must remain capture-only and use CUPS-approved temporary storage.
+
+### What should be done in the future
+
+- Prefer Epson's existing debug output or a temporary CUPS-context capture over direct filter invocation, because direct execution lacks the initialization path verified here.
+- Keep any temporary queue or backend pointed at loopback/capture-only output before attempting a real vendor filter execution.
+
+### Code review instructions
+
+- Run script 17, then `python3 -m py_compile ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/17-analyze-raster-setting-handoff.py`.
+- Inspect `CRasterDataManager::CreatePrintSetting` and `CERCMConvertManagerSystem::GetCUPSPrintingDataRef` in the installed arm64 disassembly if any marker changes after a driver update.
+- Run `git diff --check` before accepting documentation changes.
+
+### Technical details
+
+- Relevant symbols: `CreatePrintSetting` `0x1000098d8`, `AppendPrintSetting` `0x100009bfc`, `GetPrintSetting` `0x100009fec`, `GetCUPSPrintingDataRef` `0x100027c40`.
+- The active lookup crash remains at `InitializeSkipPageSettings+0x3c`, after this initialization path has returned.
+- The installed filter has hardened runtime enabled; no dynamic interposition was attempted in this step.

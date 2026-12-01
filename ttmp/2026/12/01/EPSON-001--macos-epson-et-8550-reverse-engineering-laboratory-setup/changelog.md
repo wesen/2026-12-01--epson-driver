@@ -110,3 +110,11 @@ Step 14: traced EPConvertManager's typed CopyMode synthesis and private filter-p
 ### Related Files
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/16-analyze-convert-manager.py — Reproducible static framework trace
+
+## 2026-12-01
+
+Step 15: traced rastertoescpII's CUPS-context setting ownership and copy path (commit b9aaccc)
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/17-analyze-raster-setting-handoff.py — Reproducible static receiver-side handoff trace
