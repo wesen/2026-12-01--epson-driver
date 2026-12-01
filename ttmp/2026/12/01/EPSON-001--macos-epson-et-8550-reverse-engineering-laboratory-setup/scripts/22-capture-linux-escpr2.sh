@@ -10,9 +10,14 @@ SOURCE="$REPO_ROOT/upstream/epson-inkjet-printer-escpr2"
 EXTRACTOR="$REPO_ROOT/containers/escpr2-capture/extract_linux_filter_input.c"
 
 usage() {
-  print -u2 "usage: $0 <input.cups-raster> <evidence-directory> [brightness contrast saturation]"
+  print -u2 "usage: $0 [--filter-input] <input> <evidence-directory> [brightness contrast saturation]"
   exit 64
 }
+RAW_INPUT=0
+if [[ ${1:-} == --filter-input ]]; then
+  RAW_INPUT=1
+  shift
+fi
 (( $# == 2 || $# == 5 )) || usage
 INPUT=${1:A}
 EVIDENCE=${2:A}
@@ -35,6 +40,7 @@ mkdir -p "$EVIDENCE"
   --volume "$REPO_ROOT:/work" \
   --env INPUT="/work/$INPUT_REL" \
   --env EVIDENCE="/work/$EVIDENCE_REL" \
+  --env RAW_INPUT="$RAW_INPUT" \
   --env BRIGHTNESS="$BRIGHTNESS" \
   --env CONTRAST="$CONTRAST" \
   --env SATURATION="$SATURATION" \
@@ -50,7 +56,11 @@ mkdir -p "$EVIDENCE"
     make -C src epson-escpr2 >/tmp/make-filter.log
     gcc -Wall -Wextra -O2 -o /tmp/extract-linux-filter-input \
       /work/containers/escpr2-capture/extract_linux_filter_input.c -lcupsimage -lcups
-    /tmp/extract-linux-filter-input "$INPUT" > "$EVIDENCE/filter-input.rgb"
+    if [[ "$RAW_INPUT" == 1 ]]; then
+      cp "$INPUT" "$EVIDENCE/filter-input.rgb"
+    else
+      /tmp/extract-linux-filter-input "$INPUT" > "$EVIDENCE/filter-input.rgb"
+    fi
     src/epson-escpr2 "EPSON ET-8550 Series" 5952 7752 720 COLOR Letter PMMATT_HIGH None RearPaperFeed \
       "$BRIGHTNESS" "$CONTRAST" "$SATURATION" Off \
       3 16 0 \
