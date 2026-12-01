@@ -34,12 +34,15 @@ RelatedFiles:
       Note: Contained offline replay harness and CopyMode evidence
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/16-analyze-convert-manager.py
       Note: Read-only static analysis of EPConvertManager CopyMode synthesis and filter-parameter handoff
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/17-analyze-raster-setting-handoff.py
+      Note: Read-only static analysis of rastertoescpII print-setting ownership and copy path
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
