@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Normalized native images before local CMY/tone adjustments so profile and
+alpha handling are not bypassed; see diary Step 105.
+
+## 2026-12-01
+
 Added alpha compositing and profile-aware sRGB preparation to native Linux
 filter input; see diary Step 104 for the unverified color-space assumption.
 

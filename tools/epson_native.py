@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from epsonctl import render_image
 from escprctl import patch_page_quality
+from escpr_image import prepare_rgb
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "tools" / "escpr_image.py"
@@ -48,7 +49,11 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
     resolve_cmy_mode((cyan, magenta, yellow), (native_cyan, native_magenta, native_yellow))
     if any(local.values()):
         adjusted = evidence / "local-adjusted.png"
-        render_image(input_file, adjusted, cyan=cyan, magenta=magenta, yellow=yellow, shadows=shadows, highlights=highlights)
+        normalized = evidence / "local-source-srgb.png"
+        normalized.parent.mkdir(parents=True, exist_ok=True)
+        image, _color_space = prepare_rgb(input_file)
+        image.save(normalized)
+        render_image(normalized, adjusted, cyan=cyan, magenta=magenta, yellow=yellow, shadows=shadows, highlights=highlights)
     subprocess.run([sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw)], check=True)
     env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed")}
     subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)

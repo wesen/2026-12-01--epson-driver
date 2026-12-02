@@ -21,3 +21,15 @@ def test_cmy_mode_makes_native_patch_explicit():
 def test_cmy_mode_rejects_double_adjustment():
     with pytest.raises(ValueError, match="either local"):
         module.resolve_cmy_mode((1, 0, 0), (1, 0, 0))
+
+
+def test_local_adjustment_composites_before_rendering(tmp_path, monkeypatch):
+    from PIL import Image
+    source = tmp_path / "alpha.png"
+    Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(source)
+    monkeypatch.setattr(module.subprocess, "run", lambda *args, **kwargs: None)
+    module.build(source, tmp_path / "evidence", 0, 0, 0, cyan=1)
+    with Image.open(tmp_path / "evidence/local-source-srgb.png") as normalized:
+        assert normalized.getpixel((0, 0)) == (255, 255, 255)
+    with Image.open(tmp_path / "evidence/local-adjusted.png") as adjusted:
+        assert adjusted.getpixel((0, 0)) == (252, 255, 255)

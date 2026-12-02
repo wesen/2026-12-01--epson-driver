@@ -7007,3 +7007,60 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tes
 Pillow ImageCms converts embedded RGB profiles to an sRGB working profile;
 untagged pixels are assumed sRGB. The output remains the observed raw RGB
 marker plus rows, without any embedded ICC profile.
+
+## Step 105: Normalize native input before local adjustments
+
+### Prompt Context
+
+The goal is a Linux photo-printing CLI. Step 104 introduced native sRGB
+preparation; this step checks the earlier optional local adjustment stage.
+
+### What I did
+
+- Extracted reusable `prepare_rgb` from the native raster input preparation.
+- Used it before local CMY and tone adjustments in the native CLI.
+- Added a regression test for transparent input followed by cyan adjustment.
+
+### Why
+
+The earlier adjustment stage discarded source profiles and alpha before the
+native raster converter could handle them, producing inconsistent results.
+
+### What worked
+
+Seven focused tests passed. The regression verifies transparent black becomes
+white before the local cyan adjustment and does not contact the filter.
+
+### What didn't work
+
+The sRGB filter-input assumption and local adjustment model remain unverified
+against Epson Print Layout or physical output. Tagged CMYK is still rejected.
+
+### What I learned
+
+Color normalization must precede adjustments when an intermediate format
+would otherwise discard source profile metadata.
+
+### What was tricky to build
+
+The already-normalized intermediate must not be interpreted again using the
+original source profile; the native path now consistently assumes sRGB there.
+
+### What warrants a second pair of eyes
+
+Compare adjustment order and compositing against Print Layout and inspect the
+driver's actual expected working color space.
+
+### What should be done in the future
+
+Test the full image-to-filter pipeline with tagged non-sRGB photos and add
+proper CMYK conversion and verified Epson adjustment behavior.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tests/test_epson_native.py -q`.
+
+### Technical details
+
+The normalized intermediate is an untagged sRGB PNG in the ignored evidence
+directory. The subsequent local model and raw serializer treat it as sRGB.

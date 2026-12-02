@@ -15,9 +15,8 @@ WIDTH, HEIGHT = 5952, 7752
 MARKER = b"\x01\x00"
 
 
-def render_filter_input(source: Path, destination: Path, width: int = WIDTH, height: int = HEIGHT) -> dict[str, object]:
-    if width <= 0 or height <= 0:
-        raise ValueError("width and height must be positive")
+def prepare_rgb(source: Path) -> tuple[Image.Image, str]:
+    """Convert an image to the raw filter's assumed sRGB working space."""
     with Image.open(source) as opened:
         profile = opened.info.get("icc_profile")
         image = ImageOps.exif_transpose(opened)
@@ -31,18 +30,25 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
         if profile:
             image = ImageCms.profileToProfile(image, ImageCms.getOpenProfile(io.BytesIO(profile)),
                                                ImageCms.createProfile("sRGB"), outputMode="RGB")
-        scale = min(width / image.width, height / image.height)
-        target = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
-        image = image.resize(target, Image.Resampling.LANCZOS)
-        canvas = Image.new("RGB", (width, height), "white")
-        canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with destination.open("wb") as output:
-            output.write(MARKER)
-            output.write(canvas.tobytes())
+    return image, "sRGB (embedded ICC converted)" if profile else "assumed sRGB (untagged)"
+
+
+def render_filter_input(source: Path, destination: Path, width: int = WIDTH, height: int = HEIGHT) -> dict[str, object]:
+    if width <= 0 or height <= 0:
+        raise ValueError("width and height must be positive")
+    image, color_space = prepare_rgb(source)
+    scale = min(width / image.width, height / image.height)
+    target = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+    image = image.resize(target, Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (width, height), "white")
+    canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("wb") as output:
+        output.write(MARKER)
+        output.write(canvas.tobytes())
     return {"input": str(source), "output": str(destination), "width": width, "height": height,
             "bytes": destination.stat().st_size, "format": "epson-linux-filter-rgb-v1",
-            "color_space": "sRGB (embedded ICC converted)" if profile else "assumed sRGB (untagged)",
+            "color_space": color_space,
             "limitation": "filter input color-space assumption is not verified against Print Layout"}
 
 
