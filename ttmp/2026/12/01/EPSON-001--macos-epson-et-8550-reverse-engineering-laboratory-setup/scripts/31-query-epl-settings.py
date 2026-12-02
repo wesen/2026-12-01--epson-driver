@@ -47,15 +47,17 @@ def load_pic_info(pic_folder: Path) -> dict[str, object]:
     return data
 
 
-def build_request(pic_info: dict[str, object], pic_folder: Path, output: Path, resolution: int) -> dict[str, object]:
+def build_request(pic_info: dict[str, object], pic_folder: Path, output: Path, resolution: int, changed_param: int = 0) -> dict[str, object]:
     """Build the exact input shape verified from NativeEngine's handler."""
     if resolution <= 0:
         raise ValueError("resolution must be a positive integer")
+    if changed_param not in range(7):
+        raise ValueError("changed_param must be between 0 and 6")
     current = pic_info.get("JKEY_PRINTER_CURRENTSET")
     if not isinstance(current, dict):
         raise ValueError("picInfo lacks a JKEY_PRINTER_CURRENTSET object")
     return {
-        "JKEY_PRINTER_CHANGED_PARAM": 0,
+        "JKEY_PRINTER_CHANGED_PARAM": changed_param,
         "JKEY_PRINTER_CURRENTSET": current,
         "JKEY_PRINTER_PIC_FOLDER": str(pic_folder),
         "JKEY_PRINTER_TARGETRESOLUTION": resolution,
@@ -108,6 +110,8 @@ def main() -> int:
     parser.add_argument("--operation", choices=tuple(COMMANDS), default="settings")
     parser.add_argument("--media-id", type=int, help="Epson app-side media ID, for --operation media")
     parser.add_argument("--resolution", type=int, default=360)
+    parser.add_argument("--changed-param", type=int, choices=range(7), default=0,
+                        help="app change code: 0 initialize, 1 printer, 2 media, 3 size, 4 source, 5 quality, 6 color")
     args = parser.parse_args()
 
     if not args.native_engine.is_file():
@@ -117,7 +121,7 @@ def main() -> int:
         args.output_dir.mkdir(parents=True, exist_ok=True)
         if args.operation == "settings":
             output = args.output_dir / "printer-settings.json"
-            request = build_request(pic_info, args.pic_folder, output, args.resolution)
+            request = build_request(pic_info, args.pic_folder, output, args.resolution, args.changed_param)
         else:
             if args.media_id is None:
                 parser.error("--media-id is required for --operation media")

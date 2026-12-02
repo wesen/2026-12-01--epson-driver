@@ -141,12 +141,15 @@ RelatedFiles:
       Note: ARM64 job and page virtual dispatch order
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/39-analyze-abwp-colorid.py
       Note: static Epson ColorID conversion path and machine flag
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/40-probe-abwp-capability.py
+      Note: copied-cache non-printing Advanced B&W capability query
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7513,3 +7516,92 @@ ARM64 `OnConvertColorMode` checks `HalftoneIntent` and calls
 via `CERCMPrinterInfoManager` and returns true only on a successful lookup of
 value 1. The analyzer uses temporary files for an ARM64 slice and does not
 modify the installed library or its machine bundles.
+
+## Step 113: Query Advanced B&W availability on matte paper
+
+### Prompt Context
+
+The goal is an Epson Print Layout-like Linux CLI. Step 112 found one possible
+source of internal ColorID 3; this step checks the app's actual capability
+resolution for the ET-8550 with matte paper selected.
+
+### What I did
+
+- Read the locally exported Print Layout AIR source. `PrinterProxy` defines
+  change code 0 as initialize, 1 as printer, 2 as media, 3 as paper size,
+  4 as paper source, 5 as quality, and 6 as color.
+- Extended the existing non-printing script 31 to accept an explicit change
+  code, retaining 0 as the default, and added a regression test.
+- Queried the currently saved settings, where `picInfo.json` had media ID 12,
+  Letter size, rear paper feeder and high quality. With code 0 the result
+  returned media ID 0 and `JKEY_COLORSETTING_INK_ABWP = 0`.
+- Queried the same saved settings with code 2; the result retained media ID
+  12, Letter, rear paper feeder and high quality, and reported ABWP = 1.
+- Added script 40 to copy the local cache into an explicitly chosen new
+  directory, set `JKEY_PAGE_COLOR_TYPE = 2` in the copied `picInfo.json`, and
+  run the existing query with code 6. This query succeeded and retained both
+  color type 2 and media ID 12, reporting ABWP = 1.
+
+### Why
+
+The default capability query returned plain-paper defaults and suggested ABW
+was unavailable, even though the ET-8550 PPD and app interface show a Black
+and White Photo mode. Determining whether the selected paper matters is needed
+to design a correct Linux UI and a controlled macOS print experiment.
+
+### What worked
+
+Both media-change and copied-cache color-change queries returned
+`RESULT_KEY: 0`. The media-change result retained media ID 12 and ABWP = 1;
+the copied-cache query additionally retained `JKEY_PAGE_COLOR_TYPE = 2`.
+Reports and copied cache are stored under ignored `artifacts/epl-capability-query`.
+
+### What didn't work
+
+The initial query with code 0 reset the output to media ID 0; it did not test
+the selected matte paper. This was a query-semantics issue, not proof that
+the ET-8550 lacks B&W Photo support.
+
+### What I learned
+
+The app's own capability engine reports Advanced B&W availability for the
+tested matte-paper configuration. The page color type 2 is an application-side
+enum. The PPD's `EPIJ_Ink_ = 3` is labelled Black and White Photo; the Epson
+ticket display-info schema maps that choice to ticket value 1. We still have
+not traced those values to the final driver's internal `ColorID`.
+
+### What was tricky to build
+
+The `CreatePrintSettingList` operation accepts the full current settings object
+but also a separate change code. Passing 0 means initialization and can
+produce defaults rather than the values in that object.
+
+### What warrants a second pair of eyes
+
+Inspect the app's exact UI behavior when selecting a different media and
+confirm the copied cache contains all files the native engine expects. The
+real cache was read by the initial two queries; no application controls were
+changed and no job was submitted, but the framework may maintain its own
+local cache files as part of normal execution.
+
+### What should be done in the future
+
+Trace the app's actual PIC/ticket creation path with the validated matte-paper
+and ABW selection, then capture the resulting macOS driver output or its
+setting dictionary. Confirm the `ColorID` value and B&W slider values before
+constructing a Linux-native stream.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epl_capability_query.py -q`.
+Inspect the saved `request.json`, `result.json` and `printer-settings.json`
+in the two `20261201-matte-*` directories. Run script 40 with a new output
+directory to repeat the copied-cache query.
+
+### Technical details
+
+The installed Print Layout NativeEngine path is under the Epson Print Layout
+application bundle. The capability query invokes only `CreatePrintSettingList`
+and writes a JSON file at the supplied path. Script 40 refuses a destination
+equal to, inside, or containing the real cache directory and creates a new
+output directory rather than overwriting an existing one.

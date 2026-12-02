@@ -2,6 +2,12 @@
 
 ## 2026-12-01
 
+Verified Epson Print Layout's capability engine reports Advanced B&W available
+for Premium Presentation Paper Matte and retains a copied-cache B&W selection;
+see diary Step 113 and scripts 31 and 40.
+
+## 2026-12-01
+
 Traced one macOS conversion path that sets `ColorID = 3` and checked local
 ET-8550 machine Gestalt data; see diary Step 112 and script 39.
 

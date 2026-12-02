@@ -528,6 +528,16 @@ The inherited `SendABWPSettingCommand` reads internal `ColorID` and initializes
 and sends the ABW command only when `ColorID == 3`. This driver-internal guard
 does not establish how a Print Layout UI selection maps to that value.
 
+A non-printing `CreatePrintSettingList` query using the current saved settings
+and the frontend's media-change code `2` returned media ID 12 (Premium
+Presentation Paper Matte) and `JKEY_COLORSETTING_INK_ABWP = 1`. A second query
+using a separate copy of the cache, with `JKEY_PAGE_COLOR_TYPE = 2` and the
+frontend's color-change code `6`, retained that media and color type and again
+returned ABWP availability 1. An initialization query using code `0` instead
+returned media ID 0 and ABWP availability 0. This confirms application-side
+capability behavior for the tested configuration, not the eventual driver
+`ColorID`, CUPS ticket bytes, or an actual `q-setb` command.
+
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
 `CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,

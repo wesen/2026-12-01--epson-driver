@@ -48,6 +48,16 @@ def test_query_requires_currentset_and_positive_resolution(tmp_path: Path):
         query.build_request({"JKEY_PRINTER_CURRENTSET": {}}, tmp_path, tmp_path / "out.json", 0)
 
 
+def test_query_accepts_frontend_media_and_color_change_codes(tmp_path: Path):
+    info = {"JKEY_PRINTER_CURRENTSET": {"JKEY_PRINTER_MEDIA_ID": 12, "JKEY_PAGE_COLOR_TYPE": 2}}
+    assert query.build_request(info, tmp_path, tmp_path / "out.json", 360, 2)["JKEY_PRINTER_CHANGED_PARAM"] == 2
+    result = query.build_request(info, tmp_path, tmp_path / "out.json", 360, 6)
+    assert result["JKEY_PRINTER_CHANGED_PARAM"] == 6
+    assert result["JKEY_PRINTER_CURRENTSET"]["JKEY_PAGE_COLOR_TYPE"] == 2
+    with pytest.raises(ValueError, match="changed_param"):
+        query.build_request(info, tmp_path, tmp_path / "out.json", 360, 7)
+
+
 def test_load_pic_info_requires_currentset(tmp_path: Path):
     (tmp_path / "picInfo.json").write_text(json.dumps({"other": 1}))
     with pytest.raises(ValueError, match="CURRENTSET"):
