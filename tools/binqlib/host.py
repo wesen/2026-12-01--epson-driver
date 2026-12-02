@@ -29,6 +29,7 @@ class Host:
         self.write_roots = [Path(p).resolve() for p in write]
         self.reports, self.declared, self.logs, self.evidence = [], [], [], []
         self.notes = []          # for the person, about the reports
+        self.earlier = {}        # unchecked calls behind values that the script took out with run()
         self.list_params, self.plan_only = list_params, plan_only
         self.engine = Engine(self)
         self.engine.strict = strict
@@ -73,6 +74,11 @@ class Host:
         return small(reply['value'])
 
     def do_run(self, r):
+        value = self.work_out(r)
+        self.earlier.update(self.evidence[-1].unchecked)
+        return value
+
+    def work_out(self, r):
         if self.plan_only: raise BinqError('This script needs a result before it is finished, so its plan cannot be shown without running it.')
         # a live lambda may run another plan while this one is running
         outer = {k: getattr(self.engine, k, None) for k in ('nodes', 'keys', 'stack', 'bound')}
@@ -122,10 +128,13 @@ class Host:
             self.reports.append(r['plan'])
             self.out('\n'.join(outline(r['plan'])))
             return None
-        value = self.do_run(r)
+        value = self.work_out(r)
         self.reports.append(value)
         self.out(json.dumps(value, indent=2, ensure_ascii=False))
-        for line in self.evidence[-1].unchecked: self.notes.append(f'Report {len(self.reports)} relies on {line}')
+        own = self.evidence[-1].unchecked
+        for line in own: self.notes.append(f'Report {len(self.reports)} relies on {line}')
+        for line in self.earlier:           # plain JavaScript values don't say where they came from
+            if line not in own: self.notes.append(f'Report {len(self.reports)} may rely on {line}')
         return None
 
     def do_log(self, r):

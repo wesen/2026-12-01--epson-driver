@@ -339,8 +339,20 @@ int main() { f(); g(); h(); }''')
     assert 'relies on the call to fill' in host.execute(f"report(bin('{path}').fn('f').calls(code.call('use', $.n)).count())")
 
 
-def test_strict_says_where_it_belongs(programs):
-    path = programs['arm64', '-O1', 'one']
+@both
+def test_values_taken_out_with_run_are_marked_too(programs, arch):
+    path = programs[arch, '-O1', 'split']
+    q = f"bin('{path}').fn('kept').summarize(f => f.ret({{bytes: 4}})).output()"
+    host = run(f'report(1); const x = {q}.run(); report({{x: x + 1}})', path)
+    assert host.reports == [1, {'x': 8}]
+    (note,) = host.notes
+    assert note.startswith('Report 2 may rely on the call to keep at 0x')
+    assert run(f'const x = {q}.run(); report({q})', path).notes[0].startswith('Report 1 relies on the call to keep at 0x')
+
+
+@both
+def test_strict_says_where_it_belongs(programs, arch):
+    path = programs[arch, '-O1', 'one']
     host = Host(out=lambda s: None, read=[path.parent])
     assert 'strict() comes after the question' in host.execute(f"report(bin('{path}').fn('kept').strict().calls())")
 
