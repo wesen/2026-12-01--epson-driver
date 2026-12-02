@@ -10392,3 +10392,84 @@ The RLE-only output SHA-256 was
 The default output SHA-256 was
 `be4426e1a87ff4f0b90cd618208e1b93ea2ba4343237c36856e456993b10c3fc`.
 Both runs used the same 132 MiB filter-input file and `--network none`.
+
+## Step 148: Recover the default Advanced B&W preview lookup
+
+While the printer remained idle after cancellation, I investigated the local
+Print Layout Advanced B&W image conversion. A grayscale-indexed RGB lookup
+matched the reference samples and a complete synthetic image, so I integrated
+that observed default into the portable renderer.
+
+### Prompt Context
+
+The continuing project goal is a Linux CLI close to Epson Print Layout,
+including the Advanced B&W controls discussed earlier in this diary.
+
+### What I did
+
+- Script 51 queried `GetAppliedABWPColor` for all 256 neutral RGB values at
+  the default settings (gamma 220 and neutral controls), then for two seeded,
+  independent 2,048-color sets. The queue context was the ET-8550.
+- Compared those outputs to the existing Epson integer grayscale index
+  `(30*R + 59*G + 11*B)//100` followed by the observed RGB lookup.
+- Added `tools/epl_abwp.py` and used the lookup in `tools/eplinux.py` only for
+  the default ABWP controls. Non-default controls retain their approximate
+  local model and are identified as such in the returned metadata.
+- Script 52 rendered an untagged 256×256 synthetic image through the local
+  Epson `DecodeImage`/`UpdateABWP` path and the portable CLI for comparison.
+
+### Why
+
+The previous default was an arbitrary gamma approximation, which is not a
+faithful reproduction of the application. The oracle allows a narrower but
+measurably closer default while other controls remain under investigation.
+
+### What worked
+
+Both 2,048-color sets matched the lookup exactly. The held-out seed 8675309
+produced RGB SHA-256
+`20f76649c4919a063ea23b1010564183bcc22291b76329b160a5d702845a4e37`.
+The two image pipelines matched all 65,536 pixels, comprising 4,096 distinct
+random input colors. The complete test suite passed: `230 passed in 3.58s`.
+
+### What didn't work
+
+The lookup does not recover non-default slider behavior, color toning, profile
+handling, the driver's native `q-setb` path, or physical print output. One
+synthetic untagged image cannot establish those properties.
+
+### What I learned
+
+The observed default helper output depends on the recovered grayscale index
+for every tested sample. Five entries in the RGB ramp are not perfectly
+neutral, so retaining all three lookup channels avoids silently changing the
+reference result.
+
+### What was tricky to build
+
+Packed-color equivalence alone could have missed image decoding or a separate
+image transform; the synthetic whole-image comparison exercises both the
+reference image path and the actual portable CLI with neutral common controls.
+
+### What warrants a second pair of eyes
+
+Test tagged images, non-default settings, and color management; verify the
+captured table is appropriate for other models before treating it as generic.
+
+### What should be done in the future
+
+Recover slider-dependent transforms using controlled per-field reference
+experiments; compare complete authenticated driver jobs and physical output.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epl_abwp_reference.py tests/test_eplinux.py -q`.
+On the original Mac, scripts 51 and 52 repeat the oracle and image checks.
+Image evidence is in `artifacts/abwp-image-20261202-01/`.
+
+### Technical details
+
+The 768-byte RGB ramp SHA-256 is
+`259cd3cf11cb96c8de4c267be1d0a42961b31fc5de5718727555edfecb3ed729`;
+the reference image RGB SHA-256 is
+`924dcbef836dbf035b8460058a1791428e66142d181b63adecc6ce6da97e40b4`.

@@ -49,6 +49,21 @@ def test_abwp_is_marked_as_an_approximation(tmp_path):
     assert result["portable_status"] == "approximate"
     pixel = Image.open(output).getpixel((0, 0))
     assert pixel[0] == pixel[1] == pixel[2]
+    assert "approximate" in result["implementation"]
+
+
+def test_default_abwp_render_uses_observed_lookup(tmp_path):
+    import hashlib
+    import random
+    values = random.Random(8675309).sample(range(1 << 24), 2048)
+    image = Image.new("RGB", (len(values), 1))
+    image.putdata([(value >> 16, (value >> 8) & 255, value & 255) for value in values])
+    source, output = tmp_path / "source.png", tmp_path / "out.png"
+    image.save(source)
+    result = eplinux.render(source, output, render_args(mode="abwp"))
+    with Image.open(output) as rendered:
+        assert hashlib.sha256(rendered.tobytes()).hexdigest() == '20f76649c4919a063ea23b1010564183bcc22291b76329b160a5d702845a4e37'
+    assert "observed default" in result["implementation"]
 
 
 def test_vibrant_rejects_false_portable_claim(tmp_path):

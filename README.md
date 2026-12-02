@@ -157,9 +157,12 @@ uv run python tools/eplinux.py plan --queue Epson_ET8550 --ppd /etc/cups/ppd/Eps
   --input matched.png --set EPIJ_CMat=3 --pretty
 ```
 
-Direct, Grayscale, and ICC Matching are portable today. Advanced B&W is a
-portable approximation with the recovered control ranges, clearly marked in
-the JSON result. Film and Vibrant remain deliberately unavailable: Print
+Direct, Grayscale, and ICC Matching are portable today. Default Advanced B&W
+uses a grayscale-indexed RGB lookup recovered from the local ET-8550 Print
+Layout helper. It matched 4,096 sampled colors and an untagged 256×256 image
+through Epson's image path; profile handling and physical prints are unverified.
+Non-default Advanced B&W controls use an approximate local tone model, clearly
+marked in the JSON result. Film and Vibrant remain deliberately unavailable: Print
 Layout's shared handler requires a proprietary APF cache/transform whose
 schema and algorithm have not yet been recovered. `modes` reports that fact so
 a Linux rendering result is never misrepresented as a Print Layout match.

@@ -24,6 +24,7 @@ from PIL import Image, ImageCms, ImageEnhance, ImageOps
 
 sys.path.insert(0, str(Path(__file__).parent))
 from epl_grayscale import grayscale_rgb
+from epl_abwp import default_abwp_rgb
 from epsonctl import parse_ppd, parse_setting, tonal_lut
 from escprctl import quality_record, page_quality_records, abwp_records, patch_quality, QUALITY_HEADER
 
@@ -46,8 +47,8 @@ MODE_INFO: dict[str, dict[str, object]] = {
     },
     "abwp": {
         "portable_status": "approximate",
-        "implementation": "neutral grayscale with recovered control ranges and a documented local tone model",
-        "reference": "Print Layout uses UpdateABWP; its proprietary per-pixel transform remains an oracle fixture",
+        "implementation": "observed default RGB lookup; non-default ABW controls use an approximate local tone model",
+        "reference": "Default lookup matched the ET-8550 local packed-color helper and one untagged image; other settings and physical output remain unverified",
     },
     "film": {
         "portable_status": "unavailable",
@@ -130,18 +131,24 @@ def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dic
         image, embedded_profile = oriented_rgb(source)
     profile_bytes: bytes | None = None
     source_kind = None
+    implementation = None
     if args.mode == "grayscale":
         image = grayscale_rgb(image).convert("RGB")
     elif args.mode == "abwp":
         for name in ("abwp_brightness", "abwp_contrast", "abwp_shadow", "abwp_highlight"):
             bounded(getattr(args, name), name)
-        image = ImageOps.grayscale(image).convert("RGB")
-        image = ImageEnhance.Brightness(image).enhance(1 + args.abwp_brightness / 100)
-        image = ImageEnhance.Contrast(image).enhance(1 + (args.abwp_contrast + args.abwp_shadow - args.abwp_highlight) / 100)
         gamma = args.abwp_gamma / 100
         if gamma <= 0:
             raise ValueError("abwp_gamma must be positive")
-        image = image.point([round(255 * (value / 255) ** (1 / gamma)) for value in range(256)] * 3)
+        if (args.abwp_brightness, args.abwp_contrast, args.abwp_shadow, args.abwp_highlight, args.abwp_gamma) == (0, 0, 0, 0, 220):
+            image = default_abwp_rgb(image)
+            implementation = "observed default ABWP lookup; common adjustments, profiles and physical print remain unverified"
+        else:
+            image = ImageOps.grayscale(image).convert("RGB")
+            image = ImageEnhance.Brightness(image).enhance(1 + args.abwp_brightness / 100)
+            image = ImageEnhance.Contrast(image).enhance(1 + (args.abwp_contrast + args.abwp_shadow - args.abwp_highlight) / 100)
+            image = image.point([round(255 * (value / 255) ** (1 / gamma)) for value in range(256)] * 3)
+            implementation = "approximate local model for non-default ABWP controls"
     image = _apply_common_adjustments(image, args)
     if args.mode == "matching":
         if args.output_profile is None:
@@ -156,6 +163,7 @@ def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dic
         "input": str(input_file), "output": str(output_file), "mode": args.mode,
         "portable_status": status, "output_profile": str(args.output_profile) if args.output_profile else None,
         "matching_source_profile": source_kind,
+        "implementation": implementation,
         "limitation": MODE_INFO[args.mode]["reference"],
     }
 
