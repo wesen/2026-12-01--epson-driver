@@ -143,12 +143,15 @@ RelatedFiles:
       Note: static Epson ColorID conversion path and machine flag
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/40-probe-abwp-capability.py
       Note: copied-cache non-printing Advanced B&W capability query
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/41-analyze-epl-ink-mapping.py
+      Note: static app color enum to PIC data mapping
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7605,3 +7608,83 @@ application bundle. The capability query invokes only `CreatePrintSettingList`
 and writes a JSON file at the supplied path. Script 40 refuses a destination
 equal to, inside, or containing the real cache directory and creates a new
 output directory rather than overwriting an existing one.
+
+## Step 114: Trace Advanced B&W app color type into PIC data
+
+### Prompt Context
+
+The goal is a Linux CLI close to Epson Print Layout. Step 113 verified that
+the app's capability query accepts Advanced B&W on the tested matte paper;
+this step traces its color type into the app's PIC interface.
+
+### What I did
+
+- Inspected exported AIR source: `ColorSettingsVO.kColorABWP` equals 2 and
+  `PrinterProxy.CreatePrinterParam` includes the current page color type.
+- Disassembled the installed x86_64 NativeEngine and examined
+  `ParameterConditioner::ParseInkSetting` and its caller.
+- Resolved the five-entry jump table using its RIP-relative base and signed
+  32-bit relative entries. The entry for color type 2 targets an instruction
+  loading the integer 4 into the local ink-setting value.
+- Verified that `ParsePrintSetting` passes a field at offset `0xe0` of
+  `CurrentPrinterSettingInfo` to the parser, and the PIC wrapper's
+  `SetInkParamToPICDataInf` reads that field and writes it at offset `0x2d0`
+  of `PIC_DATAINF`, setting a byte at offset `0x2d8` to 1.
+- Added script 41 to re-run the static analysis and a basic unit test.
+
+### Why
+
+The app's display enum, PPD option, Epson ticket value and the driver's
+internal `ColorID` are distinct possible domains. We need a verified chain
+between them, not a guess based on matching numeric values.
+
+### What worked
+
+The analyzer ran against the installed NativeEngine and reported app color
+type 2, intermediate ink setting 4, current-setting field `0xe0`, and
+`PIC_DATAINF` value/presence offsets `0x2d0` and `0x2d8`. Twelve focused
+tests passed, including the existing six or more static bridge tests.
+
+### What didn't work
+
+The analysis does not identify the symbolic PIC item represented by those
+offsets, inspect a live `PIC_DATAINF` object, or determine which PPD option,
+ticket value, or internal driver `ColorID` results from `PIC_SetData` and
+the eventual `PMPrintSettings` synchronization. No print job was submitted.
+
+### What I learned
+
+The Advanced B&W page color enum is explicitly translated to a different
+integer, 4, before it is placed into PIC data; it is not passed through as 2.
+
+### What was tricky to build
+
+The jump table stores signed relative offsets, not absolute function
+pointers; the instruction uses a RIP-relative base and indexes by
+`colorType - 1`. The verifier derives the base from the instruction address,
+instruction byte count, and displacement instead of hard-coding an address.
+
+### What warrants a second pair of eyes
+
+Review x86_64 register calling conventions and the exact `PIC_DATAINF`
+structure in an available Epson SDK. Verify the software version and
+architecture when repeating this analysis.
+
+### What should be done in the future
+
+Locate the PIC plugin selected for the ET-8550 and determine how the value at
+`PIC_DATAINF + 0x2d0` is translated into the PM print settings and CUPS options.
+Capture a complete real macOS print job with the tested matte-paper B&W
+selection once the existing device/job state is understood.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epl_ink_mapping.py tests/test_epl_native_bridge_analysis.py -q`
+and run script 41 on this Mac with LLVM installed.
+
+### Technical details
+
+The function `__ZN20ParameterConditioner15ParseInkSettingER13JsonParameterRdRi`
+loads `JKEY_PAGE_COLOR_TYPE`, subtracts one from the integer and uses a
+RIP-relative jump table. The type-2 entry points to `movl $0x4, %ecx`, then
+`cvtsi2sd %ecx, %xmm0` and `movsd %xmm0, (%r14)` store the double value.

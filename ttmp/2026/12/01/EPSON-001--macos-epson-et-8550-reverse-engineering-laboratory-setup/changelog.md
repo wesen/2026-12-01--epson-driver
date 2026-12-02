@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Traced Advanced B&W app color type 2 to intermediate ink value 4 and its
+`PIC_DATAINF` storage offsets; see diary Step 114 and script 41.
+
+## 2026-12-01
+
 Verified Epson Print Layout's capability engine reports Advanced B&W available
 for Premium Presentation Paper Matte and retains a copied-cache B&W selection;
 see diary Step 113 and scripts 31 and 40.

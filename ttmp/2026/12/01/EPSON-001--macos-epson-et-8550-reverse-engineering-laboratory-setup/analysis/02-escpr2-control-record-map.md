@@ -538,6 +538,16 @@ returned media ID 0 and ABWP availability 0. This confirms application-side
 capability behavior for the tested configuration, not the eventual driver
 `ColorID`, CUPS ticket bytes, or an actual `q-setb` command.
 
+Static x86_64 NativeEngine analysis adds the next app-side step: frontend
+`kColorABWP = 2` is read from `JKEY_PAGE_COLOR_TYPE` by
+`ParameterConditioner::ParseInkSetting`. The function's jump table maps type
+2 to intermediate ink-setting value 4, stored in `CurrentPrinterSettingInfo`
+at offset `0xe0`. `CPICPrinterSettingWrapper::SetInkParamToPICDataInf` reads
+that field and writes its integer value at offset `0x2d0` of `PIC_DATAINF`,
+setting a presence byte at `0x2d8`. Script `41-analyze-epl-ink-mapping.py`
+verifies this chain against the installed binary. It does not identify the
+PIC item name or prove the later PPD option, ticket value, or `ColorID`.
+
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
 `CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,
