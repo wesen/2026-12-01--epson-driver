@@ -215,6 +215,18 @@ gamma conversion; a complete live job remains unverified.
 `--abw-brightness` and `--abw-contrast` accept values from -25 to 25 and
 patch their signed fields in existing B&W frames.
 
+To construct an offline candidate from an observed Linux-filter stream:
+
+```sh
+uv run python tools/escpr_abwp_candidate.py --input color.escpr \
+  --output candidate-abw.escpr --gamma 220 --brightness 10 --shadow -5
+```
+
+This inserts a `q-setb` record at the recovered job-initialization boundary
+only when the initial command sequence matches the observed Linux stream.
+It does not convert the raster to grayscale or submit it. The resulting job,
+its print quality and its relationship to Print Layout remain unverified.
+
 For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
 `--driver-contrast`, and `--driver-saturation` from -25 to 25. These select
 driver options and are separate from the local `render` adjustments. The

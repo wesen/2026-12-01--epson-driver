@@ -81,6 +81,8 @@ RelatedFiles:
         Correct macOS CUPS exact-job polling after physical ABW submission
     - Path: repo://tools/escpage_s04.py
       Note: Step 42 offline static ESC/Page S04 ColorControl fixture encoder and decoder.
+    - Path: repo://tools/escpr_abwp_candidate.py
+      Note: build experimental offline B&W stream candidate
     - Path: repo://tools/escpr_image.py
       Note: Step 37 deterministic image-to-filter adapter (commit 6354b07).
     - Path: repo://tools/escprctl.py
@@ -168,6 +170,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8412,3 +8415,83 @@ Run script 47 on this Mac with the installed Epson frameworks.
 The serializer passes signed parameters 22, 26, 30, 34 and 38 for the five
 fields. The patcher uses the previously recovered four-byte big-endian field
 layout and bounds brightness and contrast to the installed PPD's -25..25.
+
+## Step 124: Construct an offline Advanced B&W stream candidate
+
+I compared the recovered macOS command ordering with the captured Linux
+driver stream and built an offline candidate generator. It inserts a `q-setb`
+frame before the observed job-start command and preserves the original raster.
+
+### Prompt Context
+
+See Step 114 for the Linux Print Layout CLI objective and Steps 120–123 for
+the B&W mode, gamma and adjustment mappings. The remaining work includes a
+complete job and physical output comparison.
+
+### What I did
+
+- Inspected the baseline stream's initial `q-setq`, `q-seti`, and `j-setj`
+  records and `CESCPRJobStart::InitializeClass` in the installed driver.
+- Added `tools/escpr_abwp_candidate.py`: it validates the observed command
+  sequence and color fields, encodes nine B&W words, and inserts the frame
+  before `j-setj` without changing any original byte.
+- Added synthetic structure, field, range and overwrite tests. Generated an
+  ignored local candidate from the captured Linux baseline for inspection.
+
+### Why
+
+Patching an existing `q-setb` could not advance a Linux stream lacking that
+frame. A separate offline candidate makes the specific remaining hypothesis
+concrete and inspectable without asserting a valid or equivalent print.
+
+### What worked
+
+The baseline produced a 5,291,791-byte candidate with one 46-byte insertion
+at offset 155. The inspector decoded gamma 220, brightness 10 and shadow -5.
+Removing those 46 bytes reproduced the 5,291,745-byte source exactly. Thirty-one
+focused tests passed, including the overwrite test.
+
+### What didn't work
+
+The insertion location combines static macOS ordering with a Linux-generated
+header; no complete Mac `q-setb` stream or physical output validates it. The
+input retains its color raster and Linux image-processing settings. This is
+not yet a Print Layout B&W implementation and no job was submitted.
+
+### What I learned
+
+`CESCPRJobStart::InitializeClass` constructs class `j`, length 0x16, command
+`setj`; this matches the observed Linux header. The available color job's
+`q-setq` has ColorMono 0 and ColorPlane 3, consistent with the inspected
+color-mode branch, but other image and device behavior remains unresolved.
+
+### What was tricky to build
+
+Searching a whole compressed raster for command-like bytes could create false
+anchors. The generator restricts matching to the initial header, requires the
+observed adjacent records and a page-start marker, rejects existing B&W
+records, and refuses to overwrite the requested output.
+
+### What warrants a second pair of eyes
+
+Check the insertion location and the original `q-seti` and raster semantics
+against a real macOS Advanced B&W job before physical testing or integration
+into automatic submission. Existing CUPS job 2944 was last observed pending.
+
+### What should be done in the future
+
+Capture a complete macOS B&W stream, determine whether and where grayscale
+conversion happens, compare image processing and job metadata, and validate
+on an actual Linux host and printer when the device state is understood.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_abwp_candidate.py tests/test_escprctl.py -q`.
+Inspect `artifacts/abwp-candidate/20261202-01.escpr` locally; it is ignored by
+Git and is an experimental candidate, not a verified print-ready artifact.
+
+### Technical details
+
+The candidate uses header `ESC q 24 00 00 00 setb`, followed by nine 32-bit
+big-endian values. The job-start anchor is `ESC j 16 00 00 00 setj`; the
+generator requires the prior `q-setq` and `q-seti` frames to be adjacent.

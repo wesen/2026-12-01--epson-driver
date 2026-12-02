@@ -607,6 +607,14 @@ static path, conditional on option availability and runtime selection.
 `escprctl.py` can patch brightness and contrast, as well as the previously
 supported raw tonal fields, only in existing `q-setb` frames.
 
+The captured Linux baseline begins with `q-setq`, `q-seti`, then `j-setj`.
+The installed macOS `CESCPRJobStart::InitializeClass` constructs `j-setj`,
+and the selected manager invokes its ABWP sender before job start. The new
+offline `tools/escpr_abwp_candidate.py` inserts `q-setb` immediately before
+`j-setj` only for the observed sequence, and keeps all original bytes. This
+combines evidence from different drivers; neither acceptance by the printer
+nor the correctness of retaining the Linux color raster has been established.
+
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
 `CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,

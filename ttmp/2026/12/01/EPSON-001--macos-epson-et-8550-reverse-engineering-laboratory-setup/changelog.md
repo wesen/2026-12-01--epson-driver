@@ -906,3 +906,7 @@ Trace Print Layout gamma through PIC Tone and support app gamma in existing-fram
 ## 2026-12-02
 
 Trace direct B&W adjustments and patch brightness and contrast in existing q-setb frames
+
+## 2026-12-02
+
+Build inspectable offline Advanced BW stream candidates from observed Linux job headers
