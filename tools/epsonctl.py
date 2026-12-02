@@ -27,6 +27,10 @@ DEFAULT_TICKET_SCHEMA = Path(
     "/Library/Printers/EPSON/InkjetPrinter2/Libraries/EPConvertManager.framework/"
     "Versions/A/Resources/PrintingDataToDisplayInfo.plist"
 )
+DEFAULT_LAYOUT_CACHE = Path.home() / (
+    "Library/Application Support/com.epson.printlayout/Local Store/picStrage/"
+    "PRN_EPSON_ET_8550_Series_IK_0.json"
+)
 TICKET_CHOICES = {
     "EPIJ_PageRegion": {"Letter"},
     "EPIJ_PageSize": {"Letter"},
@@ -131,6 +135,96 @@ def ticket_schema(path: Path, options: dict[str, object]) -> dict[str, object]:
             name for name in options if name.startswith("EPIJ_") and name not in mapped
         ),
         "note": "schema only; unmapped PPD options require separate driver evidence",
+    }
+
+
+def _numeric_key(value: str) -> tuple[int, str]:
+    """Sort Epson's numeric IDs while retaining unexpected textual IDs."""
+    try:
+        return (int(value), value)
+    except ValueError:
+        return (2**31 - 1, value)
+
+
+def print_layout_cache(path: Path) -> dict[str, object]:
+    """Summarize Epson Print Layout's persisted printer capability cache.
+
+    The cache is an application-side model. Its media, quality, and color IDs
+    must not be assumed to equal PPD, ticket, or ESC/P-R values without a
+    separate trace.
+    """
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        raise ValueError("Print Layout cache is not a JSON object")
+    defaults = document.get("DefaultSettings")
+    media_info = document.get("MediaInfo")
+    relations = document.get("RelationDatabase")
+    if not isinstance(defaults, dict) or not isinstance(media_info, dict) or not isinstance(relations, list):
+        raise ValueError("Print Layout cache is missing DefaultSettings, MediaInfo, or RelationDatabase")
+
+    profiles: list[dict[str, str]] = []
+    for media_id, metadata in media_info.items():
+        if not isinstance(media_id, str) or not isinstance(metadata, dict):
+            continue
+        profile_sets = metadata.get("ICCProfilePathInfo")
+        if not isinstance(profile_sets, list):
+            continue
+        for profile_set in profile_sets:
+            if not isinstance(profile_set, dict):
+                continue
+            for size_entry in profile_set.values():
+                if not isinstance(size_entry, dict):
+                    continue
+                for profile in size_entry.values():
+                    if not isinstance(profile, dict):
+                        continue
+                    description = profile.get("ICCProfileDescription")
+                    profile_path = profile.get("ICCProfilePath")
+                    if isinstance(description, str) and isinstance(profile_path, str):
+                        profiles.append({"media_id": media_id, "description": description, "path": profile_path})
+
+    qualities: dict[tuple[str, str], set[str]] = {}
+    for media_relation in relations:
+        if not isinstance(media_relation, dict) or not isinstance(media_relation.get("MediaID"), str):
+            continue
+        media_id = media_relation["MediaID"]
+        sizes = media_relation.get("SupportPaperSizes", [])
+        if not isinstance(sizes, list):
+            continue
+        for size in sizes:
+            sources = size.get("SupportPaperSources", []) if isinstance(size, dict) else []
+            if not isinstance(sources, list):
+                continue
+            for source in sources:
+                colors = source.get("SupportColors", []) if isinstance(source, dict) else []
+                if not isinstance(colors, list):
+                    continue
+                for color in colors:
+                    if not isinstance(color, dict) or not isinstance(color.get("ColorID"), str):
+                        continue
+                    quality_set = qualities.setdefault((media_id, color["ColorID"]), set())
+                    supported = color.get("SupportQualities", [])
+                    if not isinstance(supported, list):
+                        continue
+                    for quality in supported:
+                        if isinstance(quality, dict) and isinstance(quality.get("QualityID"), str):
+                            quality_set.add(quality["QualityID"])
+
+    return {
+        "layout_cache": str(path),
+        "cache_version": document.get("CacheVersion"),
+        "driver_version": document.get("DriverVersion"),
+        "defaults": defaults,
+        "media_profiles": sorted(profiles, key=lambda value: _numeric_key(value["media_id"])),
+        "supported_quality_by_media_color": [
+            {"media_id": media_id, "color_id": color_id,
+             "quality_ids": sorted(values, key=_numeric_key)}
+            for (media_id, color_id), values in sorted(qualities.items(), key=lambda pair: (_numeric_key(pair[0][0]), _numeric_key(pair[0][1])))
+        ],
+        "note": (
+            "Print Layout cache values are application-side capability IDs; this "
+            "report does not infer a PPD, ticket, or ESC/P-R conversion."
+        ),
     }
 
 
@@ -259,6 +353,8 @@ def main() -> int:
     parser.add_argument("--profile-dir", type=Path, default=DEFAULT_PROFILE_DIR)
     parser.add_argument("--ticket-schema", type=Path, default=DEFAULT_TICKET_SCHEMA,
                         help="installed Epson PrintingDataToDisplayInfo.plist for the ticket command")
+    parser.add_argument("--layout-cache", type=Path, default=DEFAULT_LAYOUT_CACHE,
+                        help="saved Epson Print Layout printer-capability JSON for layout-cache")
     parser.add_argument("--pretty", action="store_true", help="indent JSON output")
     parser.add_argument("--queue", default="EPSON_ET_8550_Series", help="target queue used only in a print plan")
     parser.add_argument("--input", type=Path, help="image or document for a print plan; never submitted")
@@ -271,7 +367,7 @@ def main() -> int:
     parser.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE", help="validated Epson PPD setting; repeat as needed")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local RGB adjustment (-25..25) for render")
-    parser.add_argument("command", choices=("capabilities", "color", "profiles", "ticket", "plan", "render", "submit"))
+    parser.add_argument("command", choices=("capabilities", "color", "profiles", "ticket", "layout-cache", "plan", "render", "submit"))
     args = parser.parse_args()
     if not args.ppd.is_file():
         parser.error(f"PPD not found: {args.ppd}")
@@ -292,6 +388,11 @@ def main() -> int:
         try:
             output = ticket_schema(args.ticket_schema, manifest["options"])
         except (OSError, ValueError, plistlib.InvalidFileException) as exc:
+            parser.error(str(exc))
+    elif args.command == "layout-cache":
+        try:
+            output = print_layout_cache(args.layout_cache)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
             parser.error(str(exc))
     elif args.command in {"plan", "submit"}:
         if args.input is None:

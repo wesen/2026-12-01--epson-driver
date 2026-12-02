@@ -3931,3 +3931,24 @@ Added a non-interactive privileged-sampling mode to the loopback harness.
   internal conditions separately.
 - Added a fixture test for the table parser. Focused validation passed: `4
   passed`.
+
+## Step 59: Inspect Epson Print Layout's real ET-8550 capability cache
+
+- Located the installed Epson Print Layout application and its persisted
+  printer cache:
+  `~/Library/Application Support/com.epson.printlayout/Local Store/picStrage/PRN_EPSON_ET_8550_Series_IK_0.json`.
+  Read the cache only; no application state or printer setting was changed.
+- The cache identifies driver version 13.51, default app settings media 0,
+  quality 2, paper source 2, and ink 1. It includes 15 media-specific Epson
+  ICC profile associations and a relation database that declares valid
+  application-side media/color/quality combinations.
+- This reveals a material conversion boundary: the Print Layout default
+  quality is 2, while the public PPD default `EPIJ_Qual` is 303. The selected
+  product `PrintingMode` table also uses the 302--308 domain. Application
+  quality 2 therefore cannot be treated as a direct q-setq byte or direct PPD
+  value without a trace.
+- Added `epsonctl layout-cache`, a read-only report that exposes cached
+  defaults, ICC profile paths, and the supported media/color/quality matrix;
+  it explicitly says it makes no PPD/ticket/ESC-P-R conversion claim.
+- Added a synthetic-cache unit test and ran the command against the installed
+  cache. The focused `epsonctl` test set passed: `13 passed`.

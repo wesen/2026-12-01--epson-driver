@@ -272,6 +272,25 @@ internal table separately.
 The media-dictionary result and application inputs still need a native capture
 before the CLI may synthesize a `q-setq` frame.
 
+### Epson Print Layout capability cache
+
+The installed Epson Print Layout application persists an ET-8550 capability
+cache at `~/Library/Application Support/com.epson.printlayout/Local
+Store/picStrage/PRN_EPSON_ET_8550_Series_IK_0.json`. This is a valuable
+application-side source, not a printer-wire capture. It identifies its cached
+driver version as 13.51, defaults to media 0, quality 2, and ink 1, lists the
+media-specific Epson ICC profiles, and gives a supported media/color/quality
+matrix. For example, media 0 supports application quality IDs 0, 1, and 2 for
+color ID 1.
+
+Those quality IDs are demonstrably a separate domain from PPD `EPIJ_Qual`
+values (the PPD default is 303) and product-table `QualityID` values. The
+cache therefore prevents an unsafe shortcut: its value 2 must not be encoded
+as q-setq `PrintQuality=2` or assumed to equal a PPD choice. The new
+read-only `tools/epsonctl.py layout-cache` command prints the defaults,
+media-to-ICC associations, and support matrix with this limitation in its
+output.
+
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 
 ```text

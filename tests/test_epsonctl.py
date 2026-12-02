@@ -75,6 +75,30 @@ def test_ticket_schema_reports_public_option_mapping_and_unmapped_controls(tmp_p
     assert result["ppd_options_without_ticket_mapping"] == ["EPIJ_Unmapped"]
 
 
+def test_print_layout_cache_reports_app_values_without_inferring_driver_conversion(tmp_path):
+    cache = tmp_path / "print-layout.json"
+    cache.write_text(
+        """{
+          "CacheVersion": "1", "DriverVersion": "13.51",
+          "DefaultSettings": {"Media": "12", "Quality": "2", "Ink": "1"},
+          "MediaInfo": {"12": {"ICCProfilePathInfo": [{"-1": {"-1": {
+            "ICCProfileDescription": "Matte", "ICCProfilePath": "/tmp/matte.icc"
+          }}}]}},
+          "RelationDatabase": [{"MediaID": "12", "SupportPaperSizes": [{"SupportPaperSources": [{
+            "SupportColors": [{"ColorID": "1", "SupportQualities": [{"QualityID": "2"}, {"QualityID": "0"}]}]
+          }]}]}]
+        }""",
+        encoding="utf-8",
+    )
+    result = epsonctl.print_layout_cache(cache)
+    assert result["defaults"] == {"Media": "12", "Quality": "2", "Ink": "1"}
+    assert result["media_profiles"] == [{"media_id": "12", "description": "Matte", "path": "/tmp/matte.icc"}]
+    assert result["supported_quality_by_media_color"] == [
+        {"media_id": "12", "color_id": "1", "quality_ids": ["0", "2"]}
+    ]
+    assert "does not infer" in result["note"]
+
+
 def test_print_plan_validates_epson_option_and_does_not_submit(tmp_path):
     image = tmp_path / "image.png"
     image.write_bytes(b"not decoded during planning")
