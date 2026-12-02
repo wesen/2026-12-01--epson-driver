@@ -161,6 +161,12 @@ Layout's shared handler requires a proprietary APF cache/transform whose
 schema and algorithm have not yet been recovered. `modes` reports that fact so
 a Linux rendering result is never misrepresented as a Print Layout match.
 
+Matching uses `--source-profile` when supplied, otherwise the image's embedded
+ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
+selects the ICC intent (0–3); `--no-blackpoint` disables black-point
+compensation. Direct output retains an embedded profile. These portable
+operations have not yet been shown to match Epson's rendering pixel for pixel.
+
 The reverse-engineering harness can verify the installed reference APF backend
 without running it:
 

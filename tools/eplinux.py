@@ -11,6 +11,7 @@ unavailable.  `submit` invokes CUPS only with an explicit confirmation flag.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import subprocess
 import sys
@@ -77,14 +78,25 @@ def _apply_common_adjustments(image: Image.Image, args: argparse.Namespace) -> I
     ])
 
 
-def _match_profile(image: Image.Image, source_profile: Path | None, output_profile: Path) -> tuple[Image.Image, bytes]:
+def _match_profile(image: Image.Image, source_profile: Path | None, output_profile: Path,
+                   embedded_profile: bytes | None, intent: int, blackpoint: bool) -> tuple[Image.Image, bytes, str]:
     if not output_profile.is_file():
         raise ValueError(f"output profile not found: {output_profile}")
     if source_profile is not None and not source_profile.is_file():
         raise ValueError(f"source profile not found: {source_profile}")
-    source = ImageCms.getOpenProfile(str(source_profile)) if source_profile else ImageCms.createProfile("sRGB")
+    if source_profile:
+        source = ImageCms.getOpenProfile(str(source_profile))
+        source_kind = str(source_profile)
+    elif embedded_profile:
+        source = ImageCms.getOpenProfile(io.BytesIO(embedded_profile))
+        source_kind = "embedded ICC"
+    else:
+        source = ImageCms.createProfile("sRGB")
+        source_kind = "sRGB fallback"
     destination = ImageCms.getOpenProfile(str(output_profile))
-    return ImageCms.profileToProfile(image, source, destination, outputMode="RGB"), destination.tobytes()
+    flags = ImageCms.Flags.BLACKPOINTCOMPENSATION if blackpoint else 0
+    return (ImageCms.profileToProfile(image, source, destination, renderingIntent=intent,
+                                     outputMode="RGB", flags=flags), destination.tobytes(), source_kind)
 
 
 def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dict[str, object]:
@@ -95,8 +107,10 @@ def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dic
     if not input_file.is_file():
         raise ValueError(f"input image not found: {input_file}")
     with Image.open(input_file) as source:
-        image = source.convert("RGB")
+        embedded_profile = source.info.get("icc_profile")
+        image = ImageOps.exif_transpose(source).convert("RGB")
     profile_bytes: bytes | None = None
+    source_kind = None
     if args.mode == "grayscale":
         image = ImageOps.grayscale(image).convert("RGB")
     elif args.mode == "abwp":
@@ -113,12 +127,16 @@ def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dic
     if args.mode == "matching":
         if args.output_profile is None:
             raise ValueError("matching requires --output-profile")
-        image, profile_bytes = _match_profile(image, args.source_profile, args.output_profile)
+        image, profile_bytes, source_kind = _match_profile(image, args.source_profile, args.output_profile,
+                                                          embedded_profile, args.rendering_intent, args.blackpoint)
+    elif embedded_profile and args.mode == "direct":
+        profile_bytes = embedded_profile
     output_file.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_file, icc_profile=profile_bytes)
     return {
         "input": str(input_file), "output": str(output_file), "mode": args.mode,
         "portable_status": status, "output_profile": str(args.output_profile) if args.output_profile else None,
+        "matching_source_profile": source_kind,
         "limitation": MODE_INFO[args.mode]["reference"],
     }
 
@@ -159,6 +177,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--mode", choices=tuple(MODE_INFO), default="direct")
     result.add_argument("--source-profile", type=Path)
     result.add_argument("--output-profile", type=Path)
+    result.add_argument("--rendering-intent", type=int, choices=(0, 1, 2, 3), default=0)
+    result.add_argument("--blackpoint", action=argparse.BooleanOptionalAction, default=True)
     result.add_argument("--queue", default="EPSON_ET_8550_Series")
     result.add_argument("--ppd", type=Path, help="optional Linux Epson PPD used to validate --set values")
     result.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE")

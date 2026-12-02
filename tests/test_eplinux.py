@@ -20,7 +20,7 @@ def render_args(**values):
                 "brightness": 0, "contrast": 0, "saturation": 0, "cyan": 0,
                 "magenta": 0, "yellow": 0, "shadows": 0, "highlights": 0,
                 "abwp_brightness": 0, "abwp_contrast": 0, "abwp_shadow": 0,
-                "abwp_highlight": 0, "abwp_gamma": 220}
+                "abwp_highlight": 0, "abwp_gamma": 220, "rendering_intent": 0, "blackpoint": True}
     return argparse.Namespace(**(defaults | values))
 
 
@@ -70,3 +70,25 @@ def test_plan_requires_ppd_for_vendor_settings(tmp_path):
     image.write_bytes(b"image")
     with pytest.raises(ValueError, match="requires --ppd"):
         eplinux.plan("ET8550", image, ["EPIJ_CMat=3"], None)
+
+
+def test_matching_uses_embedded_profile_and_explicit_override(tmp_path):
+    from PIL import ImageCms
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    source, output, icc = tmp_path / "source.png", tmp_path / "out.png", tmp_path / "srgb.icc"
+    icc.write_bytes(profile)
+    Image.new("RGB", (2, 1), (120, 60, 30)).save(source, icc_profile=profile)
+    result = eplinux.render(source, output, render_args(mode="matching", output_profile=icc))
+    assert result["matching_source_profile"] == "embedded ICC"
+    assert Image.open(output).info["icc_profile"] == profile
+    result = eplinux.render(source, output, render_args(mode="matching", source_profile=icc, output_profile=icc, blackpoint=False))
+    assert result["matching_source_profile"] == str(icc)
+
+
+def test_direct_preserves_embedded_profile(tmp_path):
+    from PIL import ImageCms
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    source, output = tmp_path / "source.png", tmp_path / "out.png"
+    Image.new("RGB", (1, 1), (120, 60, 30)).save(source, icc_profile=profile)
+    eplinux.render(source, output, render_args())
+    assert Image.open(output).info["icc_profile"] == profile

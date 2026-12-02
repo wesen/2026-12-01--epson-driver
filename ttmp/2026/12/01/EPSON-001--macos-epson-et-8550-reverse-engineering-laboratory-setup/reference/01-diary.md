@@ -5861,3 +5861,66 @@ The probe defines only the public `PhotoCreate` function-pointer shape
 Native disassembly proves its null first-argument branch returns `0x0c`; the
 runtime result was decimal 12. `RTLD_LOCAL` prevents the reference framework's
 symbols from being exported globally by the probe process.
+
+## Step 86: Preserve source color profiles in the portable renderer
+
+### Prompt Context
+
+The active objective is a Linux CLI mirroring Epson Print Layout. The previous
+step established APF linkage; this step addresses a concrete color-management
+gap in the portable CLI.
+
+### What I did
+
+- Matching now selects the explicit source profile, then embedded ICC, then
+  an sRGB fallback; the result reports which source it selected.
+- Added rendering intent and black-point compensation controls, preserved the
+  embedded profile on Direct output, and applied EXIF orientation before RGB
+  processing.
+- Added tests for embedded profiles, explicit override, and Direct retention.
+
+### Why
+
+Assuming sRGB for a tagged Adobe RGB photo changes its colors before the
+printer profile transform. The recovered Print Layout matching path exposes
+intent and black-point controls, so the portable path needs those inputs.
+
+### What worked
+
+The focused CLI tests exercise real Pillow/LittleCMS transforms and verify
+profile selection and output metadata.
+
+### What didn't work
+
+The portable adjustment model and transform ordering remain unverified against
+Print Layout golden images. A profile-tagged output does not prove that a
+CUPS queue avoids applying color management a second time.
+
+### What I learned
+
+Source profile selection must be explicit and observable in a photo workflow.
+
+### What was tricky to build
+
+The embedded profile must be captured before converting or orienting the
+image, then passed to LittleCMS as a byte stream.
+
+### What warrants a second pair of eyes
+
+Validate output on a Linux queue with color management configured for the
+chosen printer profile, and compare to Print Layout using a tagged photograph.
+
+### What should be done in the future
+
+Build image comparison fixtures and establish the exact order of Epson's color
+and adjustment operations; recover APF and printer-specific transport options.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`;
+inspect matching's explicit, embedded, and fallback profile branches.
+
+### Technical details
+
+Pillow ImageCms performs the ICC transform. Rendering intents use ICC numeric
+values 0–3, and `--no-blackpoint` disables LittleCMS black-point compensation.

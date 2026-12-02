@@ -2,6 +2,16 @@
 
 ## 2026-12-01
 
+Preserved embedded source profiles in the portable renderer and exposed ICC
+rendering intent and black-point compensation; see diary Step 86.
+
+### Related Files
+
+- tools/eplinux.py — Source profile selection and matching controls
+- tests/test_eplinux.py — Embedded profile and override tests
+
+## 2026-12-01
+
 - Initial workspace created
 
 
