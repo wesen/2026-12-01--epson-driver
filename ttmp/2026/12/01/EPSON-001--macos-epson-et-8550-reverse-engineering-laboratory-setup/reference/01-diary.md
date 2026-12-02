@@ -6105,3 +6105,62 @@ and inspect `explicit_conflicts` in `tools/eplinux.py`.
 
 Both compressed and uncompressed PPDs are supported. Matching is exact and
 does not infer equivalences between macOS and Linux option names.
+
+## Step 90: Support Linux borderless paper sizes
+
+### Prompt Context
+
+The Linux Print Layout CLI needs paper size and borderless controls. The prior
+step added explicit PPD constraint checks; this step verifies real size choices.
+
+### What I did
+
+- Updated the PPD parser to accept `OpenUI` declarations without a label, as
+  used by Epson's ET-8550 Linux `PageSize` and `PageRegion` options.
+- Required portable plans to validate every selected option against the actual
+  supplied PPD, including values previously exempted for macOS tickets.
+- Added a real PPD test for 4×6 borderless selection and its letterhead conflict.
+
+### Why
+
+The previous parser omitted the Linux page-size options entirely. Mac-specific
+validation exemptions could also accept choices the selected Linux driver does
+not advertise.
+
+### What worked
+
+The focused PPD and Linux CLI suites passed 29 tests. The pinned Linux PPD
+accepts `PageSize=T4X6FULL` and rejects its constrained letterhead pairing.
+
+### What didn't work
+
+An initial test assumed `PageSize=Letter` was absent, but the actual PPD
+contains it. The test now uses the absent macOS resolution setting instead.
+
+### What I learned
+
+The Linux ET-8550 driver expresses borderless sizes as distinct PPD choices.
+
+### What was tricky to build
+
+The shared macOS parser retains its existing ticket exceptions; the portable
+plan applies an additional supplied-PPD membership check to avoid changing
+the legacy macOS workflow.
+
+### What warrants a second pair of eyes
+
+Compare Linux borderless expansion and image positioning with Print Layout on
+physical paper before claiming visual parity.
+
+### What should be done in the future
+
+Recover layout sizing and margins and test the resulting ticket on Linux.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epsonctl.py tests/test_eplinux.py -q`.
+
+### Technical details
+
+An unlabeled `OpenUI` falls back to its option name for display. Portable
+validation only accepts choices enumerated in the user-supplied PPD.

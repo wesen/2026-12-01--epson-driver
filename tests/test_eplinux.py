@@ -91,6 +91,18 @@ def test_linux_et8550_rejects_explicit_conflicting_media_and_source(tmp_path):
         eplinux.plan("ET8550", image, ["InputSlot=Cassette1", "MediaType=VELVET_FINE_HIGH"], ppd)
 
 
+def test_linux_et8550_borderless_page_size_and_constraints(tmp_path):
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    image = tmp_path / "image.png"
+    image.write_bytes(b"image")
+    result = eplinux.plan("ET8550", image, ["PageSize=T4X6FULL"], ppd)
+    assert result["settings"]["PageSize"] == "T4X6FULL"
+    with pytest.raises(ValueError, match="PPD constraint"):
+        eplinux.plan("ET8550", image, ["PageSize=T4X6FULL", "MediaType=LETTERHEAD_HIGH"], ppd)
+    with pytest.raises(ValueError, match="not present in supplied PPD"):
+        eplinux.plan("ET8550", image, ["Resolution=720x720dpi"], ppd)
+
+
 def test_matching_uses_embedded_profile_and_explicit_override(tmp_path):
     from PIL import ImageCms
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

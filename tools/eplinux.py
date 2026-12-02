@@ -169,7 +169,13 @@ def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) ->
         options = parse_ppd(ppd)["options"]
     if settings and options is None:
         raise ValueError("--set requires --ppd so Epson values can be validated")
-    selected = dict(parse_setting(item, options or {}) for item in settings)
+    selected = {}
+    for item in settings:
+        name, value = parse_setting(item, options or {})
+        option = (options or {}).get(name)
+        if not isinstance(option, dict) or value not in {choice["value"] for choice in option["choices"]}:
+            raise ValueError(f"option value not present in supplied PPD: {name}={value}")
+        selected[name] = value
     if ppd is not None:
         conflicts = explicit_conflicts(ppd, selected)
         if conflicts:

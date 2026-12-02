@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Enabled Linux ET-8550 paper-size and borderless PPD choices and strict
+portable PPD membership validation; see diary Step 90.
+
+## 2026-12-01
+
 Reject explicitly selected conflicting Linux PPD options; see diary Step 89.
 
 ## 2026-12-01

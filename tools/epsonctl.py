@@ -46,7 +46,7 @@ PRESETS = {
         "Resolution=720x720dpi", "printer-resolution=720x720dpi",
     ],
 }
-OPEN_UI = re.compile(r"^\*OpenUI \*(?P<name>[^/]+)/(?P<label>.+): (?P<kind>\S+)$")
+OPEN_UI = re.compile(r"^\*OpenUI \*(?P<name>[^/:]+)(?:/(?P<label>.+))?: (?P<kind>\S+)$")
 DEFAULT = re.compile(r"^\*Default(?P<name>[^:]+): (?P<value>.+)$")
 
 
@@ -64,7 +64,7 @@ def parse_ppd(path: Path) -> dict[str, object]:
         opened = OPEN_UI.match(line)
         if opened:
             name = opened["name"]
-            options[name] = {"label": opened["label"], "kind": opened["kind"], "default": None, "choices": []}
+            options[name] = {"label": opened["label"] or name, "kind": opened["kind"], "default": None, "choices": []}
             continue
         default = DEFAULT.match(line)
         if default and default["name"] in options:
