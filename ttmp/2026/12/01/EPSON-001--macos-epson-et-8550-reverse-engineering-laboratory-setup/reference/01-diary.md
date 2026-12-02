@@ -150,12 +150,15 @@ RelatedFiles:
       Note: static app color enum to PIC data mapping
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/42-analyze-pic3-ink-mapping.py
       Note: verify Intel PIC3 ink mapping
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/43-analyze-opener-ink-key.py
+      Note: verify Epson opener vendor-key construction
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7944,3 +7947,78 @@ On this Mac run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-
 In this PIC3 build the RIP-relative table base is `0x30fe8`; its index-3
 entry is `0xffffff3b` (-197), giving target `0x30f23`, which writes 3.
 These addresses are version-specific; the script derives them dynamically.
+
+## Step 118: Trace the numeric ink identifier into Epson's vendor key
+
+The Intel PIC3 conversion produced numeric identifier `0x496e6b5f` and value
+3. I inspected the installed Intel EPIJOpener framework to determine how its
+generic data manager represents that numeric identifier and value.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI objective and Step 117 for the PIC3 mapping.
+The unresolved boundary is between the intermediate PIC setting and the
+driver's actual ticket and `ColorID`.
+
+### What I did
+
+- Disassembled EPIJOpener's x86_64 slice and examined `CDataManager::SetData`,
+  `DataIDToVendorCupsKeyCFString`, `UString::CharCodeToString`, and the signed
+  integer `CCFString::Create` overload.
+- Added script 43 to check the argument handoff, byte extraction, `EPIJ_`
+  prefix, decimal format and data-manager message call.
+- Added positive and negative synthetic disassembly tests and updated the map.
+
+### Why
+
+The matching PIC3 identifier and PPD label were suggestive but could have
+represented unrelated namespaces. The generic conversion routine establishes
+how this data-manager API constructs its vendor key.
+
+### What worked
+
+The installed x86_64 framework check reports numeric identifier `0x496e6b5f`
+as `Ink_`, vendor key `EPIJ_Ink_`, and signed value 3 as `"3"`. The generic
+setter passes the converted key and value to `SendMessageToEPIJDataManager`.
+Eleven focused tests passed across this and the prior PIC3 analyzers.
+
+### What didn't work
+
+This remains static code analysis. The currently selected ET-8550 plugin and
+its active runtime dispatch were not observed; neither the resulting print
+ticket nor internal `ColorID` or a complete B&W job was captured.
+
+### What I learned
+
+The `EPIJ_` prefix is constructed in Epson's code; it is not merely a naming
+guess based on the PPD. The conversion is conditional on reaching this generic
+setter and does not establish that a device received or acted on a command.
+
+### What was tricky to build
+
+The identifier is a numeric code, not the literal byte sequence in memory.
+The character converter reads from the most significant byte, skips leading
+zero bytes, and appends the remaining characters. Decimal value formatting
+is separate from the previously observed display-info mapping.
+
+### What warrants a second pair of eyes
+
+Trace the actual PIC3 API dispatch through the active ET-8550 plugin and
+verify the runtime message before attributing these values to a real ticket.
+
+### What should be done in the future
+
+Inspect the active print-session synchronization and the data manager's
+message handling; capture a complete macOS B&W job when practical.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_opener_ink_key.py tests/test_pic3_ink_mapping.py tests/test_epl_ink_mapping.py -q`.
+On this Mac run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/43-analyze-opener-ink-key.py`.
+
+### Technical details
+
+`CDataManager::SetData(unsigned long long, long long)` calls the vendor-key
+conversion and `CCFString::Create(long long)`, whose format is `%qi`, then
+calls `CSystem::SendMessageToEPIJDataManager` with message `0xd49`. The
+converter creates `EPIJ_`, appends the decoded ID, and attaches the string.

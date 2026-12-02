@@ -557,6 +557,15 @@ now verifies the same offset, item name, and input-4-to-`Ink_`-3 conversion
 in the installed x86_64 PIC3 slice, matching the architecture of the app-side
 trace. This is static evidence for that class, not a live ET-8550 ticket.
 
+The installed x86_64 EPIJOpener's generic `CDataManager::SetData` converts
+numeric IDs with `DataIDToVendorCupsKeyCFString`, formats numeric values as
+signed decimal, and passes both strings in a message to Epson's data manager.
+For identifier `0x496e6b5f` and value 3, those conversion functions yield
+`EPIJ_Ink_` and `"3"`; script `43-analyze-opener-ink-key.py` checks the
+relevant code. This connects the independently observed name and value at the
+generic API level; it does not prove that the live ET-8550 session takes this
+path or that the resulting PM ticket or internal `ColorID` has been observed.
+
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
 `CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,

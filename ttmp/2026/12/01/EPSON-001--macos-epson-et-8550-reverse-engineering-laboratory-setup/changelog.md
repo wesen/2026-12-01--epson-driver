@@ -882,3 +882,7 @@ Add portable native IPP validation and submission with loopback integration cove
 ## 2026-12-01
 
 Verify x86_64 PIC3 Advanced BW ink mapping and document remaining ticket gap
+
+## 2026-12-01
+
+Trace numeric PIC ink setting to Epson vendor key in the x86_64 opener
