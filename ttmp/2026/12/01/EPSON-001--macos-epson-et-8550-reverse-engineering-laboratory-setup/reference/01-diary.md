@@ -64,6 +64,7 @@ RelatedFiles:
         Step 39 media/source CLI choices (commit 1fd5b16).
         Step 44 explicit native p-setq CMY mode.
         experimental image-to-B&W candidate workflow
+        explicit B&W color and grayscale raster comparisons
     - Path: repo://tools/epson_submit.py
       Note: |-
         portable native IPP validation and submission
@@ -171,6 +172,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8575,3 +8577,84 @@ The tested invocation used `--experimental-abw --abw-gamma 200
 --abw-brightness 10 --abw-shadow -5`; it did not pass a submission option.
 The JSON result reports `experimental native candidate; original color raster
 retained` and `submission: not submitted`.
+
+## Step 126: Prepare color and grayscale B&W raster comparisons
+
+The experimental B&W stream retained color pixels, and the actual Print
+Layout print-image processing is not established. I added an explicit offline
+grayscale-raster alternative for controlled comparison and checked device
+status without submitting another job.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI objective and Step 125 for the experimental
+image-to-stream B&W workflow. The user reported a blinking printer and a
+broken touchscreen and previously authorized printer experiments.
+
+### What I did
+
+- Read Epson NativeEngine's Gray/ABWP color-management branch and its
+  `DetemineCMMSettingsWithGrayABWP` implementation; this alone did not reveal
+  the final printed pixel values.
+- Queried the printer with a read-only IPP Get-Printer-Attributes request.
+- Added `--abw-raster grayscale` as an explicit Pillow RGB grayscale conversion
+  before the Linux filter, with tests for alpha compositing and mode checks.
+- Built an offline grayscale candidate with the same source and B&W settings
+  as Step 125 and compared the resulting stream and raw RGB channels.
+
+### Why
+
+Color and grayscale input are competing hypotheses for the B&W print path.
+Keeping both candidates and recording exact settings enables a meaningful
+future comparison without asserting that either matches the Mac job.
+
+### What worked
+
+The printer reported `printer-state=processing`, `queued-job-count=1`,
+`printer-is-accepting-jobs=false`, and alert description `printing`. The
+offline grayscale candidate is 3,162,827 bytes, with the same `q-setb`
+settings as the 2,170,555-byte color-raster candidate. All 46,139,904 RGB
+pixels in the generated grayscale filter input had equal channels. Forty
+focused tests passed; no print job was submitted or canceled.
+
+### What didn't work
+
+The physical printer was not ready to accept another job. The output stream
+differences do not prove either raster is correct; Pillow grayscale is not
+bit-for-bit Epson's previously sampled grayscale transform. The filter build
+again emitted the existing Autoconf and implicit-declaration warnings.
+
+### What I learned
+
+The static `DetemineCMMSettingsWithGrayABWP` function prepares a CMM settings
+entry from a profile string; that fact is insufficient to conclude that the
+printed raster has equal RGB channels or to reproduce the full ICC pipeline.
+
+### What was tricky to build
+
+Grayscale conversion must follow input orientation, alpha compositing and
+embedded-profile normalization. The choice is explicit and requires the
+experimental B&W mode, so the existing color path is unchanged by default.
+
+### What warrants a second pair of eyes
+
+Inspect the printer's actual outstanding job and state before physical tests;
+verify the app's print raster, color profiles and printer-side adjustments.
+
+### What should be done in the future
+
+Capture a Mac B&W job and compare its image data, then compare the two
+candidates on a ready printer and Linux host.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_native.py tests/test_escpr_abwp_candidate.py tests/test_escprctl.py -q`.
+Inspect the ignored `artifacts/abwp-native-workflow/20261202-01` and `-02`.
+
+### Technical details
+
+The color and grayscale stream SHA-256 values are respectively
+`0efab45e3333791da2cdd5eb356d02214a6fe654ef4cccbe56920621b60b4165` and
+`c1dd7ad5eb977b8206d9003f56be741e2ec5178d10a12c5686c1d6ec0179fc44`.
+Both encode gamma 200, brightness 10, shadow -5 and the remaining default
+`q-setb` values. Neither was submitted to the physical printer.

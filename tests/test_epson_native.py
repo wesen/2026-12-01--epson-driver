@@ -79,3 +79,34 @@ def test_existing_candidate_rejects_rebuild_before_filter_runs(tmp_path, monkeyp
     with pytest.raises(FileExistsError):
         module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, abwp={})
     assert path.read_bytes() == b'previous candidate'
+
+
+def test_abwp_grayscale_raster_is_explicit_and_preserves_alpha_composite(tmp_path, monkeypatch):
+    from PIL import Image
+    import escpr_abwp_candidate as abwp
+    import escprctl
+    source = tmp_path / 'photo.png'
+    image = Image.new('RGBA', (2, 1))
+    image.putdata([(255, 0, 0, 255), (0, 0, 0, 0)])
+    image.save(source)
+    evidence = tmp_path / 'evidence'
+    baseline = (b'header' + escprctl.QUALITY_HEADER + bytes((5, 2, 0, 0, 0, 0, 3, 0, 0))
+                + abwp.IMAGE_PROCESSING + b'\0' * 10 + abwp.JOB_START + b'\0' * 22
+                + abwp.PAGE_START + b'raster')
+    def fake_run(command, **kwargs):
+        if str(command[0]) == str(module.CAPTURE):
+            out = evidence / 'filter-output'
+            out.mkdir(parents=True, exist_ok=True)
+            (out / 'output.escpr').write_bytes(baseline)
+    monkeypatch.setattr(module.subprocess, 'run', fake_run)
+    module.build(source, evidence, 0, 0, 0, abwp={}, abw_raster='grayscale')
+    with Image.open(evidence / 'abwp-grayscale-source.png') as gray:
+        first, second = list(gray.getdata())
+    assert first[0] == first[1] == first[2]
+    assert second == (255, 255, 255)
+
+
+def test_grayscale_raster_requires_abwp_mode(tmp_path, monkeypatch):
+    monkeypatch.setattr(module.subprocess, 'run', lambda *a, **k: pytest.fail('must reject before building'))
+    with pytest.raises(ValueError, match='requires experimental'):
+        module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, abw_raster='grayscale')

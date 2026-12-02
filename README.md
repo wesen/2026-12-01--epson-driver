@@ -235,8 +235,11 @@ uv run python tools/epson_native.py --input photo.jpg --evidence artifacts/bw-jo
 ```
 
 The JSON result identifies the output as an experimental B&W candidate; the
-filter still processes the original color raster. Use a fresh evidence path
-for a new candidate so earlier output is not overwritten.
+filter normally processes the original color raster. To compare an alternative,
+add `--abw-raster grayscale` to convert the source to grayscale before the
+filter. That Pillow conversion is an experimental comparison, not verified
+Print Layout behavior. Use a fresh evidence path for a new candidate so
+earlier output is not overwritten.
 
 For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
 `--driver-contrast`, and `--driver-saturation` from -25 to 25. These select

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import os
 from pathlib import Path
+from PIL import ImageOps
 from epsonctl import render_image
 from escprctl import patch_page_quality
 from escpr_image import prepare_rgb
@@ -36,7 +37,7 @@ def resolve_cmy_mode(local: tuple[int, int, int], native: tuple[int, int, int]) 
 def build(input_file: Path, evidence: Path, brightness: int, contrast: int, saturation: int,
           cyan: int = 0, magenta: int = 0, yellow: int = 0, shadows: int = 0, highlights: int = 0,
           native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0,
-          abwp: dict[str, int] | None = None) -> Path:
+          abwp: dict[str, int] | None = None, abw_raster: str = 'color') -> Path:
     for name, value in {"brightness": brightness, "contrast": contrast, "saturation": saturation}.items():
         adjustment(value, name)
     raw = evidence / "filter-input.rgb"
@@ -49,6 +50,8 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
     for name, value in native.items():
         adjustment(value, f"native-{name}")
     resolve_cmy_mode((cyan, magenta, yellow), (native_cyan, native_magenta, native_yellow))
+    if abw_raster not in ('color', 'grayscale') or (abwp is None and abw_raster != 'color'):
+        raise ValueError('B&W raster must be color or grayscale and requires experimental B&W mode')
     if abwp is not None:
         validate_abwp_options(**abwp)
         if evidence.exists():
@@ -60,6 +63,11 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
         image, _color_space = prepare_rgb(input_file)
         image.save(normalized)
         render_image(normalized, adjusted, cyan=cyan, magenta=magenta, yellow=yellow, shadows=shadows, highlights=highlights)
+    if abwp is not None and abw_raster == 'grayscale':
+        image, _color_space = prepare_rgb(adjusted)
+        adjusted = evidence / 'abwp-grayscale-source.png'
+        adjusted.parent.mkdir(parents=True, exist_ok=True)
+        ImageOps.grayscale(image).convert('RGB').save(adjusted)
     subprocess.run([sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw)], check=True)
     env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed")}
     subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)
@@ -92,6 +100,8 @@ def main() -> int:
     parser.add_argument("--native-magenta", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
     parser.add_argument("--native-yellow", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
     parser.add_argument("--experimental-abw", action="store_true", help="insert an experimental q-setb frame; raster behavior is unverified")
+    parser.add_argument("--abw-raster", choices=('color', 'grayscale'), default='color',
+                        help="experimental source raster for B&W (default: original color)")
     for name in ("gamma", "brightness", "contrast", "shadow", "highlight", "density", "circle-x", "circle-y", "highlight-point"):
         parser.add_argument(f"--abw-{name}", type=int, default=None, help="experimental B&W frame setting")
     printer_action = parser.add_mutually_exclusive_group()
@@ -103,7 +113,7 @@ def main() -> int:
         parser.error("--printer-uri (or EPS_PRINTER_URI) is required for printer operations")
     abwp = {name: getattr(args, 'abw_' + name) for name in
             ('gamma', 'brightness', 'contrast', 'shadow', 'highlight', 'density', 'circle_x', 'circle_y', 'highlight_point')}
-    if any(value is not None for value in abwp.values()) and not args.experimental_abw:
+    if (any(value is not None for value in abwp.values()) or args.abw_raster != 'color') and not args.experimental_abw:
         parser.error("B&W settings require --experimental-abw")
     abwp = {name: value for name, value in abwp.items() if value is not None} if args.experimental_abw else None
     try:
@@ -111,11 +121,11 @@ def main() -> int:
         os.environ["EPS_INPUT_SLOT"] = args.input_slot
         stream = build(args.input, args.evidence, args.brightness, args.contrast, args.saturation,
                        args.cyan, args.magenta, args.yellow, args.shadows, args.highlights,
-                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp)
+                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     result = {"stream": str(stream), "submission": "not submitted",
-              "bw_mode": "experimental native candidate; original color raster retained" if args.experimental_abw else "not requested",
+              "bw_mode": f"experimental native candidate; {args.abw_raster} raster" if args.experimental_abw else "not requested",
               "cmy_mode": resolve_cmy_mode((args.cyan, args.magenta, args.yellow),
                                            (args.native_cyan, args.native_magenta, args.native_yellow))}
     if args.validate_printer or args.confirm_submit:
