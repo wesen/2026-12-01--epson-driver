@@ -11490,3 +11490,65 @@ Read `artifacts/abw-full/20261202-split/print-color-four-4x6/`.
 ### Technical details
 
 Job 7 SHA-256 starts with `11d6d0f9ad812feb`.
+
+## Step 163: The Advanced B&W page prints on glossy 4x6
+
+The same commands that gave 0 pages on plain Letter reported 1 page here.
+
+### Prompt Context
+
+**User prompts (verbatim):** "color print worked, quite large borders...", then "send it"
+
+**Assistant interpretation:** Explain the borders, then send the prepared Advanced
+B&W page once.
+
+**Inferred user intent:** See whether Advanced B&W works on photo paper.
+
+### What I did
+
+- Measured the borders. Nearly all the white comes from the Letter-shaped chart.
+- Checked that the printer was idle, then sent the page once as job 8.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+This page differs from the color page (job 7) only in `q-setb` and LUT 7.
+
+### What worked
+
+| | Job 6: B&W, plain Letter | Job 7: color, glossy 4x6 | Job 8: B&W, glossy 4x6 |
+|---|---|---|---|
+| Upload | 11.3 s | 9.5 s | 9.4 s |
+| Idle again | 11.3 s | 76.5 s | 69.8 s |
+| Pages reported | 0 | 1 | 1 |
+
+### What didn't work
+
+Nothing failed. The user has not yet described the sheet.
+
+### What I learned
+
+`q-setb` with LUT 7 does not make the printer drop a glossy 4x6 job.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Job 6 and job 8 differ in paper type, size, quality and feeder. Which one caused
+the 0 pages is not known.
+
+### What should be done in the future
+
+If the sheet is gray, change one B&W setting and print again. If it is in color,
+the printer ignores the B&W settings.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-abw-4x6/`.
+
+### Technical details
+
+Job 8 SHA-256 starts with `ba9e5b5813bca4a3`.
