@@ -970,3 +970,7 @@ Add reproducible single-control native stream comparison pairs
 ## 2026-12-02
 
 Prepare isolated experimental Advanced B&W field comparison streams
+
+## 2026-12-02
+
+Add and validate Epson Linux native monochrome input mode

@@ -113,6 +113,21 @@ def test_grayscale_raster_requires_abwp_mode(tmp_path, monkeypatch):
         module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, abw_raster='grayscale')
 
 
+def test_mono_mode_sets_grayscale_renderer_and_filter_input(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(module.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
+    module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, ink_mode='mono')
+    assert calls[0][0][-2:] == ['--ink-mode', 'mono']
+    assert str(tmp_path / 'out/filter-input.gray') in calls[0][0]
+    assert calls[1][1]['env']['EPS_INK'] == 'MONO'
+
+
+def test_mono_rejects_experimental_abwp_before_filter(tmp_path, monkeypatch):
+    monkeypatch.setattr(module.subprocess, 'run', lambda *a, **k: pytest.fail('must reject before building'))
+    with pytest.raises(ValueError, match='requires color ink mode'):
+        module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, ink_mode='mono', abwp={})
+
+
 def test_borderless_photo_geometry_is_passed_to_renderer_and_filter(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(module.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))

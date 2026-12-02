@@ -36,6 +36,13 @@ SATURATION=${5:-0}
 MEDIA_TYPE=${EPS_MEDIA_TYPE:-PMMATT_HIGH}
 INPUT_SLOT=${EPS_INPUT_SLOT:-RearPaperFeed}
 PAGE_SIZE=${EPS_PAGE_SIZE:-Letter}
+INK=${EPS_INK:-COLOR}
+case "$INK" in
+  COLOR) BYTES_PER_PIXEL=3; FILTER_INPUT_NAME=filter-input.rgb ;;
+  MONO) BYTES_PER_PIXEL=1; FILTER_INPUT_NAME=filter-input.gray ;;
+  *) printf '%s\n' "unsupported ink mode: $INK" >&2; exit 64 ;;
+esac
+[[ "$RAW_INPUT" == 1 || "$INK" == COLOR ]] || { printf '%s\n' "CUPS raster extractor supports RGB only" >&2; exit 64; }
 case "$PAGE_SIZE" in
   Letter) WIDTH=5952; HEIGHT=7752 ;;
   A4) WIDTH=5784; HEIGHT=8250 ;;
@@ -66,6 +73,9 @@ mkdir -p "$EVIDENCE"
   --env MEDIA_TYPE="$MEDIA_TYPE" \
   --env INPUT_SLOT="$INPUT_SLOT" \
   --env PAGE_SIZE="$PAGE_SIZE" \
+  --env INK="$INK" \
+  --env BYTES_PER_PIXEL="$BYTES_PER_PIXEL" \
+  --env FILTER_INPUT_NAME="$FILTER_INPUT_NAME" \
   --env WIDTH="$WIDTH" \
   --env HEIGHT="$HEIGHT" \
   "$IMAGE" bash -lc '
@@ -81,17 +91,17 @@ mkdir -p "$EVIDENCE"
     gcc -Wall -Wextra -O2 -o /tmp/extract-linux-filter-input \
       /work/containers/escpr2-capture/extract_linux_filter_input.c -lcupsimage -lcups
     if [[ "$RAW_INPUT" == 1 ]]; then
-      expected=$((2 + WIDTH * HEIGHT * 3))
+      expected=$((2 + WIDTH * HEIGHT * BYTES_PER_PIXEL))
       [[ $(wc -c < "$INPUT") -eq "$expected" ]] || { echo "raw input size does not match page geometry" >&2; exit 65; }
-      cp "$INPUT" "$EVIDENCE/filter-input.rgb"
+      cp "$INPUT" "$EVIDENCE/$FILTER_INPUT_NAME"
     else
-      /tmp/extract-linux-filter-input "$INPUT" > "$EVIDENCE/filter-input.rgb"
+      /tmp/extract-linux-filter-input "$INPUT" > "$EVIDENCE/$FILTER_INPUT_NAME"
     fi
-    src/epson-escpr2 "EPSON ET-8550 Series" "$WIDTH" "$HEIGHT" 720 COLOR "$PAGE_SIZE" "$MEDIA_TYPE" None "$INPUT_SLOT" \
+    src/epson-escpr2 "EPSON ET-8550 Series" "$WIDTH" "$HEIGHT" 720 "$INK" "$PAGE_SIZE" "$MEDIA_TYPE" None "$INPUT_SLOT" \
       "$BRIGHTNESS" "$CONTRAST" "$SATURATION" Off \
       3 16 0 \
-      < "$EVIDENCE/filter-input.rgb" > "$EVIDENCE/output.escpr"
-    sha256sum "$EVIDENCE/filter-input.rgb" "$EVIDENCE/output.escpr" > "$EVIDENCE/hashes.txt"
+      < "$EVIDENCE/$FILTER_INPUT_NAME" > "$EVIDENCE/output.escpr"
+    sha256sum "$EVIDENCE/$FILTER_INPUT_NAME" "$EVIDENCE/output.escpr" > "$EVIDENCE/hashes.txt"
     file src/epson-escpr2 "$EVIDENCE/output.escpr" > "$EVIDENCE/metadata.txt"
   '
 printf '%s\n' "offline ESC/P-R2 capture complete; Docker network was disabled" > "$EVIDENCE/result.txt"

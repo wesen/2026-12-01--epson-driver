@@ -70,6 +70,7 @@ RelatedFiles:
         experimental image-to-B&W candidate workflow
         explicit B&W color and grayscale raster comparisons
         4x6 native image workflow and paper geometry
+        Native Epson image-job workflow and ink mode
     - Path: repo://tools/epson_submit.py
       Note: |-
         portable native IPP validation and submission
@@ -92,7 +93,9 @@ RelatedFiles:
     - Path: repo://tools/escpr_abwp_candidate.py
       Note: build experimental offline B&W stream candidate
     - Path: repo://tools/escpr_image.py
-      Note: Step 37 deterministic image-to-filter adapter (commit 6354b07).
+      Note: |-
+        Step 37 deterministic image-to-filter adapter (commit 6354b07).
+        RGB and grayscale filter-input preparation
     - Path: repo://tools/escprctl.py
       Note: |-
         Step 34 observed-record inspector and patcher (commit c78ecce).
@@ -179,6 +182,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -9790,3 +9794,87 @@ The two candidates have SHA-256 values
 and `fb94425e9d88004f9d2e1915938e3099fdc9173cd53344a70c9bdfb9dd2b8296`.
 The command only reads and writes local files and never opens a printer
 connection.
+
+## Step 141: Add the Epson Linux filter's native monochrome mode
+
+The printer remained unreachable, so I inspected the pinned Epson Linux driver
+for a monochrome path that could be exercised without a physical job. Its
+ET-8550 PPD has `Ink MONO/Grayscale`, and the filter reads one grayscale byte
+per pixel in that mode. I added that distinct option to the native workflow.
+
+### Prompt Context
+
+The user wants Linux image printing and asked how Advanced B&W works. The
+Letter comparison remains unresolved after the firmware update, as described
+in Step 137; no physical job was sent in this step.
+
+### What I did
+
+- Read the ET-8550 PPD and Epson Linux `filter.c`. The `MONO` branch uses
+  `EPS_CM_MONOCHROME`, consumes one byte per input pixel, and expands each
+  gray sample to three channels for the filter's band buffer.
+- Added `--ink-mode mono` to `tools/epson_native.py`, grayscale input
+  generation to `tools/escpr_image.py`, and matching `EPS_INK`/byte-count
+  handling to the offline filter runner. Inputs are named `filter-input.gray`.
+- Kept ordinary color as the default. Explicitly rejected combining MONO with
+  the current experimental `q-setb` constructor, which assumes the observed
+  color-mode prefix.
+- Added tests for a known RGB-to-grayscale sample, one-byte framing, runner
+  arguments, and rejection before building.
+- Built the same 4×6 Premium Glossy monochrome stream twice in an offline
+  container after finalizing the input filename; decoded its `q-setq`.
+
+### Why
+
+This exposes the printer driver's own Linux grayscale mode as a separate
+capability and prevents a one-byte grayscale raster from being mistaken for
+an RGB raster. It does not assume that the mode is Epson Advanced B&W Photo.
+
+### What worked
+
+Thirty-one focused tests passed. Both offline builds emitted identical
+ESC/P-R2 SHA-256 `2257239f1b3e0ba998c4e6bfb3139ca88f822dc9b9602365aa766242d8b901c2`.
+The generated 2880×4320 grayscale input had 12,441,602 bytes including the
+page framing. The stream's `q-setq` decoded color/mono 1, plane 4, media 11,
+quality 2 and zero brightness, contrast and saturation.
+
+### What didn't work
+
+The printer was not reachable, so this is not a physical monochrome test.
+The app's Advanced B&W frame and the ordinary Linux MONO setting are different
+paths; no claim is made that their print quality or ink use is equivalent.
+Existing Epson source compiler warnings appeared in the container build.
+
+### What I learned
+
+The Linux driver's MONO mode is available in the ET-8550 PPD and changes both
+raster framing and the generated job-quality mode. The observed plane 4 is
+consistent with one row of the independently recovered Mac mapping, but does
+not prove that the two drivers used the same internal inputs.
+
+### What was tricky to build
+
+Sending RGB-length input with `MONO` would cause the filter to consume a third
+of the intended pixels as a page. The wrapper and renderer therefore select
+both mode and byte count together. The existing CUPS raster extractor only
+supports RGB and rejects the MONO path instead of misreading it.
+
+### What warrants a second pair of eyes
+
+Verify physical grayscale appearance and ink usage, image-profile handling,
+and the relationship between ordinary MONO and any authentic Mac B&W job.
+
+### What should be done in the future
+
+Reconcile the interrupted Letter job when the printer reconnects, then compare
+MONO, RGB grayscale and authentic Advanced B&W output on a real Linux host.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tests/test_epson_native.py tests/test_capture_linux_portability.py -q`. Inspect the evidence under `artifacts/linux-mono-validation/20261202-02/`.
+
+### Technical details
+
+The mode is set with `--ink-mode mono`; the filter runner passes `MONO` and
+expects `2 + width * height` input bytes. Its container runs with
+`--network none`. No `q-setb` was inserted and no print was submitted.

@@ -31,6 +31,17 @@ def test_native_input_composites_transparency_on_white(tmp_path):
     assert destination.read_bytes()[2:] == b"\xff" * 12
 
 
+def test_mono_filter_input_is_one_grayscale_byte_per_pixel(tmp_path):
+    source, destination = tmp_path / 'color.png', tmp_path / 'mono.raw'
+    image = Image.new('RGB', (2, 1))
+    image.putdata([(255, 0, 0), (0, 255, 0)])
+    image.save(source)
+    result = module.render_filter_input(source, destination, 2, 1, ink_mode='mono')
+    assert destination.read_bytes() == b'\x01\x00' + bytes((76, 150))
+    assert result['format'] == 'epson-linux-filter-gray-v1'
+    assert result['bytes'] == 4
+
+
 def test_inset_preserves_image_and_creates_white_border(tmp_path):
     source, destination = tmp_path / "red.png", tmp_path / "filter.rgb"
     Image.new("RGB", (2, 2), (255, 0, 0)).save(source)

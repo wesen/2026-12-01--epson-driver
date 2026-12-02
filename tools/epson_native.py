@@ -42,10 +42,11 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
           cyan: int = 0, magenta: int = 0, yellow: int = 0, shadows: int = 0, highlights: int = 0,
           native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0,
           abwp: dict[str, int] | None = None, abw_raster: str = 'color', page_size: str = 'Letter',
-          inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0, preview: bool = False) -> Path:
+          inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0, preview: bool = False,
+          ink_mode: str = 'color') -> Path:
     for name, value in {"brightness": brightness, "contrast": contrast, "saturation": saturation}.items():
         adjustment(value, name)
-    raw = evidence / "filter-input.rgb"
+    raw = evidence / ("filter-input.gray" if ink_mode == 'mono' else "filter-input.rgb")
     output = evidence / "filter-output"
     adjusted = input_file
     local = {"cyan": cyan, "magenta": magenta, "yellow": yellow, "shadows": shadows, "highlights": highlights}
@@ -57,6 +58,10 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
     resolve_cmy_mode((cyan, magenta, yellow), (native_cyan, native_magenta, native_yellow))
     if abw_raster not in ('color', 'grayscale') or (abwp is None and abw_raster != 'color'):
         raise ValueError('B&W raster must be color or grayscale and requires experimental B&W mode')
+    if ink_mode not in ('color', 'mono'):
+        raise ValueError('ink mode must be color or mono')
+    if ink_mode == 'mono' and abwp is not None:
+        raise ValueError('experimental q-setb candidate currently requires color ink mode')
     if abwp is not None:
         validate_abwp_options(**abwp)
         if evidence.exists():
@@ -81,8 +86,10 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
                      "--sizing", sizing, "--rotation", str(rotation)]
     if preview:
         image_command += ['--preview', str(evidence / 'raster-preview.png')]
+    if ink_mode == 'mono':
+        image_command += ['--ink-mode', 'mono']
     subprocess.run(image_command, check=True)
-    env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed"), "EPS_PAGE_SIZE": page_size}
+    env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed"), "EPS_PAGE_SIZE": page_size, "EPS_INK": ink_mode.upper()}
     subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)
     stream = output / "output.escpr"
     if any(native.values()):
@@ -112,6 +119,7 @@ def main() -> int:
     parser.add_argument('--sizing', choices=('fit', 'fill'), default='fit', help='fit entire image or fill and crop')
     parser.add_argument('--rotation', type=int, choices=(0, 90, 180, 270), default=0, help='rotate clockwise in degrees')
     parser.add_argument('--preview', action='store_true', help='save a pre-filter raster PNG in the evidence directory')
+    parser.add_argument('--ink-mode', choices=('color', 'mono'), default='color', help='Linux filter color or monochrome mode')
     for name in ("cyan", "magenta", "yellow", "shadows", "highlights"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local image adjustment (-25..25)")
     parser.add_argument("--native-cyan", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
@@ -139,11 +147,11 @@ def main() -> int:
         os.environ["EPS_INPUT_SLOT"] = args.input_slot
         stream = build(args.input, args.evidence, args.brightness, args.contrast, args.saturation,
                        args.cyan, args.magenta, args.yellow, args.shadows, args.highlights,
-                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster, page_size=args.page_size, inset_mm=args.inset_mm, sizing=args.sizing, rotation=args.rotation, preview=args.preview)
+                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster, page_size=args.page_size, inset_mm=args.inset_mm, sizing=args.sizing, rotation=args.rotation, preview=args.preview, ink_mode=args.ink_mode)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     result = {"stream": str(stream), "submission": "not submitted",
-              "page_size": args.page_size, "inset_mm": args.inset_mm, "sizing": args.sizing, "rotation": args.rotation,
+              "page_size": args.page_size, "inset_mm": args.inset_mm, "sizing": args.sizing, "rotation": args.rotation, "ink_mode": args.ink_mode,
               "bw_mode": f"experimental native candidate; {args.abw_raster} raster" if args.experimental_abw else "not requested",
               "cmy_mode": resolve_cmy_mode((args.cyan, args.magenta, args.yellow),
                                            (args.native_cyan, args.native_magenta, args.native_yellow))}

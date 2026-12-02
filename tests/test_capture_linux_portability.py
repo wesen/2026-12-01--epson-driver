@@ -29,7 +29,25 @@ def test_capture_uses_configured_docker_and_tolerates_cdpath():
         assert "BRIGHTNESS=-25" in arguments
         assert "epson-test:amd64" in arguments
         assert "PAGE_SIZE=T4X6FULL" in arguments
+        assert "INK=COLOR" in arguments and "BYTES_PER_PIXEL=3" in arguments
         assert "WIDTH=2880" in arguments and "HEIGHT=4320" in arguments
         assert "libescpr2_*.a" in arguments
         assert (path / "output/result.txt").is_file()
         assert not result.stderr
+
+
+def test_mono_capture_passes_single_byte_geometry():
+    artifacts = ROOT / 'artifacts'
+    artifacts.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=artifacts) as directory:
+        path = Path(directory)
+        docker, log, source = path / 'docker-stub', path / 'docker-args', path / 'input.gray'
+        docker.write_text('#!/bin/bash\nprintf "%s\\n" "$@" >> "$DOCKER_TEST_LOG"\n')
+        docker.chmod(0o755)
+        source.write_bytes(b'input')
+        subprocess.run([str(SCRIPT), '--filter-input', str(source), str(path / 'output')],
+                       env={**os.environ, 'EPS_DOCKER': str(docker), 'EPS_INK': 'MONO', 'DOCKER_TEST_LOG': str(log)},
+                       text=True, capture_output=True, check=True)
+        arguments = log.read_text()
+        assert 'INK=MONO' in arguments and 'BYTES_PER_PIXEL=1' in arguments
+        assert 'FILTER_INPUT_NAME=filter-input.gray' in arguments

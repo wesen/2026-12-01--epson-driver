@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Prepare a 720-dpi RGB input for the observed Epson Linux filter.
+"""Prepare 720-dpi color or monochrome input for Epson's Linux filter.
 
-The filter input begins with its observed two-byte RGB marker, then one
-uncompressed row-major RGB byte triplet per pixel. This command never prints.
+The input begins with page count and page number bytes, then uncompressed
+row-major RGB triplets or one grayscale byte per pixel. This never prints.
 """
 from __future__ import annotations
 import argparse
@@ -36,7 +36,7 @@ def prepare_rgb(source: Path) -> tuple[Image.Image, str]:
 
 def render_filter_input(source: Path, destination: Path, width: int = WIDTH, height: int = HEIGHT,
                         inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0,
-                        preview: Path | None = None) -> dict[str, object]:
+                        preview: Path | None = None, ink_mode: str = 'color') -> dict[str, object]:
     if width <= 0 or height <= 0:
         raise ValueError("width and height must be positive")
     if not math.isfinite(inset_mm) or inset_mm < 0:
@@ -48,6 +48,8 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
         raise ValueError('sizing must be fit or fill')
     if rotation not in {0, 90, 180, 270}:
         raise ValueError('rotation must be 0, 90, 180, or 270 degrees clockwise')
+    if ink_mode not in {'color', 'mono'}:
+        raise ValueError('ink mode must be color or mono')
     image, color_space = prepare_rgb(source)
     if rotation:
         image = image.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180,
@@ -61,6 +63,8 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
         image = image.resize(target, Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", (width, height), "white")
     canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
+    if ink_mode == 'mono':
+        canvas = ImageOps.grayscale(canvas)
     if preview is not None:
         preview.parent.mkdir(parents=True, exist_ok=True)
         canvas.save(preview, format='PNG')
@@ -69,9 +73,9 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
         output.write(MARKER)
         output.write(canvas.tobytes())
     return {"input": str(source), "output": str(destination), "width": width, "height": height,
-            "bytes": destination.stat().st_size, "format": "epson-linux-filter-rgb-v1",
+            "bytes": destination.stat().st_size, "format": f"epson-linux-filter-{'gray' if ink_mode == 'mono' else 'rgb'}-v1",
             "color_space": color_space, "inset_mm": inset_mm, "inset_pixels": inset,
-            "sizing": sizing, "rotation": rotation, "preview": str(preview) if preview else None,
+            "sizing": sizing, "rotation": rotation, "ink_mode": ink_mode, "preview": str(preview) if preview else None,
             "limitation": "filter input color-space assumption is not verified against Print Layout"}
 
 
@@ -85,9 +89,10 @@ def main() -> int:
     parser.add_argument('--sizing', choices=('fit', 'fill'), default='fit')
     parser.add_argument('--rotation', type=int, choices=(0, 90, 180, 270), default=0, help='clockwise rotation in degrees')
     parser.add_argument('--preview', type=Path, help='save the pre-filter raster as a PNG')
+    parser.add_argument('--ink-mode', choices=('color', 'mono'), default='color')
     args = parser.parse_args()
     print(json.dumps(render_filter_input(args.input, args.output, args.width, args.height, args.inset_mm,
-                                         args.sizing, args.rotation, args.preview), sort_keys=True))
+                                         args.sizing, args.rotation, args.preview, args.ink_mode), sort_keys=True))
     return 0
 
 

@@ -236,6 +236,13 @@ the pre-filter raster, not physical margins or borderless overspray.
 The offline filter has been tested in ARM64 and emulated x86-64 Linux
 containers for one matching input; a physical Linux host remains untested.
 
+For Epson's Linux driver grayscale mode, add `--ink-mode mono`. The input is
+converted locally to one grayscale byte per pixel, and the filter receives
+its `MONO` option. An offline 4×6 job produced `q-setq` color/mono 1 and
+color plane 4; a physical monochrome print has not been verified. This is
+the Linux driver's grayscale mode, not the experimental Advanced B&W job
+below; combining `--ink-mode mono` with `--experimental-abw` is not supported.
+
 Prepare an offline native-control comparison from a saved Linux-filter stream:
 
 ```sh
