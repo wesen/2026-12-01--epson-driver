@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip('lief'), pytest.importorskip('capstone'), pytest.importorskip('unicorn')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from binqlib import emucheck  # noqa: E402
+from binqlib import emucheck, epson  # noqa: E402
 from binqlib.errors import BinqError  # noqa: E402
 from binqlib.flow import analyze  # noqa: E402
 from binqlib.macho import MachFile, name_matches  # noqa: E402
@@ -82,6 +82,12 @@ def test_block_copies_agree_with_unicorn():
     exact, unknown, wrong, skipped = emucheck.run('x86_64', insns, rounds=40)
     assert wrong == [] and not skipped
     assert sum(exact.values()) == 240 and not unknown
+
+
+@pytest.mark.skipif(not Path(epson.FILES['NativeEngine']).exists(), reason='needs Print Layout')
+def test_a_large_function_settles():
+    b = MachFile(epson.FILES['NativeEngine']).arch('x86_64')
+    assert analyze(b, b.function('ColorChange::GetAppliedMatchingColor')).incomplete == []
 
 
 def test_short_names():

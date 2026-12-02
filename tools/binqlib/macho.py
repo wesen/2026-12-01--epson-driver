@@ -181,7 +181,11 @@ class Binary:
         return self.functions[i] if i < len(self.functions) else self.text_end
 
     def find_functions(self, pattern):
-        return sorted(a for a, n in self.function_names.items() if name_matches(pattern, n))
+        found = sorted(a for a, n in self.function_names.items() if name_matches(pattern, n))
+        if '*' not in pattern:          # a full name beats a name that only ends the same way
+            want = split_name(pattern)[0]
+            found = [a for a in found if split_name(self.function_names[a])[0] == want] or found
+        return found
 
     def function(self, pattern):
         found = self.find_functions(pattern)

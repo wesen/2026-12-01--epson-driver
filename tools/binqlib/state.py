@@ -202,7 +202,7 @@ class State:
             if off is None:
                 before = self.escaped
                 self.give_away(value)
-                for extra in self.escaped - before:
+                for extra in sorted(self.escaped - before):
                     self.fill_region(extra, self.extent(extra), key, None)
                 continue
             if size == 0:
@@ -213,7 +213,7 @@ class State:
                 self.fill_region(off, self.extent(off), key, i)
             else:
                 self.fill_region(off, off + size, key, i)
-        for off in earlier - passed:
+        for off in sorted(earlier - passed):        # a fixed order: the analysis must settle
             self.fill_region(off, self.extent(off), key, None)
         self.clobber_registers(key)
 
