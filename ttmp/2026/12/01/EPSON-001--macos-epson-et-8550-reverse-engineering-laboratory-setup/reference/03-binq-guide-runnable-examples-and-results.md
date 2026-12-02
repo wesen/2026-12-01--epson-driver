@@ -771,38 +771,63 @@ lookup such as `f.name = 1`, so binq leaves it out there instead of guessing.
 
 ## 19. Reference
 
-### Binary
-`arch(name)` `archs()` `info()` `fn(name)` `fns(glob)` `cls(name)` `at(address)`
-`has(name)` `symbols(glob)` `imports(glob)` `exports(glob)` `strings(glob)`
-`data(nameOrAddress)` `use(fragment)`
+Every lazy part also has the methods of **Lazy**.
 
-### Function
-`info()` `strings()` `calls(pattern?)` `find(pattern)` `never(pattern)`
-`neverNamed(pattern)` `always(pattern)` `summarize(effect, options)` `steps()`
+| Part | Methods |
+|---|---|
+| **Lazy** | `run()` `why()` `plan()` `fingerprint()` `expect(value)` `use(fragment)` |
+| **Binary** | `arch(name)` `archs()` `info()` `sha256()` `fn(name)` `fns(glob)` `cls(name)` `at(address)` `has(name)` `symbols(glob)` `imports(glob)` `exports(glob)` `strings(glob)` `data(nameOrAddress)` |
+| **Function** | `info()` `strings()` `calls(pattern?)` `find(pattern)` `never(pattern)` `neverNamed(pattern)` `always(pattern)` `branches()` `steps()` `summarize(effect, {inputs, assume, limits})` |
+| **Class** | `fn(name)` `fns(glob)` `vtable()` |
+| **VTable** | `slot(offset)` `entries(count)` `address()` |
+| **Rows** | `select` `map` `where` `flatMap` `sort` `unique` `concat` `limit` `keyBy` `join` `join_text` `one` `first` `last` `at` `count` `pick` `includes` `any` `every` |
+| **Matches** (also Rows) | `guard()` `resolve(vtable)` `after(pattern)` |
+| **Match** (also Value) | `guard()` `guardedBy(pattern)` `arg(n)` |
+| **Value**, from code | `constant()` `string()` `text()` `hex()` `is(pattern)` `get(pattern, hole)` |
+| **Value**, any | `eq ne lt le gt ge` `add sub mul div mod` `and or xor shl shr not` `startsWith endsWith includes` `concat` `toText` `number` `size` `at` `slice` `keys` `values` `if` `col` `pick` `rows` |
+| **Data** | `array(type, {count, bytes or until})` `read(type)` `address()` `offset(n)` |
+| **Summary** | `over(domain)` `paths()` `output()` `equals(summaryOrFormula)` |
+| **Formula** | `equals(other)` `over(domain)` `against(oracle).samples(n, {seeds})` |
+| **Oracle** | `ask(input)` `samples(n, seed)` `image(options)` |
+| **Document** | `at(...keys)` `keys()` `rows()` `has(key)` `value()` `sha256()` `same(other)` |
+| **PPD** (also Document) | `choices(option)` `constraints()` |
+| **Text** (also Document) | `capture(regex)` `all(regex)` `has(textOrRegex)` `between(a, b)` |
+| **Claim** | `step(name, part, {expect})` `observed(name, evidence)` `stated(name, source)` `missing(text)` |
+| **Stream** | `commands()` `get(name)` `before` `after` `replace` `preserve('raster')` `sha256()` `write(path)` |
 
-### Class
-`fn(name)` `fns(glob)` `vtable()`. **VTable:** `slot(offset)` `entries(count)`
+| Starting point | Makes |
+|---|---|
+| `bin(path)` | A Binary |
+| `doc.plist` `doc.json` `doc.xml` `doc.ppd` `doc.text` | A Document |
+| `doc.list(folder, glob)` | Rows of file names |
+| `sym.fn(bits, fn)` | A Formula |
+| `oracle.color(mode)` `oracle.engine(command, options)` | An Oracle |
+| `stream.read(path)` | A Stream |
+| `facts(value)` | A Value made from plain data |
+| `param.slider` `choice` `toggle` `text` `file` | A plain value the person may set |
+| `codec.command` `codec.layout` | A byte layout |
 
-### Matches (also everything in Rows)
-`guard()` `guardedBy(pattern)` `resolve(vtable)`
+**Effects** for `summarize`: `f.ret()` `f.out(n)` `f.call(name).arg(n)`
+`f.call(name).reached()` `f.vcall(slot)` `f.store(address)`. Options: `{bytes}`
+`{signed}` `{float}`. After `arg(n)`: `.deref(bytes, {offset})`.
 
-### Rows
-`select` `where` `map` `flatMap` `sort` `unique` `concat` `limit` `keyBy` `join`
-`one` `first` `count` `pick` `expect` `includes`
+**Limits** for `summarize`: `{paths: 4000, turns: 3, steps: 20000}`.
 
-### Value inside a lambda
-On code values: `constant()` `string()` `text()` `hex()` `is(pattern)` `get(pattern, hole)`
-On any value: `eq ne lt le gt ge` `add sub mul div mod` `and or xor shl shr not`
-`startsWith endsWith includes` `concat` `toText`
+**Verdict:** `{ answer, basis, how?, why?, example? }`
 
-### Data
-`array(type, {count | bytes | until})` `read(type)` `address()`
+### Command line
 
-### Summary
-`over(domain)` `paths()` `equals(summaryOrFormula)`
+| Command | Does |
+|---|---|
+| `binq.py run SCRIPT.js` | Runs a script and prints its reports |
+| `binq.py plan SCRIPT.js` | Shows what it would ask, without running it |
+| `binq.py params SCRIPT.js` | Lists its parameters |
+| `binq.py guide GUIDE.md` | Checks the examples in a guide |
 
-### Every lazy part
-`run()` `why()` `plan()` `fingerprint()` `expect(value)`
-
-### Verdict
-`{ answer, basis, how?, why?, example? }`
+| Option | Does |
+|---|---|
+| `--param NAME=VALUE` | Sets a parameter |
+| `--swap NAME=PATH` | Reads another file instead of `epson:NAME` |
+| `--save FILE`, `--against FILE` | Keeps reports, or compares with kept ones (`run` only) |
+| `--allow`, `--allow-read`, `--allow-write` | Gives permissions |
+| `--timeout SECONDS` | Changes the time limit |

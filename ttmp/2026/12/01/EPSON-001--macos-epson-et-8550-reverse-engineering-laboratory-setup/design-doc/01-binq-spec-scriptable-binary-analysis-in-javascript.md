@@ -210,18 +210,24 @@ usually true, but binq does not check them.
 | A10 | The values given with `assume` hold | Summaries with `assume` |
 | A11 | A call doesn't write through a `const` pointer | All code |
 | A12 | A call given the address of a plain number writes only that number, and only during that call | All code |
-| A13 | A write through a pointer doesn't change a local variable of the same function | All code |
+| A13 | An index stays inside its array | All code |
 
 **If an assumption is false, an answer can be wrong.** Small test programs that
-break A11, A12 and A13 on purpose got wrong answers:
+break A11 and A12 on purpose get wrong answers:
 
 | Broken | Real result | binq says |
 |---|---|---|
 | A11: the called function casts `const` away and writes | 9 | 7 |
 | A12: a call keeps the address, and a later call writes to it | 5 | 7 |
-| A13: a saved pointer to a local variable is written to | 5 | 7 |
 
-A11 to A13 were always part of the engine, but were first listed in this revision.
+A12 can't simply be dropped. A strict version made four of the 31 scripts fail or
+lose results (26, 29, 39 and 48), because every later call could then change every
+earlier result.
+
+A write or read through a pointer that may reach a local variable gives `unknown`.
+These can't reach one: the caller's arguments, fixed addresses, and memory read
+before the function changed anything. `tests/test_binq_assumptions.py` compiles
+small programs, runs them and compares.
 
 ### 4.5 How the engine itself is checked
 
@@ -242,7 +248,7 @@ A run on three Epson programs:
 | **All** | **20,423** | **4,479** | **0** |
 
 Unicorn could not run some more (590 runs), so those were not compared. This check
-covers single instructions. It can't find a wrong assumption like A13.
+covers single instructions. It can't find a false assumption like A12.
 
 ## 5. Patterns
 
@@ -446,6 +452,9 @@ from the plan and the engine version.
 files. The same question about a changed file has the same fingerprint. The files'
 own SHA-256 codes are in `.why()`.
 
+`binq.py plan SCRIPT.js` prints the plan of each report as text and runs nothing. It
+works only if the script needs no result midway: 12 of the 31 scripts.
+
 Within one run, a part used twice is worked out once. Nothing is kept between runs.
 
 ## 13. Porting and validation
@@ -466,10 +475,13 @@ Python file numbered 53 is a different, printing script.)
 | 16, 17, 30, 32 | Python printed few exact values to compare with |
 | 30, 32, 37 | No sabotage test |
 | 34, 35 | Tested with made-up input files only, without sabotage |
-| 40, 49–52 | Run by hand. They need Epson's program |
-| 31 | Run by hand. Its paper question fails, in Python too |
+| 31 | Its paper question fails, in Python too |
+| 40 | Agrees with Python, but shows little: Epson's engine gives the same answer with and without Advanced B&W |
 
-The tests are in `tests/test_binq_ports.py`.
+31, 40 and 49–52 start Epson's program. They have their own tests, which run only
+with `BINQ_ORACLE=1`. One of them gives 49 a wrong formula and expects a "no".
+
+The tests are in `tests/test_binq_ports.py` and `tests/test_binq_oracle.py`.
 
 ## 14. Decisions
 
@@ -487,16 +499,11 @@ The tests are in `tests/test_binq_ports.py`.
 **Files**
 
 - Mac programs (Mach-O) on arm64 and x86_64 only.
-- **No chained pointers.** This is a newer way to store addresses in a program.
-  binq stops with an error when it meets one. What matters is how a program was
-  *built*. With Apple clang 17, it starts at a macOS 12 target on arm64 and
-  macOS 13 on x86_64.
-
-| Measured on one Mac | arm64 with chained pointers | x86_64 |
-|---|---:|---:|
-| Apps in `/Applications` | 62 of 228 | 34 of 246 |
-| macOS's own commands | 963 of 964 | 864 of 960 |
-| Epson's printer driver | 0 of 137 | 0 of 137 |
+- Chained pointers are a newer way to store addresses in a program. binq reads
+  formats 1, 2, 6 and 12 and stops with an error at any other. No others were found
+  in the apps and commands on one Mac. Apple's `dyld_info` gave the same result for
+  all 1,436,163 pointers in 1,817 versions of macOS commands.
+- If a file holds both arm64 and arm64e, binq uses the first of the two.
 
 **Analysis**
 
@@ -511,8 +518,6 @@ The tests are in `tests/test_binq_ports.py`.
 | Planned | Today |
 |---|---|
 | Keep answers between runs | Reused within one run only |
-| A `plan` command | Use `node.plan()` in a script |
 | Fingerprint that includes the files | Covers the question only |
-| Automatic tests for scripts that ask Epson's program | Run by hand |
 | A "derived, not typed" test | Checked by reading |
-| Chained pointers | Not read yet |
+| Check A11 and A12 | Listed only |

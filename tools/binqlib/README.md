@@ -56,7 +56,7 @@ report(demo.fn('price')
 Build and run:
 
 ```sh
-cc -O1 -fno-inline -Wl,-no_fixup_chains -o demo/demo demo/demo.c
+cc -O1 -fno-inline -o demo/demo demo/demo.c
 uv run python tools/binq.py run demo/demo.js
 ```
 
@@ -111,6 +111,7 @@ Code answers rest on [assumptions](../../ttmp/2026/12/01/EPSON-001--macos-epson-
 | Single instructions compared with an emulator | 20,423 exact runs, 0 wrong. Another 4,479 gave "unknown" |
 | Older Python scripts ported to JavaScript | 22 compared, and all 22 agree |
 | Damaged copies of Epson's files | All 22 changes noticed |
+| Pointers in macOS commands, compared with Apple's tool | 1,436,163 compared, none different |
 
 ## Documents
 
@@ -120,10 +121,9 @@ Code answers rest on [assumptions](../../ttmp/2026/12/01/EPSON-001--macos-epson-
 | [Spec](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/design-doc/01-binq-spec-scriptable-binary-analysis-in-javascript.md) | What binq must do, and which answers it may give |
 | [Implementation design](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/design-doc/02-binq-implementation-design-quickjs-host-and-python-engine.md) | How QuickJS and Python work together |
 | [Scripts](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/js) | 31 real questions about Epson's driver |
-| [Diary](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md) | How it was built, including mistakes. Steps 153 to 159 |
+| [Diary](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md) | How it was built, including mistakes. Steps 153 to 160, continued in the [binq diary](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/04-diary-binq.md) |
 
-The implementation design is partly out of date. It describes a `plan` command that
-doesn't exist, and it misses newer options.
+The spec lists what is missing in its last section.
 
 ## Where things are
 
@@ -132,7 +132,7 @@ doesn't exist, and it misses newer options.
 | `js/prelude.js` | The JavaScript side of the API |
 | `host.py` | Runs a script in QuickJS and controls what it may do |
 | `engine.py` | Answers the questions |
-| `macho.py` | Reads Mac program files |
+| `macho.py`, `chained.py` | Read Mac program files |
 | `lift_arm64.py`, `lift_x86.py` | Translate machine instructions |
 | `flow.py`, `explore.py` | Follow values through a function |
 | `prove.py` | Checks that two formulas are equal |
@@ -159,9 +159,6 @@ hostile scripts.
 ## Limits
 
 - It reads Mac programs only, for arm64 and x86_64.
-- It can't read programs with chained pointers yet, a newer way to store addresses.
-  On one Mac, 62 of 228 apps had them (arm64), and almost all of macOS's own
-  commands. The example above builds with `-Wl,-no_fixup_chains` to avoid them.
 - It looks at one function at a time.
 - Functions are found by name. Without names, use `.at(address)`.
 - Most scripts here need Epson's Mac driver, and some need Epson Print Layout.

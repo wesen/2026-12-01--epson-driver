@@ -62,7 +62,7 @@ So no script's output depended on the old behavior.
 
 ### What didn't work
 
-Looking for one mistake turned up four more of the same kind. All are fixed:
+Looking for one mistake turned up three more of the same kind. All four are fixed:
 
 | Case | Real | binq said before |
 |---|---|---|
@@ -141,7 +141,7 @@ Almost all of macOS's own commands use chained pointers.
 
 | Check | Result |
 |---|---|
-| Pointers in macOS commands, 1,821 program versions | All 4 differences came from my check (see below) |
+| Pointers in macOS commands, 1,817 program versions | 1,436,163 pointers, 0 different |
 | Pointers in 11 chosen programs, 16 versions | 279,518 pointers, 0 different |
 | README example without the special build option | Right answer |
 | Functions of `ls`, `ssh` and `file` | None failed |
@@ -151,8 +151,7 @@ Almost all of macOS's own commands use chained pointers.
 ### What didn't work
 
 - Four macOS commands seemed to differ. They hold an arm64 and an arm64e version,
-  and I compared one with the other. A corrected check found no difference in those
-  four. I did not repeat the run on all 1,821.
+  and I compared one with the other. The corrected check found no difference.
 - `/bin/ls` (Intel) crashed the analysis when a branch led to unreadable code. Fixed.
 - I expected script 40's setting to stick. Epson's engine answers color type 0 even
   when 2 was chosen: both its answers are identical. Python gets the same.
@@ -185,3 +184,66 @@ Run `.venv/bin/python -m pytest -q tests/test_binq_chained.py tests/test_binq_pl
 Epson's settings questions ran a few times during this work. They name a print
 queue, `EPSON_ET_8550_Series`, which an earlier check did not find on this Mac. No
 print job was sent.
+
+## Step B3: Bring the documents up to date
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Make the spec, design, guide and README match the
+program.
+
+**Inferred user intent:** Friends read these documents.
+
+### What I did
+
+- Spec: sections 4.4, 12, 13, 15 and 16.
+- Implementation design: files, nodes, requests, memory, loops, tests and risks.
+- Guide: section 19 is now a complete list of methods and options.
+- README: the example no longer needs a special build option.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The README said that the design was out of date.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Guide examples | 23 of 23 give the printed result |
+| README example, run from its own text | Right answer |
+| Links between the documents | None missing |
+| Emulator run, repeated | Same numbers as in Step 160 |
+
+### What didn't work
+
+My check of section 19 reported ten methods as missing. They exist. The check could
+not read how three parts are written in the code. I confirmed those by reading.
+
+### What I learned
+
+The design said that a match inside a choice of values carries a warning. No code
+does that. The design now says so.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+A `contains` pattern may match on some paths only, without a warning.
+
+### What should be done in the future
+
+See spec section 16.
+
+### Code review instructions
+
+Read spec sections 4.4, 15 and 16.
+
+### Technical details
+
+None.

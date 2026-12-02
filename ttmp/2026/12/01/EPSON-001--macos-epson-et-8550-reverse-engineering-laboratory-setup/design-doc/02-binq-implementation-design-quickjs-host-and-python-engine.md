@@ -21,7 +21,8 @@ WhenToUse: ""
 
 The [spec](01-binq-spec-scriptable-binary-analysis-in-javascript.md) says what binq
 does. The [guide](../reference/03-binq-guide-runnable-examples-and-results.md) shows
-how to use it. This document says how it is built.
+how to use it. This document says how it is built. It was revised after the
+implementation.
 
 ## 1. The whole thing at a glance
 
@@ -48,24 +49,34 @@ how to use it. This document says how it is built.
 | Child process | QuickJS's timer forbids calls into Python, so the parent enforces time |
 | One host function | One place to check permissions and wrap errors |
 | JSON both ways | QuickJS's Python package passes only simple values safely |
-| Plans run in Python | Same rules for caching, evidence and checks |
+| Plans run in Python | Same rules for evidence and checks |
 
 ## 2. Files
 
-| File | Job | Rough size |
-|---|---|---|
-| `tools/binq.py` | Command line: `run`, `params`, `plan`, `guide` | 150 lines |
-| `tools/binqlib/host.py` | QuickJS context, host calls, permissions | 250 |
-| `tools/binqlib/js/prelude.js` | The fluent API, proxies, recording | 600 |
-| `tools/binqlib/engine.py` | Runs plans; rows, claims, documents | 700 |
-| `tools/binqlib/macho.py` | Program files: symbols, strings, pointers | 300 |
-| `tools/binqlib/values.py` | Expressions and simplification | 350 |
-| `tools/binqlib/lift_arm64.py`, `lift_x86.py` | Instructions to steps | 450 each |
-| `tools/binqlib/flow.py` | Blocks, merging, guards, jump tables | 450 |
-| `tools/binqlib/explore.py` | Path following, summaries | 350 |
-| `tools/binqlib/match.py` | Patterns | 250 |
-| `tools/binqlib/prove.py` | Equality: structure, all inputs, Z3 | 250 |
-| `tools/binqlib/epson.py` | Epson oracles and file short names | 200 |
+All in `tools/binqlib/`, except the first.
+
+| File | Job | Lines |
+|---|---|---:|
+| `tools/binq.py` | Command line: `run`, `plan`, `params`, `guide` | 151 |
+| `host.py` | QuickJS context, host calls, permissions | 258 |
+| `js/prelude.js` | The fluent API, proxies, recording | 727 |
+| `engine.py` | Runs plans: rows, summaries, claims, print jobs | 1,541 |
+| `macho.py` | Program files: symbols, strings, pointers | 318 |
+| `chained.py` | Chained pointers | 88 |
+| `values.py` | Expressions and simplification | 358 |
+| `state.py` | What registers and memory hold at one point | 393 |
+| `ctypes_.py` | What a C++ name says about pointer arguments | 61 |
+| `lift_arm64.py`, `lift_x86.py` | Instructions to state changes | 491, 380 |
+| `lifters.py` | One lifter per processor | 11 |
+| `flow.py` | Blocks, merging, guards, jump tables | 579 |
+| `explore.py` | Path following, summaries | 286 |
+| `match.py` | Patterns | 175 |
+| `prove.py` | Equality: structure, all inputs, Z3 | 199 |
+| `emucheck.py` | Comparison with the emulator | 193 |
+| `docs.py` | Settings files | 131 |
+| `epson.py` | Epson's files and questions to Epson's program | 124 |
+| `printer.py` | Printer steps | 66 |
+| `errors.py` | Errors for script authors | 14 |
 
 ## 3. The JavaScript side
 
@@ -74,15 +85,15 @@ how to use it. This document says how it is built.
 Every lazy part is a small object wrapped in a Proxy:
 
 ```js
-node = { kind: 'Function', op: 'fn', inputs: [binaryNode], args: { name: 'SetGamma' } }
+node = { kind: 'Function', op: 'bin.fn', args: { of: binaryNode, name: 'SetGamma' }, frags: [] }
 ```
 
 | Field | Meaning |
 |---|---|
 | `kind` | Decides which methods exist |
 | `op` | What the engine must do |
-| `inputs` | Other nodes it depends on |
-| `args` | Plain data, patterns or recorded lambdas |
+| `args` | Plain data, patterns, recorded lambdas or other nodes |
+| `frags` | Fragments, passed on to every part made from this one |
 
 Nodes never change. Sharing one node in two places makes the plan a graph with no
 loops (a *DAG*), and the engine runs the shared part once.
@@ -90,15 +101,16 @@ loops (a *DAG*), and the engine runs the shared part once.
 ### 3.2 Method tables
 
 ```js
-define('Function', {
-  strings: (self)          => node('Rows', 'fn.strings', [self]),
-  find:    (self, pattern) => node('Matches', 'fn.find', [self], { pattern: check(pattern) }),
+define('Function', 'Lazy', {
+  strings: rows('fn.strings', []),
+  find: (self, p) => make('Matches', 'fn.find', { of: self, pattern: event(eventPattern(p)) }, self, { item: 'Match' }),
 })
 ```
 
 The Proxy's `get` looks up the method in this order: fragments attached to the
 node, the kind's own table, and the parent kind (`Matches` falls back to `Rows`).
-If nothing is found, it computes the closest name by edit distance and throws.
+If nothing is found, it returns a stand-in that throws with the closest name as soon
+as it is *used*. Failing on use, not on lookup, gives the right line number.
 
 A few names must never throw, because JavaScript itself asks for them: `then`,
 `toJSON`, `Symbol.*`, `inspect`, `constructor`.
@@ -110,15 +122,15 @@ rows.where(r => r.id.eq(18))
 ```
 
 1. Call the lambda once with a recorder Proxy.
-2. `r.id` gives `{op:'get', of:{op:'row'}, name:'id'}`.
-3. `.eq(18)` gives `{op:'eq', args:[..., {op:'lit', value:18}]}`.
+2. `r.id` gives a node `value.prop` of the row, with the name `id`.
+3. `.eq(18)` gives a node `value.eq` of that, with the number 18.
 4. The lambda's return value becomes the recorded expression. Objects and arrays
    are walked, so `m => ({a: m.id})` works.
 
 Recorders define `Symbol.toPrimitive`, which throws with advice. This catches
 `+`, `*`, `<` and text templates. It can't catch `===`, `&&`, `!` or `if`.
 
-A column named like a method (say `sort`) is reached with `r.col('sort')`.
+A column named like a method works both ways. `r.col('size')` always means the column.
 
 ### 3.4 Lambdas over functions
 
@@ -159,11 +171,15 @@ script line.
 | `do` | Purpose | Ability needed |
 |---|---|---|
 | `run` | Run a plan | Depends on nodes inside |
-| `why`, `fingerprint` | Evidence, identity | Same as `run` |
+| `report` | Run a plan and print it, or only show it (`plan` command) | Same as `run` |
+| `fingerprint` | Identity of a plan | None |
 | `param` | Read a parameter | None |
-| `read` | `require` a script | Read |
-| `emit` | Add a report | None |
-| `session` | One immediate step | `printer-status` or `print` |
+| `require` | Load another script from the same folder | None |
+| `log` | A message to the person | None |
+| `write` | Write a print job | `--allow-write` |
+| `session` | One immediate printer step | `printer-status` or `print` |
+
+`why()` is an ordinary node, not a request.
 
 ### 4.3 Numbers
 
@@ -178,7 +194,8 @@ def may_read(path):  return any(real(path).is_relative_to(real(r)) for r in read
 
 `real` follows links first. Every file access goes through `may_read` or
 `may_write`. Oracles and sessions check their ability at run time, not while
-building, so you can always *print* a plan.
+building. So a plan can be shown without any permission. The `plan` command refuses
+to run, write or contact a printer.
 
 ## 5. Reading program files
 
@@ -193,8 +210,12 @@ LIEF reads the file. On top of it, `macho.py` provides:
 | Calls to other libraries | Follow a stub or pointer slot to its imported name |
 | Pointers in data | Read as plain addresses; imported ones give a name |
 
-It refuses files that use chained pointers, because their raw bytes aren't plain
-addresses. A wrong table would be worse than an error.
+### Chained pointers
+
+Many programs store each address packed together with the distance to the next one.
+`chained.py` follows those chains and puts plain addresses into binq's own copy of
+the file's data. Formats that were not compared with Apple's `dyld_info` are
+refused: a wrong table would be worse than an error.
 
 ## 6. Values
 
@@ -206,11 +227,11 @@ E = (op, width, args)     # immutable and shared: equal expressions are one obje
 
 | Group | Ops |
 |---|---|
-| Leaves | `const reg load out result phi unknown` |
+| Leaves | `const reg load out result phi unknown stack0 import input` |
 | Arithmetic | `add sub mul mulhu mulhs udiv sdiv neg` |
 | Bits | `and or xor not shl lshr ashr` |
 | Size | `zext sext trunc` |
-| Choice | `ite` (if-then-else), and comparisons `eq ult ule slt sle` |
+| Choice | `ite` (if-then-else), and comparisons `eq ult slt` |
 | Numbers with fractions | `i2d d2i` only |
 
 Widths are in bits. A register write to the low 32 bits is `zext(trunc(x))`.
@@ -227,22 +248,23 @@ Only rules that are always true, such as:
 | Identities | `x ^ x` to `0`, `x + 0` to `x` |
 | Put operands in a fixed order | `b + a` to `a + b` |
 
-Each rule is tested by evaluating both sides on random inputs.
+The rules are tested together: 6,000 random expressions, three random inputs each.
 
 ## 7. Lifting
 
-Each instruction becomes calls on a small *machine* interface:
+Each instruction changes a `State`:
 
 ```python
-m.get(reg)  m.set(reg, value)  m.load(addr, bits)  m.store(addr, value, bits)
-m.flags(kind, a, b)  m.cond(code)  m.call(target)  m.jump(...)  m.havoc(regs)
+s.get(reg, bits)  s.set(reg, value)  s.load(addr, bits)  s.store(addr, value, bits)
+s.condition(code)  s.after_call(key, name)  s.havoc_memory(why)
 ```
 
-Flow, the explorer and the emulator comparison all use the same lifter through
-this interface. So testing it once covers all three.
+Flow, the explorer and the emulator comparison use the same lifter. So testing it
+once covers all three.
 
 Unknown instructions: Capstone reports which registers they change, and those
-become `unknown`. If they may write memory, all memory becomes unknown.
+become `unknown`. If they may write memory, all memory becomes unknown. If they read
+the address of a local variable, that variable counts as given away.
 
 Flags are kept as "the comparison that made them", such as `cmp a b`. A later
 `b.ne` then becomes `a != b` directly.
@@ -250,7 +272,7 @@ Flags are kept as "the comparison that made them", such as `cmp a b`. A later
 ### Checking against Unicorn
 
 1. Collect real instructions from the Epson programs, up to 3 per shape.
-2. Skip jumps, calls and unknown ones.
+2. Skip jumps and calls.
 3. Fill registers and a memory page with random bytes.
 4. Run it in Unicorn and in our lifter with constants.
 5. Compare registers and memory. `unknown` is allowed; a wrong value is not.
@@ -280,13 +302,23 @@ always finishes. Afterwards one final pass records events with their final value
 
 | Place | Treatment |
 |---|---|
-| Stack slot, address never given away | Tracked exactly |
-| Stack slot given to a call | After it: `out(call, n)` |
+| Local variable, address never given away | Tracked exactly |
+| Local variable given to a call | After it: `out(call, n)` |
+| Local variable, after a write through a pointer that may reach it | `unknown` |
+| Local array, after a write at an unknown index | `unknown` from its start to the next variable |
 | Read-only data | Read from the file |
-| Anything else | `load(address)` with a version; calls and writes make a new version |
+| Anything else | `load(address)` with a version. Calls and writes make a new version |
 
 Writing through pointer `p+8` then reading `p+8` gives the same value back, as
 long as no call or write through a *different* pointer comes between.
+
+`outside()` in `state.py` decides which pointers can't reach a local variable: the
+caller's arguments, fixed addresses, and memory read before any change. Reads
+through other pointers get a version of their own, because a local variable can
+change without any write to other memory.
+
+A C++ name tells how many bytes a call may write: `int *` means 4, and a `const`
+pointer means none (assumptions A11 and A12).
 
 ### 8.4 Jump tables
 
@@ -326,9 +358,12 @@ explore(function, known inputs):
 leaf matching that pattern *is* the input. `over` runs the explorer once per
 combination with that input replaced by a number. Most branches are then decided.
 
+**Loops.** Each turn is another moment. So memory read in the second turn is not
+mistaken for memory read in the first.
+
 **Functions that never return** are found automatically: no path reaches a return.
-Known library ones (`__cxa_throw`, `abort`) are listed. Deeper calls are checked up
-to two levels.
+Known library ones (`__cxa_throw`, `abort`) are listed. Calls inside are checked up
+to three levels.
 
 ## 10. Proving equality
 
@@ -349,8 +384,8 @@ far. It returns a list of possible fillings. Size changes are skipped unless nam
 
 A hole used twice must hold the same value both times.
 
-`phi` matches if **every** branch matches with the same holes. `contains` may look
-inside a phi, and then the row carries the warning "on some paths only".
+`phi` matches if **every** branch matches with the same holes. `contains` also looks
+inside a phi, so it may match on some paths only. No warning says so.
 
 ## 12. Evidence
 
@@ -364,15 +399,15 @@ Combining results merges the records and keeps the weakest basis.
 
 ## 13. Tests
 
-| Test | Shows |
+| File in `tests/` | Shows |
 |---|---|
-| Simplification rules on random inputs | Expressions keep their meaning |
-| Lifter against Unicorn | Instructions are translated correctly |
-| Tiny compiled C programs, both processors | Flow, guards, tables, summaries |
-| Every guide example | The documentation is true |
-| Error messages | Each row of the guide's table |
-| Sandbox escapes | File, link and process limits hold |
-| Port agreement and sabotage | See spec section 13 |
+| `test_binq_base.py` | Simplification, lifters against Unicorn, flow, guards, jump tables |
+| `test_binq_api.py` | Guide examples, error messages, permissions |
+| `test_binq_assumptions.py` | No wrong numbers for small compiled programs |
+| `test_binq_chained.py` | Chained pointers agree with Apple's tool |
+| `test_binq_plan.py` | The `plan` command does nothing but show |
+| `test_binq_ports.py` | Agreement with Python, and sabotage (spec section 13) |
+| `test_binq_oracle.py` | Scripts that start Epson's program. Only with `BINQ_ORACLE=1` |
 
 Tests that need Epson's programs are skipped where they aren't installed.
 
@@ -389,10 +424,10 @@ Tests that need Epson's programs are skipped where they aren't installed.
 
 ## 15. Risks
 
-| Risk | Plan |
+| Risk | What was done |
 |---|---|
-| Lifter is subtly wrong | Unicorn comparison |
-| Large functions are slow | Analyze one function at a time; keep results in memory |
-| Too many `unknown` answers | Measure in the ports, then improve the lifter |
-| Stack rules too cautious | Measure; offer an explicit `assume` |
+| Lifter is subtly wrong | Compared with Unicorn: 20,423 exact runs, 0 wrong |
+| Memory rules are wrong | Compared with small compiled programs. This found four mistakes, all fixed |
+| Large functions are slow | One function at a time. 14,221 functions in four program versions took about two minutes |
+| Too many `unknown` answers | The outputs of all 31 scripts stayed the same when the memory rules became stricter |
 | API differs from the guide | Guide examples are tests |
