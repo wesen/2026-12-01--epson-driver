@@ -3842,3 +3842,24 @@ temporary queue is removed.
 - Runtime stack diagnosis therefore requires a short privileged observation of
   the already-safe, loopback-only temporary job. No privilege escalation or
   physical submission was performed in this step.
+
+## Step 54: Make privileged sampling opt-in and verify its availability
+
+Added a non-interactive privileged-sampling mode to the loopback harness.
+
+### What I did
+
+- Added `PRIVILEGED_SAMPLE=1`, which changes only the sampling command to
+  `sudo -n sample`. The `-n` flag rejects password prompts, so it can neither
+  request nor capture an administrator password.
+- Ran a local-only baseline job with both sampling flags enabled. The queue
+  remained `127.0.0.1` only and self-cleaned normally.
+
+### Result
+
+- macOS saved `sudo: a password is required` for both filter PIDs. Therefore
+  this host has no passwordless administrative stack-sampling capability.
+- The harness now preserves either a privileged stack trace or this explicit
+  availability failure in the same evidence layout. It did not change system
+  configuration, execute an interactive privilege prompt, or send a printer
+  job.

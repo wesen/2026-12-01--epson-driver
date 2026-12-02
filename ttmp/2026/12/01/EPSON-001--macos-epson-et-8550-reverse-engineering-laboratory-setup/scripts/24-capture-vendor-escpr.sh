@@ -16,6 +16,7 @@ REPO_ROOT=${0:A:h:h:h:h:h:h:h}
 # up a local-only queue. Set WAIT_SECONDS for an interactive investigation.
 WAIT_SECONDS=${WAIT_SECONDS:-20}
 DIAGNOSTIC_SAMPLE=${DIAGNOSTIC_SAMPLE:-0}
+PRIVILEGED_SAMPLE=${PRIVILEGED_SAMPLE:-0}
 
 usage() {
   print -u2 "usage: $0 <input-image-or-document> <new-evidence-directory> [OPTION=VALUE ...]"
@@ -90,7 +91,13 @@ while (( elapsed < WAIT_SECONDS )); do
     # the known temporary queue rather than the original executable basename.
     pids=($(awk '/ET8550_ESCPR_Capture_Probe/ {print $1}' "$EVIDENCE/process-snapshot.txt"))
     for pid in "${pids[@]}"; do
-      sample "$pid" 1 1 > "$EVIDENCE/sample-$pid.txt" 2>&1 || true
+      if (( PRIVILEGED_SAMPLE == 1 )); then
+        # -n refuses a password prompt. A host without existing passwordless
+        # access records the refusal and does not elevate.
+        sudo -n sample "$pid" 1 1 > "$EVIDENCE/sample-$pid.txt" 2>&1 || true
+      else
+        sample "$pid" 1 1 > "$EVIDENCE/sample-$pid.txt" 2>&1 || true
+      fi
     done
   fi
   sleep 1

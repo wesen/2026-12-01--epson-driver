@@ -436,3 +436,11 @@ Capture stalled Epson filter process evidence
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — In-harness process snapshot and safe sampling
+
+## 2026-12-01
+
+Record privileged filter-sampling boundary
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Opt-in noninteractive root sample attempt
