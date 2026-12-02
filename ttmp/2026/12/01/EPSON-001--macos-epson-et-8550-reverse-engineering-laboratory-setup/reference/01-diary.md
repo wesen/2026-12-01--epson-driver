@@ -10842,3 +10842,282 @@ Read `design-doc/01-binq-spec-scriptable-binary-analysis-in-javascript.md`.
 ### Technical details
 
 Scope: 30 scripts, 3,094 lines, 68 text-search calls.
+
+## Step 154: Write the binq guide and implementation design
+
+The user changed the order of work: API guide first, then the implementation
+design, then code. I followed that order.
+
+### Prompt Context
+
+**User prompt (verbatim):** "writ ea detailed design doc for the implementation of thre quickjs version, after writing a detailed user guide / spec for the API itself (although you can revise it based on your implemntation findings / results)"
+
+**Assistant interpretation:** Finish the guide, then write the design, then
+build. Change both documents later if the code shows they are wrong.
+
+**Inferred user intent:** Agree on how the tool feels to use before building it.
+
+### What I did
+
+- Wrote the guide with 23 examples. At this point the results were predictions,
+  and the guide marked them that way.
+- Wrote the implementation design: QuickJS host, Python engine, permissions,
+  proof methods, tests.
+
+**Commit:** `529b0d9` "Write binq API guide and implementation design"
+
+### Why
+
+A guide full of examples shows awkward parts of an API before code exists.
+
+### What worked
+
+Writing predictions first gave me something to check the real tool against.
+
+### What didn't work
+
+Nothing failed in this step.
+
+### What I learned
+
+An example needs a visible mark saying whether its result is predicted or real.
+Otherwise a reader cannot tell them apart.
+
+### What was tricky to build
+
+Deciding when a lambda runs. Most are recorded once and become part of the plan.
+A lambda that must run on real values is wrapped in `live()`.
+
+### What warrants a second pair of eyes
+
+The six assumptions, and the rule for when an answer is `unknown`.
+
+### What should be done in the future
+
+Replace every prediction with a real result.
+
+### Code review instructions
+
+Read `reference/03-binq-guide-runnable-examples-and-results.md`, then
+`design-doc/02-binq-implementation-design-quickjs-host-and-python-engine.md`.
+
+### Technical details
+
+Order requested and followed: guide, design, code.
+
+## Step 155: Build the base and check it against an emulator
+
+binq reads machine code and turns it into formulas. If that translation is wrong,
+every later answer is wrong. So I checked it against Unicorn, a CPU emulator.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step 153 ("Ok, think hard, then write a detailed spec...") and Step 154.
+
+**Assistant interpretation:** Build the engine in Python, with strong checks.
+
+**Inferred user intent:** Answers that can be trusted.
+
+### What I did
+
+- Built file reading, formulas, translators for arm64 and x86_64, and the flow
+  analysis that follows values through branches and loops.
+- Ran real Epson instructions with random inputs in both binq and Unicorn.
+
+**Commit:** `c790edf` "Add binq base: values, lifters checked against Unicorn, flow analysis"
+
+### Why
+
+Hand-written instruction rules are easy to get slightly wrong.
+
+### What worked
+
+After the fixes below, no disagreement was left:
+
+| Code | Runs with an exact answer | Runs answered "unknown" | Wrong |
+|---|---:|---:|---:|
+| arm64 | 4,931 | 1,429 | 0 |
+| x86_64 ESCPLib | 8,106 | 1,786 | 0 |
+| x86_64 NativeEngine | 11,200 | 2,214 | 0 |
+
+60,000 random checks of the formula simplifier also found nothing wrong. A sweep
+over 3,303 functions had no crash. Nine functions were reported as incomplete.
+The slowest took 4 seconds.
+
+### What didn't work
+
+The emulator check found real bugs, which I fixed:
+
+| Bug | Effect |
+|---|---|
+| `ld4` writes several registers | Only one was updated |
+| `movlpd`, `movhpd`, `movlps` write memory | Capstone does not report it |
+| `insb` and `movsd` on memory move pointers | Pointers stayed put |
+| A 32-bit shift by zero clears the upper half | The upper half was kept |
+| LIEF keeps the section type in `section.type.value` | Stubs were not found |
+
+### What I learned
+
+Saying "unknown" is allowed. Being wrong is not. Counting the two separately
+makes the check meaningful.
+
+### What was tricky to build
+
+Jump tables. The table address must come from a fixed constant in the file.
+Otherwise the wrong memory read is taken for the table.
+
+### What warrants a second pair of eyes
+
+The unknown share is large (about 16 to 23 percent of random runs).
+
+### What should be done in the future
+
+Lower the unknown share only where a script needs it.
+
+### Code review instructions
+
+Start with `tools/binqlib/emucheck.py`, then run
+`.venv/bin/python -m pytest -q tests/test_binq_base.py`.
+
+### Technical details
+
+The check is in the test suite, so a broken translator fails the tests.
+
+## Step 156: Add the JavaScript API and replace the predictions
+
+### Prompt Context
+
+**User prompt (verbatim):** See Steps 153 and 154.
+
+**Assistant interpretation:** Make the guide run for real.
+
+**Inferred user intent:** A usable tool, not only documents.
+
+### What I did
+
+- Added the API in `tools/binqlib/js/prelude.js`, the QuickJS host and the engine.
+- Ran all 23 guide examples and wrote the real results into the guide.
+- Compared each result with my prediction before accepting it.
+- Made the test suite run every guide example again.
+
+**Commit:** `0fbe0a0` "Add binq: JavaScript API, QuickJS host, engine, and a guide with real results"
+
+### Why
+
+An example that runs in the tests cannot silently go out of date.
+
+### What worked
+
+The full suite passed: 350 tests. arm64 and x86_64 gave the same answers.
+
+The real results taught us new things about the printer driver:
+
+| Finding | Result |
+|---|---|
+| Grayscale formula | Proved for all 16,777,216 colors; 4,096 live samples agree |
+| Advanced B&W contrast | Byte 16, taken from Epson's own code. Supports our layout over the third-party one |
+| Other B&W bytes | CirX 0, CirY 4, MoGm 8, Mobr 12, ShTo 20, HiTo 24, MxOD 28, HiPS 32 |
+| Color plane | Page and job commands use the same table. ColorID 2 and compression 3 throw |
+
+### What didn't work
+
+Predictions that turned out wrong:
+
+- Parameter 42 comes from two settings, `ABWPHighlightPointShift` and
+  `ObjectDistinction`. I expected one.
+- Menu position 5 throws an error. I expected "not written".
+- `SetColorCircle` is one function that writes IDs 10 and 14.
+
+Bugs found while building:
+
+- QuickJS gave wrong line numbers in errors. Names now fail when they are used.
+- `size` and `text` are both columns and methods. One name now works as both.
+- A setting's bytes printed as raw data. They now print as hex.
+
+### What I learned
+
+A call may change any stack variable whose address it was given. The C++ type
+often says how many bytes. That is assumption A2 in its final form.
+
+### What was tricky to build
+
+Good error messages across the Python and JavaScript border.
+
+### What warrants a second pair of eyes
+
+Assumptions A7 to A10 are new and not yet in the spec.
+
+### What should be done in the future
+
+Port the 30 scripts. Add what is documented but missing: the on-disk cache and
+the `plan` command.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_binq_api.py`, then try an example
+from the guide with `tools/binq.py run`.
+
+### Technical details
+
+A script runs in a child process, because QuickJS cannot call Python when a time
+limit is set inside it.
+
+## Step 157: Port script 11 and show it
+
+### Prompt Context
+
+**User prompt (verbatim):** "show me script 11"
+
+**Assistant interpretation:** Show the Python script and its new JavaScript port.
+
+**Inferred user intent:** Judge what a port looks like before the rest are done.
+
+### What I did
+
+- Wrote `scripts/js/11-analyze-skip-page-settings.js`: 19 lines instead of 105.
+- Ran both versions and compared them.
+
+**Commit:** `c5003c4` "Port script 11 to binq and explain wrong parameter calls"
+
+### Why
+
+Script 11 asks a small question, so it makes a good first port.
+
+### What worked
+
+All six settings, call addresses and return offsets match. The crash answer
+(`CopyMode`, offset 60) matches too. Offset `0x50` gives `PageNumber`. Offset
+`0x40` matches no read, and the script says so.
+
+### What didn't work
+
+- `param.int` does not exist; I used `param.slider`.
+- `param.text('crash', '0x3c', ...)` gave `TypeError: 'str' object is not a
+  mapping (host.py:98)`. It now names the mistake and shows the right call.
+- `m.offset + 4` cannot be recorded. The message pointed to `.add(4)`.
+
+### What I learned
+
+Writing one port shows more rough spots than reading the API does.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The port leaves out the list of 70 instructions and the `--binary` option.
+
+### What should be done in the future
+
+Port the rest. Let a port read a different file, so its checks can be tested on
+a damaged copy.
+
+### Code review instructions
+
+Run `.venv/bin/python tools/binq.py run` with the JS file and compare it with the
+Python output.
+
+### Technical details
+
+Number parameters now accept hex, as in `--param crash=0x50`.
