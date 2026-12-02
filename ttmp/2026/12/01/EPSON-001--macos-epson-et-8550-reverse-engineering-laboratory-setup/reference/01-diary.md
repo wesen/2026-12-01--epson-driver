@@ -7064,3 +7064,65 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tes
 
 The normalized intermediate is an untagged sRGB PNG in the ignored evidence
 directory. The subsequent local model and raw serializer treat it as sRGB.
+
+## Step 106: Run tagged image and local cyan through Linux filter
+
+### Prompt Context
+
+The Linux CLI goal includes photo color controls. Step 105 fixed normalization
+before local adjustments; this step exercises the complete offline path.
+
+### What I did
+
+- Created an ignored sRGB-tagged copy of the existing gradient.
+- Ran `epson_native.py` with local cyan +10 through the network-disabled
+  Epson Linux filter, writing evidence to `artifacts/native-profile-validation`.
+- Inspected the resulting stream and compared a normalized/adjusted pixel.
+
+### Why
+
+The earlier unit test isolated alpha handling; this validates that the tagged
+image and local adjustment path actually reaches the real offline filter.
+
+### What worked
+
+The filter returned a 2,072,301-byte stream with SHA-256
+`daf7731d898ee1bb54611324e57482b9b0351c8463d8bd42850c02dfb78ec537`.
+The intermediate pixel at (128,128) changed from (128,128,128) to
+(102,128,128), confirming the local cyan model ran. The stream's q-setq
+adjustments remain zero, as expected for local image preprocessing.
+
+### What didn't work
+
+The sample used an sRGB profile; it does not test a non-sRGB color-space
+conversion. The driver emitted existing compiler warnings. No job was sent.
+
+### What I learned
+
+The corrected normalization and local adjustment stages can produce input
+accepted by the pinned Linux filter in the network-disabled container.
+
+### What was tricky to build
+
+Local CMY changes raster pixels, not the native q-setq quality fields. The
+two forms of evidence must be inspected at different stages.
+
+### What warrants a second pair of eyes
+
+Compare a known non-sRGB source and Print Layout output, and inspect the
+physical printer's color behavior before asserting equivalence.
+
+### What should be done in the future
+
+Test Adobe RGB conversion, recover native CMY and APF, and verify the full
+pipeline on Linux and physical media.
+
+### Code review instructions
+
+Inspect ignored intermediates and run `uv run python tools/eplinux.py
+inspect-stream --input artifacts/native-profile-validation/run-01/filter-output/output.escpr`.
+
+### Technical details
+
+The container was run with `--network none`. The generated RGB input was
+138,419,714 bytes, and the CLI reported `submission: not submitted`.

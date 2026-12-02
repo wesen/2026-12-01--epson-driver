@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Validated an ICC-tagged gradient with local cyan adjustment through the offline
+Linux Epson filter; see diary Step 106 and its explicit sRGB-only limitation.
+
+## 2026-12-01
+
 Normalized native images before local CMY/tone adjustments so profile and
 alpha handling are not bypassed; see diary Step 105.
 
