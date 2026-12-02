@@ -227,6 +227,17 @@ only when the initial command sequence matches the observed Linux stream.
 It does not convert the raster to grayscale or submit it. The resulting job,
 its print quality and its relationship to Print Layout remain unverified.
 
+The same experimental step can be included in the image-to-stream workflow:
+
+```sh
+uv run python tools/epson_native.py --input photo.jpg --evidence artifacts/bw-job \
+  --experimental-abw --abw-gamma 200 --abw-brightness 10 --abw-shadow -5
+```
+
+The JSON result identifies the output as an experimental B&W candidate; the
+filter still processes the original color raster. Use a fresh evidence path
+for a new candidate so earlier output is not overwritten.
+
 For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
 `--driver-contrast`, and `--driver-saturation` from -25 to 25. These select
 driver options and are separate from the local `render` adjustments. The

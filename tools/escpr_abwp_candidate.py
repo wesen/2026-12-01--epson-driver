@@ -19,10 +19,10 @@ PAGE_START = b'\x1bp\x00\x00\x00\x00sttp'
 MAX_HEADER = 4096
 
 
-def candidate(data: bytes, *, gamma: int = 220, brightness: int = 0,
-              contrast: int = 0, shadow: int = 0, highlight: int = 0,
-              density: int = 0, circle_x: int = 0, circle_y: int = 0,
-              highlight_point: int = 0) -> tuple[bytes, int]:
+def validate_options(*, gamma: int = 220, brightness: int = 0,
+                     contrast: int = 0, shadow: int = 0, highlight: int = 0,
+                     density: int = 0, circle_x: int = 0, circle_y: int = 0,
+                     highlight_point: int = 0) -> None:
     if gamma not in ABWP_TONE_GAMMA:
         raise ValueError('gamma must be 160, 180, 200, 220, or 240')
     for name, value in [('brightness', brightness), ('contrast', contrast), ('shadow', shadow), ('highlight', highlight)]:
@@ -32,6 +32,16 @@ def candidate(data: bytes, *, gamma: int = 220, brightness: int = 0,
         raise ValueError('density must be between -50 and 50')
     if highlight_point not in (0, 1, 2):
         raise ValueError('highlight point must be 0, 1, or 2')
+    bounded_i32(circle_x, 'circle_x')
+    bounded_i32(circle_y, 'circle_y')
+
+
+def candidate(data: bytes, *, gamma: int = 220, brightness: int = 0,
+              contrast: int = 0, shadow: int = 0, highlight: int = 0,
+              density: int = 0, circle_x: int = 0, circle_y: int = 0,
+              highlight_point: int = 0) -> tuple[bytes, int]:
+    validate_options(gamma=gamma, brightness=brightness, contrast=contrast, shadow=shadow, highlight=highlight,
+                     density=density, circle_x=circle_x, circle_y=circle_y, highlight_point=highlight_point)
     # Restrict anchors to the initial job header, never search compressed raster.
     header = data[:MAX_HEADER]
     quality = quality_record(header)

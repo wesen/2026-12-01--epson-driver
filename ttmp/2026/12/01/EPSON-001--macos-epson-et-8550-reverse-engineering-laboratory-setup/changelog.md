@@ -910,3 +910,7 @@ Trace direct B&W adjustments and patch brightness and contrast in existing q-set
 ## 2026-12-02
 
 Build inspectable offline Advanced BW stream candidates from observed Linux job headers
+
+## 2026-12-02
+
+Integrate experimental offline B&W candidate into image-to-native workflow

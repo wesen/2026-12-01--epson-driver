@@ -11,6 +11,7 @@ from epsonctl import render_image
 from escprctl import patch_page_quality
 from escpr_image import prepare_rgb
 from epson_submit import send
+from escpr_abwp_candidate import candidate as abwp_candidate, validate_options as validate_abwp_options
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "tools" / "escpr_image.py"
@@ -34,7 +35,8 @@ def resolve_cmy_mode(local: tuple[int, int, int], native: tuple[int, int, int]) 
 
 def build(input_file: Path, evidence: Path, brightness: int, contrast: int, saturation: int,
           cyan: int = 0, magenta: int = 0, yellow: int = 0, shadows: int = 0, highlights: int = 0,
-          native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0) -> Path:
+          native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0,
+          abwp: dict[str, int] | None = None) -> Path:
     for name, value in {"brightness": brightness, "contrast": contrast, "saturation": saturation}.items():
         adjustment(value, name)
     raw = evidence / "filter-input.rgb"
@@ -47,6 +49,10 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
     for name, value in native.items():
         adjustment(value, f"native-{name}")
     resolve_cmy_mode((cyan, magenta, yellow), (native_cyan, native_magenta, native_yellow))
+    if abwp is not None:
+        validate_abwp_options(**abwp)
+        if evidence.exists():
+            raise FileExistsError(f'B&W evidence directory already exists: {evidence}; choose a new directory')
     if any(local.values()):
         adjusted = evidence / "local-adjusted.png"
         normalized = evidence / "local-source-srgb.png"
@@ -61,6 +67,12 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
     if any(native.values()):
         patched = output / "output-native-cmy.escpr"
         patched.write_bytes(patch_page_quality(stream.read_bytes(), **native))
+        stream = patched
+    if abwp is not None:
+        candidate_data, _ = abwp_candidate(stream.read_bytes(), **abwp)
+        patched = output / "output-abwp-candidate.escpr"
+        with patched.open('xb') as destination:
+            destination.write(candidate_data)
         return patched
     return stream
 
@@ -79,6 +91,9 @@ def main() -> int:
     parser.add_argument("--native-cyan", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
     parser.add_argument("--native-magenta", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
     parser.add_argument("--native-yellow", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
+    parser.add_argument("--experimental-abw", action="store_true", help="insert an experimental q-setb frame; raster behavior is unverified")
+    for name in ("gamma", "brightness", "contrast", "shadow", "highlight", "density", "circle-x", "circle-y", "highlight-point"):
+        parser.add_argument(f"--abw-{name}", type=int, default=None, help="experimental B&W frame setting")
     printer_action = parser.add_mutually_exclusive_group()
     printer_action.add_argument("--validate-printer", action="store_true", help="validate IPP job attributes without printing")
     printer_action.add_argument("--confirm-submit", action="store_true", help="validate and submit the native stream")
@@ -86,15 +101,21 @@ def main() -> int:
     args = parser.parse_args()
     if (args.validate_printer or args.confirm_submit) and not args.printer_uri:
         parser.error("--printer-uri (or EPS_PRINTER_URI) is required for printer operations")
+    abwp = {name: getattr(args, 'abw_' + name) for name in
+            ('gamma', 'brightness', 'contrast', 'shadow', 'highlight', 'density', 'circle_x', 'circle_y', 'highlight_point')}
+    if any(value is not None for value in abwp.values()) and not args.experimental_abw:
+        parser.error("B&W settings require --experimental-abw")
+    abwp = {name: value for name, value in abwp.items() if value is not None} if args.experimental_abw else None
     try:
         os.environ["EPS_MEDIA_TYPE"] = args.media_type
         os.environ["EPS_INPUT_SLOT"] = args.input_slot
         stream = build(args.input, args.evidence, args.brightness, args.contrast, args.saturation,
                        args.cyan, args.magenta, args.yellow, args.shadows, args.highlights,
-                       args.native_cyan, args.native_magenta, args.native_yellow)
-    except (ValueError, subprocess.CalledProcessError) as exc:
+                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp)
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     result = {"stream": str(stream), "submission": "not submitted",
+              "bw_mode": "experimental native candidate; original color raster retained" if args.experimental_abw else "not requested",
               "cmy_mode": resolve_cmy_mode((args.cyan, args.magenta, args.yellow),
                                            (args.native_cyan, args.native_magenta, args.native_yellow))}
     if args.validate_printer or args.confirm_submit:

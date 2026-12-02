@@ -42,3 +42,40 @@ def test_printer_operation_requires_uri_before_build(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         module.main()
     assert exc.value.code == 2
+
+
+def test_native_builder_inserts_experimental_abwp_into_filter_output(tmp_path, monkeypatch):
+    import escpr_abwp_candidate as abwp
+    import escprctl
+    baseline = (b'header' + escprctl.QUALITY_HEADER + bytes((5, 2, 0, 0, 0, 0, 3, 0, 0))
+                + abwp.IMAGE_PROCESSING + b'\0' * 10 + abwp.JOB_START + b'\0' * 22
+                + abwp.PAGE_START + b'raster')
+    evidence = tmp_path / 'evidence'
+    def fake_run(command, **kwargs):
+        if str(command[0]) == str(module.CAPTURE):
+            out = evidence / 'filter-output'
+            out.mkdir(parents=True, exist_ok=True)
+            (out / 'output.escpr').write_bytes(baseline)
+    monkeypatch.setattr(module.subprocess, 'run', fake_run)
+    stream = module.build(tmp_path / 'photo.png', evidence, 0, 0, 0,
+                          abwp={'gamma': 200, 'brightness': -5})
+    data = stream.read_bytes()
+    frame = escprctl.abwp_records(data)[0]
+    assert (frame.gamma, frame.brightness) == (200, -5)
+    assert data[:frame.offset] + data[frame.offset + 46:] == baseline
+
+
+def test_invalid_abwp_settings_fail_before_filter_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(module.subprocess, 'run', lambda *a, **k: pytest.fail('must validate B&W settings first'))
+    with pytest.raises(ValueError, match='gamma'):
+        module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, abwp={'gamma': 221})
+
+
+def test_existing_candidate_rejects_rebuild_before_filter_runs(tmp_path, monkeypatch):
+    path = tmp_path / 'out/filter-output/output-abwp-candidate.escpr'
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'previous candidate')
+    monkeypatch.setattr(module.subprocess, 'run', lambda *a, **k: pytest.fail('must preserve prior output'))
+    with pytest.raises(FileExistsError):
+        module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, abwp={})
+    assert path.read_bytes() == b'previous candidate'

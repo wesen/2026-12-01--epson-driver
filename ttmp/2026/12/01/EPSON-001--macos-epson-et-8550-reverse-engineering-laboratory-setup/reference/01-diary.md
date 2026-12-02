@@ -63,6 +63,7 @@ RelatedFiles:
         Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
         Step 39 media/source CLI choices (commit 1fd5b16).
         Step 44 explicit native p-setq CMY mode.
+        experimental image-to-B&W candidate workflow
     - Path: repo://tools/epson_submit.py
       Note: |-
         portable native IPP validation and submission
@@ -170,6 +171,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8495,3 +8497,81 @@ Git and is an experimental candidate, not a verified print-ready artifact.
 The candidate uses header `ESC q 24 00 00 00 setb`, followed by nine 32-bit
 big-endian values. The job-start anchor is `ESC j 16 00 00 00 setj`; the
 generator requires the prior `q-setq` and `q-seti` frames to be adjacent.
+
+## Step 125: Connect the offline B&W candidate to image-to-stream workflow
+
+The separate candidate generator needed a previously captured stream. I
+connected it to `tools/epson_native.py` so a normal image can produce an
+inspectable experimental B&W candidate in one offline workflow.
+
+### Prompt Context
+
+See Step 114 for the Linux Print Layout CLI goal and Step 124 for the
+unverified native B&W insertion hypothesis. The user prioritizes images.
+
+### What I did
+
+- Added `--experimental-abw` and the nine B&W frame controls to the native
+  image builder. Invalid controls fail before invoking the filter.
+- Kept the original filter stream and wrote the candidate to a distinct new
+  file; an existing evidence directory is rejected before building.
+- Added integration-style builder tests with a synthetic filter output and
+  ran a full offline build using the actual ARM64 Linux filter container.
+- Examined `AbsPageLayouter::ColorMatchTextureData`: it calls
+  `DetemineCMMSettingsWithGrayABWP` for certain image modes. This is a color
+  matching path, not proof of the image bytes sent in a B&W print.
+
+### Why
+
+The user needs an image-oriented CLI, not only a separate frame patcher. The
+experimental label preserves the distinction between structural assembly and
+verified Epson Print Layout image processing.
+
+### What worked
+
+The real offline build produced a 2,170,555-byte candidate. Inspection found
+`q-setb` at offset 155 with gamma 200, brightness 10 and shadow -5; the
+unchanged filter stream is retained separately. Thirty-eight focused tests
+passed. The Docker container used `--network none`; no printer was contacted.
+
+### What didn't work
+
+The Epson source build again printed existing Autoconf and implicit function
+declaration warnings. The candidate retains the color raster; the live app
+print path and the printer's interpretation are not verified. Existing CUPS
+job 2944 was previously observed unfinished and was not modified.
+
+### What I learned
+
+Print Layout has a Gray/ABWP color-management path in its page layouter, but
+the method name and static call alone do not establish whether the final
+printed raster is grayscale or whether applying preview adjustments would
+duplicate printer-side adjustments.
+
+### What was tricky to build
+
+The generator requires an exact observed prefix and refuses existing output;
+the builder validates settings and rejects an existing evidence directory
+before spending time on rasterization or replacing the baseline artifact.
+
+### What warrants a second pair of eyes
+
+Review the real app's print-image and ICC pipeline, the command insertion,
+and device state before relying on the experimental stream for physical work.
+
+### What should be done in the future
+
+Capture an actual Mac Advanced B&W job and compare image data and command
+settings; verify a Linux host and printer, media handling and all controls.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_native.py tests/test_escpr_abwp_candidate.py tests/test_escprctl.py -q`.
+The ignored evidence is under `artifacts/abwp-native-workflow/20261202-01/`.
+
+### Technical details
+
+The tested invocation used `--experimental-abw --abw-gamma 200
+--abw-brightness 10 --abw-shadow -5`; it did not pass a submission option.
+The JSON result reports `experimental native candidate; original color raster
+retained` and `submission: not submitted`.
