@@ -159,6 +159,29 @@ def explicit_conflicts(ppd: Path, selected: dict[str, str]) -> list[str]:
     return conflicts
 
 
+def paper_geometry(ppd: Path, page_size: str) -> dict[str, object] | None:
+    """Read the selected PPD's physical and imageable bounds in points."""
+    payload = ppd.read_bytes()
+    if payload.startswith(b"\x1f\x8b"):
+        payload = gzip.decompress(payload)
+    fields: dict[str, list[float]] = {}
+    pattern = re.compile(r'^\*(PaperDimension|ImageableArea)\s+(\S+?)(?:/[^:]*)?:\s*"([^"]+)"\s*$')
+    for line in payload.decode("latin-1").splitlines():
+        match = pattern.match(line)
+        if match and match.group(2) == page_size:
+            try:
+                values = [float(value) for value in match.group(3).split()]
+            except ValueError:
+                continue
+            if len(values) == (2 if match.group(1) == "PaperDimension" else 4):
+                fields[match.group(1)] = values
+    if len(fields) != 2:
+        return None
+    return {"units": "points", "paper_size": fields["PaperDimension"],
+            "imageable_bounds": fields["ImageableArea"],
+            "note": "PPD geometry; physical borderless expansion and positioning are not verified"}
+
+
 def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) -> dict[str, object]:
     if not input_file.is_file():
         raise ValueError(f"input file not found: {input_file}")
@@ -186,7 +209,8 @@ def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) ->
     lp_args.append(str(input_file))
     return {"queue": queue, "input": str(input_file), "settings": selected, "lp_args": lp_args,
             "submission": "not submitted (dry run)", "ppd": str(ppd) if ppd else None,
-            "constraint_check": "explicit settings only; queue defaults are not checked"}
+            "constraint_check": "explicit settings only; queue defaults are not checked",
+            "paper_geometry": paper_geometry(ppd, selected["PageSize"]) if ppd and "PageSize" in selected else None}
 
 
 def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:

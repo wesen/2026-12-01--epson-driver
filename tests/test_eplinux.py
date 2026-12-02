@@ -97,6 +97,10 @@ def test_linux_et8550_borderless_page_size_and_constraints(tmp_path):
     image.write_bytes(b"image")
     result = eplinux.plan("ET8550", image, ["PageSize=T4X6FULL"], ppd)
     assert result["settings"]["PageSize"] == "T4X6FULL"
+    assert result["paper_geometry"]["paper_size"] == [288.0, 432.0]
+    assert result["paper_geometry"]["imageable_bounds"] == [0.0, 0.0, 288.0, 432.0]
+    normal = eplinux.plan("ET8550", image, ["PageSize=4X6FULL"], ppd)
+    assert normal["paper_geometry"]["imageable_bounds"] == [8.4, 8.4, 279.6, 423.6]
     with pytest.raises(ValueError, match="PPD constraint"):
         eplinux.plan("ET8550", image, ["PageSize=T4X6FULL", "MediaType=LETTERHEAD_HIGH"], ppd)
     with pytest.raises(ValueError, match="not present in supplied PPD"):

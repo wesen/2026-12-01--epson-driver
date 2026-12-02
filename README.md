@@ -165,6 +165,9 @@ schema and algorithm have not yet been recovered. `modes` reports that fact so
 a Linux rendering result is never misrepresented as a Print Layout match.
 Plans reject two-choice PPD constraints when both conflicting choices are
 explicitly supplied. Queue defaults and other constraint forms are not checked.
+When `PageSize` is specified, the plan also reports its PPD paper dimensions
+and imageable rectangle in points, when available. These values do not verify
+the printer's physical borderless expansion or image placement.
 
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`

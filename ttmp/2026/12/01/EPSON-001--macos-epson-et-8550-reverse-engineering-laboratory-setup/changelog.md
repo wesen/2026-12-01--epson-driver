@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Report selected Linux PPD paper dimensions and imageable bounds; see diary
+Step 91.
+
+## 2026-12-01
+
 Enabled Linux ET-8550 paper-size and borderless PPD choices and strict
 portable PPD membership validation; see diary Step 90.
 

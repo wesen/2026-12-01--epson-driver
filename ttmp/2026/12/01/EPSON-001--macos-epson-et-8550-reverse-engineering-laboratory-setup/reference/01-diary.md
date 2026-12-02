@@ -6164,3 +6164,60 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epsonctl.py tests/
 
 An unlabeled `OpenUI` falls back to its option name for display. Portable
 validation only accepts choices enumerated in the user-supplied PPD.
+
+## Step 91: Expose Linux driver paper geometry
+
+### Prompt Context
+
+The goal is a Linux photo-printing CLI mirroring Print Layout. The previous
+step made borderless sizes selectable; this step examines their page geometry.
+
+### What I did
+
+- Read `PaperDimension` and `ImageableArea` from the pinned ET-8550 Linux PPD.
+- Added geometry reporting to plans with an explicit `PageSize`.
+- Tested ordinary and borderless 4×6 geometry against that actual PPD.
+
+### Why
+
+Photo placement needs physical page dimensions and imageable bounds; merely
+selecting a PPD option does not provide those to a layout implementation.
+
+### What worked
+
+The focused Linux CLI suite passed 13 tests. The PPD gives 288×432 points for
+both 4×6 choices, with bounds 8.4, 8.4, 279.6, 423.6 for ordinary paper and
+0, 0, 288, 432 for borderless.
+
+### What didn't work
+
+These are declared driver coordinates, not a physical measurement or proof of
+Print Layout's borderless expansion and placement.
+
+### What I learned
+
+The Linux driver distinguishes ordinary and borderless imageable bounds even
+when their physical paper dimensions are identical.
+
+### What was tricky to build
+
+The selected PPD may omit either record; in that case the plan reports no
+geometry rather than inventing it.
+
+### What warrants a second pair of eyes
+
+Check coordinate orientation and driver scaling against physical output.
+
+### What should be done in the future
+
+Implement and verify actual image fitting, margins, positioning, and borderless
+bleed against Print Layout and printed fixtures.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
+
+### Technical details
+
+Values are PPD points and bounds are reported in their original order; no
+coordinate conversion or physical output claim is made.
