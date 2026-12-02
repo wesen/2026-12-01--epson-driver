@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Exposed PPD-validated Epson Linux driver brightness, contrast and saturation
+controls in portable print plans; see diary Step 95.
+
+## 2026-12-01
+
 Added centered fit/fill selection and imageable-area cropping for page previews;
 see diary Step 94.
 

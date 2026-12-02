@@ -299,6 +299,9 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--sizing", choices=("fit", "fill"), default="fit", help="fit the whole image or fill and crop")
     result.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE")
     result.add_argument("--confirm-submit", action="store_true")
+    for name in ("brightness", "contrast", "saturation"):
+        result.add_argument(f"--driver-{name}", type=int, choices=range(-25, 26),
+                            help=f"Epson Linux driver {name} setting (-25..25), distinct from local rendering")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
         result.add_argument(f"--{name.replace('_', '-')}", type=int, default=0)
     for name, default in (("abwp_brightness", 0), ("abwp_contrast", 0), ("abwp_shadow", 0), ("abwp_highlight", 0), ("abwp_gamma", 220)):
@@ -308,6 +311,10 @@ def parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = parser().parse_args()
+    if args.command not in {"plan", "submit"} and any(
+        getattr(args, f"driver_{name}") is not None for name in ("brightness", "contrast", "saturation")
+    ):
+        parser().error("--driver-* adjustments apply only to plan or submit")
     try:
         if args.command == "modes":
             output: object = {"modes": MODE_INFO}
@@ -330,7 +337,15 @@ def main() -> int:
         else:
             if args.input is None:
                 parser().error(f"{args.command} requires --input")
-            print_plan = plan(args.queue, args.input, args.settings, args.ppd)
+            settings = list(args.settings)
+            for name in ("brightness", "contrast", "saturation"):
+                value = getattr(args, f"driver_{name}")
+                if value is not None:
+                    option = name.capitalize()
+                    if any(item.split("=", 1)[0] == option for item in settings):
+                        raise ValueError(f"{option} specified by both --set and --driver-{name}")
+                    settings.append(f"{option}={value}")
+            print_plan = plan(args.queue, args.input, settings, args.ppd)
             output = submit(print_plan, args.confirm_submit) if args.command == "submit" else print_plan
     except (OSError, ValueError) as error:
         parser().error(str(error))

@@ -6402,3 +6402,64 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
 Fill uses the larger aspect-preserving scale factor, then crops to the PPD
 imageable rectangle in top-left raster coordinates. Both page and intermediate
 resized image are limited to 100 million pixels.
+
+## Step 95: Expose Linux Epson driver adjustments
+
+### Prompt Context
+
+The goal is a Linux CLI exposing Print Layout-like options. Step 94 added
+photo fill; this step examines the installed reference Linux driver controls.
+
+### What I did
+
+- Inspected the pinned Epson ESC/P-R2 ET-8550 PPD and wrapper source.
+- Added `--driver-brightness`, `--driver-contrast`, and
+  `--driver-saturation` to plan and submit, with -25..25 values validated
+  against the supplied PPD.
+- Rejected conflicting duplicate `--set` arguments and driver flags used on
+  commands that cannot apply them; added an actual PPD-backed plan test.
+
+### Why
+
+The Linux driver exposes its own adjustments; using these options can exercise
+the driver's actual behavior instead of relying solely on a local model.
+
+### What worked
+
+The focused suite passed 17 tests, including `Brightness=10` on the pinned
+ET-8550 Linux PPD. The generated plan was not submitted.
+
+### What didn't work
+
+The Linux driver adjustment values have not been compared to Print Layout's
+sliders or verified with a physical Linux print. Local and driver adjustments
+can both affect an image if the user deliberately uses both stages.
+
+### What I learned
+
+The Epson Linux PPD advertises Brightness, Contrast and Saturation separately;
+the wrapper supplies driver defaults when these options are absent.
+
+### What was tricky to build
+
+Named controls and raw PPD options could specify the same field twice; the CLI
+rejects that ambiguity rather than silently choosing one.
+
+### What warrants a second pair of eyes
+
+Measure the actual driver transforms and compare them with Print Layout using
+controlled images and a Linux queue.
+
+### What should be done in the future
+
+Map the remaining Print Layout controls and color pipeline, including CMY,
+ABW and APF, to verified Linux behavior and physical output.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
+
+### Technical details
+
+Driver settings are passed as validated CUPS `-o` options and do not change
+the local image. A PPD is mandatory for those settings.

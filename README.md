@@ -182,6 +182,12 @@ color management and physical borderless expansion remain unverified.
 Both `layout` and `page` accept `--sizing fill` to crop the centered image to
 the imageable area; the default `fit` keeps the whole image visible.
 
+For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
+`--driver-contrast`, and `--driver-saturation` from -25 to 25. These select
+driver options and are separate from the local `render` adjustments. The
+selected PPD must advertise the values, and their equivalence to Print Layout
+controls remains unverified.
+
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
 selects the ICC intent (0–3); `--no-blackpoint` disables black-point

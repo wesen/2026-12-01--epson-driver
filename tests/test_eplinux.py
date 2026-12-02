@@ -186,3 +186,14 @@ def test_successful_cups_submission_is_reported(monkeypatch):
     monkeypatch.setattr(eplinux.subprocess, "run", lambda *a, **kw: SimpleNamespace(
         returncode=0, stdout="request id is queue-1", stderr=""))
     assert eplinux.submit({"lp_args": ["lp"]}, True)["submission"] == "submitted"
+
+
+def test_driver_adjustment_is_validated_and_added_to_linux_plan(tmp_path, monkeypatch, capsys):
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    image = tmp_path / "photo.png"
+    image.write_bytes(b"image")
+    monkeypatch.setattr(eplinux.sys, "argv", ["eplinux", "plan", "--input", str(image), "--ppd", str(ppd), "--driver-brightness", "10"])
+    assert eplinux.main() == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["settings"]["Brightness"] == "10"
+    assert "Brightness=10" in result["lp_args"]
