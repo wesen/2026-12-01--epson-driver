@@ -191,10 +191,14 @@ ASSUMPTIONS = {
 CODE = ('A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A11', 'A12', 'A13')
 
 
+READS = ('bin.open', 'doc.open', 'doc.list', 'stream.read', 'oracle.color', 'oracle.engine')      # operations that read a file
+
+
 class Engine:
     def __init__(self, host):
         self.host = host          # permissions and live callbacks
         self.files, self.memo, self.stack = {}, {}, []
+        self.hashes = {}
         self.bound = {}
 
     # --- running -----------------------------------------------------------------------
@@ -269,6 +273,44 @@ class Engine:
         for i, n in enumerate(self.nodes):
             if n['op'] == 'bound' and n['args']['id']['v'] in ids: out.add(i)
         return out
+
+    def sources(self):
+        """What the current plan reads from disk: {name in the plan: SHA-256}.
+
+        A file that is already open counts as it was when it was opened.
+        """
+        out = {}
+        for n in self.nodes:
+            if n['op'] not in READS: continue
+            if n['op'].startswith('oracle.'):
+                path = Path(epson.FILES['NativeEngine'])
+                out['oracle'] = self.sha_of(path) if path.is_file() else 'missing'
+                continue
+            a = n['args']['path']
+            if a['k'] != 'lit': raise BinqError('This plan chooses a file while it runs, so it has no fingerprint')
+            path = self.host.may_read(epson.resolve(a['v'], self.host.swaps))
+            if n['op'] == 'doc.list':
+                glob = n['args']['glob']
+                if glob['k'] != 'lit': raise BinqError('This plan chooses a file while it runs, so it has no fingerprint')
+                names = sorted(str(p.relative_to(path)) for p in path.glob(glob['v']) if p.is_file() and self.host.can_read(p))
+                out[f"{a['v']}/{glob['v']}"] = hashlib.sha256(json.dumps(names).encode()).hexdigest()
+                continue
+            if not path.is_file(): raise BinqError(f'{path} does not exist')
+            out[a['v']] = self.files[path].sha256 if path in self.files else self.sha_of(path)
+        return out
+
+    def sha_of(self, path):
+        info = path.stat()
+        key = (path, info.st_ino, info.st_size, info.st_mtime_ns)
+        if key not in self.hashes: self.hashes[key] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return self.hashes[key]
+
+    def fingerprint(self, plan):
+        """A short code for a question and every file it reads, or None if it has none."""
+        self.nodes, self.keys = plan['nodes'], {}
+        key = self._key(plan['root'])
+        if key is None: return None
+        return hashlib.sha256(json.dumps([VERSION, key, sorted(self.sources().items())]).encode()).hexdigest()
 
     def node(self, i):
         n = self.nodes[i]

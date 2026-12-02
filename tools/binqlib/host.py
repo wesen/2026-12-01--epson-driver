@@ -9,7 +9,7 @@ from pathlib import Path
 
 import quickjs
 
-from . import VERSION, epson
+from . import epson
 from .engine import Engine, Job
 from .errors import BinqError
 
@@ -82,10 +82,13 @@ class Host:
         return value
 
     def do_fingerprint(self, r):
-        self.engine.nodes, self.engine.keys = r['plan']['nodes'], {}
-        key = self.engine._key(r['plan']['root'])
-        if key is None: raise BinqError('A plan with a live lambda has no fingerprint')
-        return hashlib.sha256(json.dumps([VERSION, key]).encode()).hexdigest()
+        outer = {k: getattr(self.engine, k, None) for k in ('nodes', 'keys')}
+        try:
+            found = self.engine.fingerprint(r['plan'])
+        finally:
+            for k, v in outer.items(): setattr(self.engine, k, v)
+        if found is None: raise BinqError('A plan with a live lambda has no fingerprint')
+        return found
 
     def do_report(self, r):
         if self.plan_only:
