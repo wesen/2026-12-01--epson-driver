@@ -453,3 +453,12 @@ Read compressed Epson PPD capabilities
 
 - tests/test_epsonctl.py — Compressed PPD capability coverage
 - tools/epsonctl.py — Compressed vendor PPD support
+
+## 2026-12-01
+
+Confirm selected q-setq setter path
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — Selected media quality serializer evidence
+- reference/01-diary.md — Step 56 q-setq static trace

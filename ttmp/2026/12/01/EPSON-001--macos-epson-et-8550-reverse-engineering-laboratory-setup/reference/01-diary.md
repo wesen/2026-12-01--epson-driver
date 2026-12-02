@@ -3875,3 +3875,16 @@ Added a non-interactive privileged-sampling mode to the loopback harness.
   item 7 (`@ColorControl`).
 - Added unit coverage for the compressed PPD form. This is read-only CLI
   inventory work; it does not submit or render a job.
+
+## Step 56: Confirm the active q-setq media, quality, and mono setters
+
+- Disassembled the selected `CESCPRPrintQuality` serializer in the installed
+  ARM64 ESCPLib, rather than extrapolating only from the Linux capture.
+- Confirmed `MediaID` and `PaperSizeID` pass through Epson's media dictionary
+  into q-setq parameter 10 (payload 0), while raw `PrintQuality` goes to
+  parameter 11 (payload 1).
+- Confirmed ColorID 0 serializes as monochrome byte 1; ColorID 1 and 3 as 0,
+  at parameter 12 (payload 2).
+- Corrected the record map's signed types for Linux q-setq B/C/S and macOS
+  p-setq PrintDuty. Media dictionary output IDs and application inputs remain
+  capture targets, so no new frame-synthesis feature was added.

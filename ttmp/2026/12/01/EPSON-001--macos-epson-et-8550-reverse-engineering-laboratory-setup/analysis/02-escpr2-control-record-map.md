@@ -105,7 +105,7 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Maximum optical density (`EPIJ_MxOD`) | `q-setb.MaxOpticalDensity` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 28; PPD-to-ABWP conversion still unobserved |
 | Gamma/LUT/color matching | `p-setq.GammaCorrect`, `p-setq.LUT` | Selected `CESCPRPageQuality` setters; selected product `HT_Intent` table | Raw wire fields and conditional product rules are known. PPD/app source of each condition remains pending |
 | Print density | `p-setq.PrintDuty` | Selected `CESCPRPageQuality::SetPrintDuty` | `PrintDensity` is signed i8 at payload 5. The PPD exposes `EPIJ_IkDt` −50..0; direct setting handoff remains pending |
-| Media and quality | `q-setq.MediaTypeID`, `q-setq.PrintQuality` | `EscprCommandQSetq`; Linux ET-8550 PPD | Record fields known; ET-8550 IDs need capture |
+| Media and quality | `q-setq.MediaTypeID`, `q-setq.PrintQuality` | Selected `CESCPRPrintQuality` serializer; Linux ET-8550 capture | `MediaID`/`PaperSizeID` resolve through Epson's dictionary to raw media byte; `PrintQuality` is raw byte. IDs need capture |
 | Color/mono and color plane | `p-setq.ColorMono`, `p-setq.ColorPlane`; `q-setq.ColorMono`, `q-setq.ColorPlane` | decoder fields | Values need capture |
 
 ## Exact decoded layouts
@@ -117,7 +117,7 @@ ColorMono:u8
 ColorPlane:u8
 LUT:u8
 GammaCorrect:u16be
-PrintDuty:u8
+PrintDuty:i8
 Brightness:i8
 Contrast:i8
 Saturation:i8
@@ -235,12 +235,21 @@ macOS `-25..25` UI scale before an encoder transmits values.
 MediaTypeID:u8
 PrintQuality:u8
 ColorMono:u8
-Brightness:u8
-Contrast:u8
-Saturation:u8
+Brightness:i8
+Contrast:i8
+Saturation:i8
 ColorPlane:u8
 PaletteSize:u16be
 ```
+
+The selected `CESCPRPrintQuality` serializer independently verifies this
+layout. `SetMediaTypeID` reads `MediaID` and `PaperSizeID`, resolves them with
+Epson's `CMICommandMediaDictionary`, and writes its one-byte result as command
+parameter 10 (payload 0). `SetPrintQuality` copies the one-byte
+`PrintQuality` value as parameter 11 (payload 1). `SetColor` maps `ColorID=0`
+to `ColorMono=1` and ColorID 1 or 3 to zero at parameter 12 (payload 2).
+The media-dictionary result and application inputs still need a native capture
+before the CLI may synthesize a `q-setq` frame.
 
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 
