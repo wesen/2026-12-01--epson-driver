@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Resolved macOS ET-8550 job/page virtual dispatch order, including B&W and page
+quality senders; see diary Step 110 and script 38.
+
+## 2026-12-01
+
 Corrected native IPP submission history in the protocol map and recorded the
 unresolved macOS quality/ABW command ordering; see diary Step 109.
 

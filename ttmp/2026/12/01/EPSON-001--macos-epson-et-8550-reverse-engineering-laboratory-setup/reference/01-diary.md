@@ -137,12 +137,15 @@ RelatedFiles:
       Note: static verifier for PPD-selected ECXVp APF backend
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/37-analyze-linux-adjustments.py
       Note: Linux driver adjustment input trace
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/38-analyze-command-order.py
+      Note: ARM64 job and page virtual dispatch order
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7312,3 +7315,65 @@ evidence. No new print job was sent.
 `SendPrintQualityCommand`, `SendPageQualityCommand` and
 `SendABWPSettingCommand`. A filtered `llvm-objdump --arch=arm64 --disassemble
 --demangle` search found no direct `bl` naming the last two.
+
+## Step 110: Resolve macOS command-manager virtual dispatch
+
+### Prompt Context
+
+The user asked whether Advanced B&W executes on the printer and wants Linux
+jobs close to the Mac. Step 109 left command ordering unresolved.
+
+### What I did
+
+- Disassembled the selected ARM64 Lv5 job/page initialization routines and
+  resolved virtual-call offsets against their concrete vtable and symbols.
+- Added reproducible read-only script 38 and a call-extraction regression test.
+- Updated the protocol map with the resolved dispatch order and its limits.
+
+### Why
+
+Understanding when the Mac driver invokes B&W and page-quality senders is a
+prerequisite to reconstructing a complete compatible job on Linux.
+
+### What worked
+
+Job initialization calls the B&W sender after quality, image-processing and
+mechanical senders, before job start. Page initialization calls page start,
+page quality, page image processing, page number, then thumbnail.
+
+### What didn't work
+
+Dispatch is static evidence: a sender may suppress its record depending on
+settings. No captured macOS stream, device execution, or actual print outcome
+was established by this analysis.
+
+### What I learned
+
+The B&W sender is in the job initialization sequence, distinct from the
+per-page quality sender. This explains why direct-call searches missed both.
+
+### What was tricky to build
+
+The vtable address point is two pointers past the symbol; virtual offsets
+must be applied there, then resolved against the actual ARM64 symbol table.
+
+### What warrants a second pair of eyes
+
+Review each sender's condition and the full wire record sequence before
+inserting records into a Linux-produced stream.
+
+### What should be done in the future
+
+Trace sender guards and obtain a controlled complete macOS print capture;
+then verify appropriate record defaults and placement on a Linux job.
+
+### Code review instructions
+
+Run script 38 on the installed Mac and `UV_CACHE_DIR=artifacts/uv-cache uv
+run pytest tests/test_macos_command_order.py -q`.
+
+### Technical details
+
+Script 38 extracts the ARM64 slice into a temporary directory, reads the
+`__DATA_CONST,__const` vtable and disassembly, and resolves indirect call
+slots. It never runs the Epson library or contacts the printer.
