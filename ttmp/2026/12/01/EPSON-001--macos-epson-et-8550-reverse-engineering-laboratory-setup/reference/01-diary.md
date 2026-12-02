@@ -4153,3 +4153,19 @@ without a page, driver ticket, or printer job.
 - Fourteen focused tests passed. This is still an image pre-transform rather
   than a driver-record mapping; matching and Advanced Black and White remain
   separate investigations.
+
+## Step 65: Expose Print Layout's ICC-backed Matching Color transform
+
+- Static analysis of `GetAppliedMatchingColor` recovered its explicit inputs:
+  output ICC profile, rendering intent, direct intent, sRGB matching,
+  black-point revision, and packed RGB list. Its body constructs a
+  ColorMatchManager transform and has no image-path, image-write, or
+  `PrintPage` reference.
+- Added `--mode matching` to `tools/epl_colorctl.py`. It requires
+  `--output-profile` and exposes the other app-side conversion choices without
+  guessing an ICC profile.
+- A live one-color run used the installed ET-8550 Standard ICC profile and
+  returned `#FF0000→#E33927`. Sixteen focused tests passed.
+- This is a real Print Layout color-management path usable by the eventual
+  CLI, but it is still a pre-driver ICC transform and not evidence of an
+  ESC/P-R record or physical print result.

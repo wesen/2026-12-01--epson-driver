@@ -514,3 +514,12 @@ Expose Print Layout Vibrant Color transform without printing
 
 - scripts/30-analyze-epl-native-bridge.py — Static Vibrant Color query boundary
 - tools/epl_colorctl.py — Guarded in-memory Vibrant Color CLI
+
+## 2026-12-01
+
+Expose Print Layout Matching Color transform without printing
+
+### Related Files
+
+- scripts/30-analyze-epl-native-bridge.py — Static Matching Color query boundary
+- tools/epl_colorctl.py — Guarded ICC-backed Matching Color CLI

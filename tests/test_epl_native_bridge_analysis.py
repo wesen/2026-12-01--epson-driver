@@ -147,3 +147,22 @@ next:
         "uses_app_color_match_manager": True,
         "image_and_print_references_absent": True,
     }
+
+
+def test_matching_query_evidence_checks_explicit_icc_inputs():
+    disassembly = f'''{analysis.MATCHING_QUERY}:
+ literal pool for: "JKEY_CM_OUT_PROFILE_PATH"
+ literal pool for: "JKEY_CM_RENDERING_INTENT"
+ literal pool for: "JKEY_DIRECT_INTENT"
+ literal pool for: "JKEY_SRGB_MATCHING"
+ literal pool for: "JKEY_CM_BLACKPOINTREVISION"
+ literal pool for: "JKEY_CONVERT_SRC_COLOR_LIST"
+ literal pool for: "JKEY_CONVERT_DST_COLOR_INFO"
+ __ZN17ColorMatchManager23CreateColorMatchedImage
+next:
+'''
+    assert analysis.matching_query_evidence(disassembly) == {
+        "accepts_explicit_icc_and_intents": True,
+        "accepts_packed_rgb_list": True,
+        "image_and_print_references_absent": True,
+    }

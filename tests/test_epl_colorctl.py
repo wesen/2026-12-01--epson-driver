@@ -33,6 +33,18 @@ def test_vibrant_request_explicitly_uses_app_default_srgb_switch():
     assert colorctl.stdin_for("vibrant", request).decode().startswith("GetAppliedVibrantColor,")
 
 
+def test_matching_request_requires_profile_and_preserves_color_options():
+    with pytest.raises(ValueError, match="output-profile"):
+        colorctl.request_for([0xFF0000], "matching")
+    request = colorctl.request_for([0xFF0000], "matching", "/tmp/epson.icc", 1, 2, True, True)
+    assert request["JKEY_CM_OUT_PROFILE_PATH"] == "/tmp/epson.icc"
+    assert request["JKEY_CM_RENDERING_INTENT"] == 1
+    assert request["JKEY_DIRECT_INTENT"] == 2
+    assert request["JKEY_SRGB_MATCHING"] is True
+    assert request["JKEY_CM_BLACKPOINTREVISION"] is True
+    assert colorctl.stdin_for("matching", request).decode().startswith("GetAppliedMatchingColor,")
+
+
 @pytest.mark.parametrize("value", ["", "ABC", "ABCDEG", "1234567"])
 def test_rgb_parser_rejects_invalid_values(value: str):
     with pytest.raises(ValueError):

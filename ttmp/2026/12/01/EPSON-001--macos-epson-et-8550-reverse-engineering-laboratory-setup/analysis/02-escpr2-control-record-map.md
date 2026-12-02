@@ -353,6 +353,13 @@ or `PrintPage` reference. A live palette probe produced blue→`#0000F5`,
 green→`#75FB4C`, and red→`#EA3323`. This is the application’s actual Vibrant
 Color pre-driver transform, with the same boundary as grayscale.
 
+Matching Color is also available through `epl_colorctl.py --mode matching`.
+It requires an explicit ICC output-profile path and exposes the app’s rendering
+intent, direct intent, sRGB-matching, and black-point-revision inputs. Against
+the installed ET-8550 Standard ICC profile, the app transformed red
+`#FF0000` to `#E33927`. It is ICC-backed application behavior, still separate
+from the driver’s control records.
+
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 
 ```text
