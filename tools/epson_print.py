@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 from epson_job import operate
-from epson_native import build as build_native
+from epson_native import PAGE_SIZES, build as build_native
 from epson_submit import send
 from escpr_abwp_full import build as add_commands
 from escpr_image import prepare_rgb
@@ -29,9 +29,12 @@ from escpr_photo_rect import mark
 
 TESTS = Path(__file__).resolve().parent / 'ipp-tests'
 ROOT = Path(__file__).resolve().parents[1]
-# Only papers that were tested on the real printer.
-PAPERS = {'4x6-glossy': {'page_size': '4X6FULL', 'media_type': 'PMPHOTO_HIGH', 'slot': 'RearPaperFeed',
-                         'media': 'na_index-4x6_4x6in'}}
+# Names follow Epson Print Layout. Each is the Linux driver's "High" quality. All allow Advanced B&W.
+PAPERS = {'premium-glossy': 'PMPHOTO_HIGH', 'premium-semigloss': 'PSGLOS_HIGH', 'photo-paper-glossy': 'LCPP_HIGH',
+          'ultra-glossy': 'PLATINA_NORMAL'}
+SIZES = {'4x6': '4X6FULL', '5x7': '2L', '8x10': '8x10', 'letter': 'Letter', 'a4': 'A4'}
+TESTED = {('premium-glossy', '4x6')}      # printed, and compared with Epson Print Layout
+SLOT = 'RearPaperFeed'
 TONES = {'darkest': 240, 'darker': 220, 'dark': 200, 'normal': 180, 'light': 160}
 HIGHLIGHT_POINT = {'off': 0, 'on': 1, 'full-page': 2}
 SLIDERS = {'brightness': (-25, 25, 'brightness'), 'contrast': (-25, 25, 'contrast'),
@@ -54,7 +57,8 @@ def whole(low: int, high: int):
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('photo', type=Path)
-    p.add_argument('--paper', choices=PAPERS, default='4x6-glossy', help='tested papers only (default: %(default)s)')
+    p.add_argument('--paper', choices=PAPERS, default='premium-glossy', help='paper type (default: %(default)s)')
+    p.add_argument('--size', choices=SIZES, default='4x6', help='paper size, rear feeder (default: %(default)s)')
     p.add_argument('--fill', action='store_true', help='fill the printable area and crop (default: show the whole photo)')
     p.add_argument('--bw', action='store_true', help='Advanced Black & White')
     p.add_argument('--tone', choices=TONES, help='B&W tone (default: darker, as Epson does)')
@@ -100,11 +104,11 @@ def quiet(log: Path):
 
 
 def make_job(args: argparse.Namespace, work: Path) -> Path:
-    paper = PAPERS[args.paper]
+    size = SIZES[args.size]
     settings = bw_settings(args)
     photo_only = settings.get('highlight_point') == HIGHLIGHT_POINT['on']
-    os.environ['EPS_MEDIA_TYPE'], os.environ['EPS_INPUT_SLOT'] = paper['media_type'], paper['slot']
-    base = build_native(args.photo, work, 0, 0, 0, page_size=paper['page_size'], rotation=rotation_for(args.photo),
+    os.environ['EPS_MEDIA_TYPE'], os.environ['EPS_INPUT_SLOT'] = PAPERS[args.paper], SLOT
+    base = build_native(args.photo, work, 0, 0, 0, page_size=size, rotation=rotation_for(args.photo),
                         sizing='fill' if args.fill else 'fit', preview=True, resolution=360, keep_white_rows=photo_only)
     data = add_commands(base.read_bytes(), bw=args.bw, **settings)
     if photo_only:
@@ -175,6 +179,8 @@ def main() -> int:
     if not work.resolve().is_relative_to(ROOT):
         p.error(f'--work must be inside {ROOT}, because the Epson filter only reads files there')
     work.mkdir(parents=True)
+    if (args.paper, args.size) not in TESTED:
+        print(f'Note: {args.paper} at {args.size} has not been compared with Epson Print Layout yet.', flush=True)
     print('Building the job...', flush=True)
     try:
         with quiet(work / 'build.log'):
@@ -183,7 +189,7 @@ def main() -> int:
         print(f'Not printed: {exc}\nDetails: {work / "build.log"}', file=sys.stderr)
         return 1
     print(f'Job built: {job}\nPreview:   {work / "raster-preview.png"}')
-    (work / 'settings.json').write_text(json.dumps({'photo': str(args.photo), 'paper': args.paper, 'bw': args.bw, **bw_settings(args)}, indent=2) + '\n')
+    (work / 'settings.json').write_text(json.dumps({'photo': str(args.photo), 'paper': args.paper, 'size': args.size, 'bw': args.bw, **bw_settings(args)}, indent=2) + '\n')
     if args.dry_run:
         print('Dry run: nothing was printed.')
         return 0
@@ -191,7 +197,7 @@ def main() -> int:
         print(f'Not printed: {reason}.', file=sys.stderr)
         return 1
     try:
-        receipt = send(job, work / 'submission', args.printer, submit=True, media=PAPERS[args.paper]['media'])
+        receipt = send(job, work / 'submission', args.printer, submit=True, media=PAGE_SIZES[SIZES[args.size]][2])
         if 'job_uri' not in receipt:
             print('Sent, but the printer gave no job number. Check the printer before retrying.', file=sys.stderr)
             return 1

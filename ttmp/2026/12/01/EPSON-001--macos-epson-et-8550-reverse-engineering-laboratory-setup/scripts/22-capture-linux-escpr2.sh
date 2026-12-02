@@ -52,6 +52,8 @@ esac
 case "$PAGE_SIZE" in
   Letter) WIDTH=5952; HEIGHT=7752 ;;
   A4) WIDTH=5784; HEIGHT=8250 ;;
+  2L) WIDTH=3432; HEIGHT=4876 ;;
+  8x10) WIDTH=5592; HEIGHT=7032 ;;
   4X6FULL) WIDTH=2712; HEIGHT=4152 ;;
   T4X6FULL) WIDTH=2880; HEIGHT=4320 ;;
   *) printf '%s\n' "unsupported page size: $PAGE_SIZE" >&2; exit 64 ;;

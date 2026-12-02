@@ -19,7 +19,8 @@ from escpr_page_quality_candidate import candidate as add_page_quality
 ABW_LUT, COLOR_LUT = 7, 6
 PAGE_GAMMA = 220
 # Paper-size IDs, keyed by setj paper width and height in pixels at 360 dpi.
-MEDIA_SIZE_IDS = {(3060, 3960): 1, (2976, 4209): 0, (1440, 2160): 10}  # Letter, A4, 4x6 inches
+MEDIA_SIZE_IDS = {(3060, 3960): 1, (2976, 4209): 0, (1440, 2160): 10, (1800, 2522): 28, (2880, 3600): 12}
+# Letter, A4, 4x6, 5x7, 8x10. Values from upstream/escpr2-tools.
 
 
 def build(data: bytes, *, bw: bool = True, **abw: int) -> bytes:
@@ -31,7 +32,7 @@ def build(data: bytes, *, bw: bool = True, **abw: int) -> bytes:
     body = job + len(JOB_START)
     size = tuple(int.from_bytes(data[body + i:body + i + 4], 'big') for i in (0, 4))
     if size not in MEDIA_SIZE_IDS:
-        raise ValueError(f'no paper-size ID known for {size}; build Letter, A4 or 4x6 at 360 dpi')
+        raise ValueError(f'no paper-size ID known for {size}; build Letter, A4, 4x6, 5x7 or 8x10 at 360 dpi')
     companions = (b'\x1bm\x04\x00\x00\x00seti' + bytes(4)
                   + b'\x1bm\x07\x00\x00\x00setm' + bytes((MEDIA_SIZE_IDS[size], 0, 0, 0x63, 0, 0, 0))
                   + b'\x1bu\x02\x00\x00\x00chku' + b'\x01\x00')

@@ -17,11 +17,16 @@ from escpr_abwp_candidate import candidate as abwp_candidate, validate_options a
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "tools" / "escpr_image.py"
 CAPTURE = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" / "scripts" / "22-capture-linux-escpr2.sh"
-MEDIA_TYPES = ("PLAIN_DRAFT", "PLAIN_NORMAL", "PLAIN_HIGH", "SFINE_HIGH", "PMMATT_NORMAL", "PMMATT_HIGH", "PLATINA_NORMAL", "PLATINA_HIGH", "PMPHOTO_HIGH", "PSGLOS_HIGH", "LCPP_HIGH", "VELVET_FINE_HIGH")
+MEDIA_TYPES = ("PLAIN_DRAFT", "PLAIN_NORMAL", "PLAIN_HIGH", "LETTERHEAD_DRAFT", "LETTERHEAD_NORMAL", "LETTERHEAD_HIGH", "SFINE_NORMAL", "SFINE_HIGH",
+               "PMMATT_NORMAL", "PMMATT_HIGH", "PLATINA_DRAFT", "PLATINA_NORMAL", "PLATINA_HIGH", "PMPHOTO_NORMAL", "PMPHOTO_HIGH",
+               "PSGLOS_NORMAL", "PSGLOS_HIGH", "LCPP_NORMAL", "LCPP_HIGH", "VELVET_FINE_HIGH", "MINIPHOTO_HIGH", "ENV_NORMAL", "ENV_HIGH",
+               "THICK1_HIGH", "THICK2_HIGH")
 INPUT_SLOTS = ("RearPaperFeed", "Upper", "Lower", "Rear", "DiskTray", "Auto")
 # Printable pixels at 720 dpi (every entry is even), and the IPP media name.
 PAGE_SIZES = {"Letter": (5952, 7752, "na_letter_8.5x11in"),
               "A4": (5784, 8250, "iso_a4_210x297mm"),
+              "2L": (3432, 4876, "na_5x7_5x7in"),
+              "8x10": (5592, 7032, "na_govt-letter_8x10in"),
               "4X6FULL": (2712, 4152, "na_index-4x6_4x6in"),
               "T4X6FULL": (2880, 4320, "na_index-4x6_4x6in")}
 

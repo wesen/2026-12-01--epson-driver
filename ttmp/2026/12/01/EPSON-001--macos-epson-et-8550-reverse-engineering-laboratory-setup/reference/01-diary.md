@@ -12308,3 +12308,69 @@ See `artifacts/prints/on-print`.
 ### Technical details
 
 None.
+
+## Step 176: Paper types and sizes in the print command
+
+### Prompt Context
+
+**User prompts (verbatim):** "I have this:" (a screenshot of Print Layout's Media Type list), "let's try semigloss, glossy, paper glossy which should work with the current stock, right? or at least it should tell us if the switch worked / corresponds"
+
+**Assistant interpretation:** Offer paper types by Print Layout's names. Print three types on the glossy 4x6 paper.
+
+**Inferred user intent:** See if changing the paper type works and matches Epson.
+
+### What I did
+
+- Added four paper types and five sizes to `tools/epson_print.py`.
+- Built each Linux driver type once at 4x6, and five sizes, and read the paper number.
+- Sent the neutral B&W chart as premium-glossy, premium-semigloss and photo-paper-glossy.
+  The results are not in this entry.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Print Layout's list is what the user can compare with.
+
+### What worked
+
+| Type | Number sent | Offered |
+|---|---:|---|
+| Premium Glossy | 11 | yes |
+| Premium Semigloss | 12 | yes |
+| Photo Paper Glossy | 52 | yes |
+| Ultra Glossy | 38 | yes, quality number 1 for "High" |
+| Matte, Velvet Fine Art, Photo Quality Ink Jet | 5 | no |
+| Plain 0, Letterhead 54, Stickers 8, Envelope 37, Thick 65 and 66 | | no |
+
+Sizes 4x6, 5x7, 8x10, Letter and A4 have a size number from upstream/escpr2-tools.
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+Epson's Linux source sends Velvet and Photo Quality Ink Jet as Matte on purpose.
+
+### What was tricky to build
+
+Ultra Glossy calls its middle quality "High". The others call the top one "High".
+
+### What warrants a second pair of eyes
+
+- Only premium-glossy at 4x6 was compared with Epson. The command says so for the rest.
+- The Mac driver's paper numbers for these types were not traced.
+- Color jobs use table 6 for all four types, as escpr2-tools does.
+
+### What should be done in the future
+
+Compare the three sheets with Epson's. Add Matte (number 5). Trace the Mac numbers.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+The screenshot of the Media Type list came from the user.

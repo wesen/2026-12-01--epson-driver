@@ -76,3 +76,16 @@ def test_nothing_is_built_or_sent_when_the_printer_is_busy(monkeypatch, tmp_path
     for name in ('make_job', 'send'):
         monkeypatch.setattr(ep, name, lambda *a, **k: pytest.fail('must not run'))
     assert ep.main() == 1 and 'processing' in capsys.readouterr().err
+
+
+def test_every_paper_and_size_is_known_to_the_builder():
+    import epson_native, epson_submit
+    assert set(ep.PAPERS.values()) <= set(epson_native.MEDIA_TYPES)
+    assert all(epson_native.PAGE_SIZES[s][2] in epson_submit.MEDIA for s in ep.SIZES.values())
+    assert all(p in ep.PAPERS and s in ep.SIZES for p, s in ep.TESTED)
+
+
+@pytest.mark.parametrize('words', [('--paper', 'plain'), ('--size', 'a3')])
+def test_papers_not_offered_are_refused(words):
+    with pytest.raises(SystemExit):
+        parse(*words)
