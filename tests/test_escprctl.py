@@ -148,3 +148,17 @@ def test_abwp_tone_rejects_invalid_choice_and_missing_frame():
         escprctl.patch_abwp(escprctl.ABWP_HEADER + b'\0' * 36, tone=5)
     with pytest.raises(ValueError, match='q-setb record not found'):
         escprctl.patch_abwp(b'no frame', tone=0)
+
+
+@pytest.mark.parametrize('gamma', [160, 180, 200, 220, 240])
+def test_abwp_app_gamma_writes_same_recovered_value(gamma):
+    source = escprctl.ABWP_HEADER + b'\0' * 36
+    assert escprctl.abwp_records(escprctl.patch_abwp(source, gamma=gamma))[0].gamma == gamma
+
+
+def test_abwp_gamma_rejects_unknown_and_duplicate_choices():
+    source = escprctl.ABWP_HEADER + b'\0' * 36
+    with pytest.raises(ValueError, match='app gamma must be'):
+        escprctl.patch_abwp(source, gamma=221)
+    with pytest.raises(ValueError, match='either'):
+        escprctl.patch_abwp(source, tone=1, gamma=220)

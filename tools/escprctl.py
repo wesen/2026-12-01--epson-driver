@@ -266,7 +266,7 @@ def bounded_i8(value: int, name: str) -> int:
 def patch_abwp(data: bytes, *, shadow_tonality: int | None = None,
                highlight_tonality: int | None = None,
                max_optical_density: int | None = None,
-               tone: int | None = None) -> bytes:
+               tone: int | None = None, gamma: int | None = None) -> bytes:
     """Patch raw signed ABW tonal fields in every complete `q-setb` record.
 
     The tonal fields are raw signed values. `tone` is the macOS PPD's
@@ -278,6 +278,12 @@ def patch_abwp(data: bytes, *, shadow_tonality: int | None = None,
         "highlight_tonality": highlight_tonality,
         "max_optical_density": max_optical_density,
     }
+    if tone is not None and gamma is not None:
+        raise ValueError('choose either B&W Tone or app gamma')
+    if gamma is not None:
+        if gamma not in ABWP_TONE_GAMMA:
+            raise ValueError('app gamma must be one of 160, 180, 200, 220, or 240')
+        tone = ABWP_TONE_GAMMA.index(gamma)
     if tone is not None and not 0 <= tone < len(ABWP_TONE_GAMMA):
         raise ValueError('B&W Tone choice must be between 0 and 4')
     if tone is None and all(value is None for value in requested.values()):
@@ -316,7 +322,9 @@ def main() -> int:
     parser.add_argument("--abw-shadow-tonality", type=int, help="raw signed q-setb shadow-tonality field")
     parser.add_argument("--abw-highlight-tonality", type=int, help="raw signed q-setb highlight-tonality field")
     parser.add_argument("--abw-max-optical-density", type=int, help="raw signed q-setb max-optical-density field")
-    parser.add_argument("--abw-tone", type=int, choices=range(5), help="Epson PPD B&W Tone choice 0..4 (requires an existing q-setb)")
+    tone_group = parser.add_mutually_exclusive_group()
+    tone_group.add_argument("--abw-tone", type=int, choices=range(5), help="Epson PPD B&W Tone choice 0..4 (requires an existing q-setb)")
+    tone_group.add_argument("--abw-gamma", type=int, choices=sorted(ABWP_TONE_GAMMA), help="Print Layout B&W gamma (requires an existing q-setb)")
     parser.add_argument("command", choices=("inspect", "inspect-page", "inspect-abwp", "patch"))
     args = parser.parse_args()
     data = args.input.read_bytes()
@@ -340,7 +348,7 @@ def main() -> int:
         ))
         has_abwp = any(value is not None for value in (
             args.abw_shadow_tonality, args.abw_highlight_tonality,
-            args.abw_max_optical_density, args.abw_tone,
+            args.abw_max_optical_density, args.abw_tone, args.abw_gamma,
         ))
         if not has_quality and not has_page_quality and not has_abwp:
             raise ValueError("at least one q-setq, p-setq, or q-setb adjustment is required")
@@ -360,6 +368,7 @@ def main() -> int:
                 highlight_tonality=args.abw_highlight_tonality,
                 max_optical_density=args.abw_max_optical_density,
                 tone=args.abw_tone,
+                gamma=args.abw_gamma,
             )
     except ValueError as exc:
         parser.error(str(exc))

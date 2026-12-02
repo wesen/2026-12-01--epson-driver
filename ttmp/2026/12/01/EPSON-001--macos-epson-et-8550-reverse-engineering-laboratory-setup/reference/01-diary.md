@@ -158,12 +158,15 @@ RelatedFiles:
       Note: extract option to filter-setting mappings
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/45-analyze-abwp-tone.py
       Note: recover B&W tone gamma conversion
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/46-analyze-epl-tone-handoff.py
+      Note: trace app gamma through PIC tone table
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8258,3 +8261,77 @@ Run script 45 on this Mac against the installed Epson frameworks.
 The current build's table is at `0x5bc78`, bytes `00 0c 06 09 03`; branch
 base `0x26dc0` indexes the five stores. These addresses are version-specific
 and are derived from the disassembly, not fixed in the analyzer.
+
+## Step 122: Trace Print Layout gamma through PIC Tone
+
+The app's Tone control stores gamma values, whereas the driver uses PPD
+choice numbers. I traced the intermediate PIC setting and its mapping table;
+the five app values round-trip to the same gamma in the inspected driver code.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI objective and Step 121 for the recovered
+PPD-to-driver Tone conversion. This step investigates the app-side handoff.
+
+### What I did
+
+- Inspected exported `ABWPColorPaneMediator` and `AbwpVO`: the selected Tone
+  item's gamma enters `JKEY_ABWP_GAMMA`.
+- Inspected x86_64 `EPPI::Printer::SetABWPSetting` and
+  `SetABWPToneSetting`; examined PIC3's `CCacaoExtendedABWPTone` constructor,
+  `_kToneTable`, and `ConvertCacaoDataFromPIC`.
+- Added script 46 to follow the app's conditional branches, decode the PIC
+  table using Mach-O segments, and check the PIC conversion routine.
+- Added `--abw-gamma` to the existing-frame patcher and focused tests.
+
+### Why
+
+The app uses numeric gamma values while the PPD uses discrete option IDs;
+mistaking one domain for the other would produce the wrong native field.
+
+### What worked
+
+Static tracing shows gamma 160, 180, 200, 220, 240 maps to PIC values 1, 2,
+3, 4, 5 and PPD `EPIJ_MoGm` choices 4, 3, 2, 1, 0. Step 121's driver mapping
+returns those choices to the same gamma values. Script 46 ran against the
+installed binaries and 25 focused tests passed.
+
+### What didn't work
+
+The full runtime plugin, ticket and printer job were not captured. The app's
+preview path and the physical print's image processing remain separate open
+questions. No print was submitted.
+
+### What I learned
+
+PIC3's `CCacaoExtendedABWPTone` constructor selects `_kToneTable` and numeric
+identifier `0x4d6f476d` (`MoGm`). The generic converter compares PIC values
+against the table's second column and writes the corresponding first column.
+
+### What was tricky to build
+
+The app branch tree maps gamma to PIC values in a different numeric order than
+the PPD choices. The analyzer follows its comparisons and jumps for each
+valid gamma, then reads the PIC table rather than assuming numeric equality.
+
+### What warrants a second pair of eyes
+
+The app method is conditional on the ABWP object state, and PIC conversion
+also checks the option range. Verify these conditions and the selected
+runtime plugin in a live print session.
+
+### What should be done in the future
+
+Recover other B&W control handoffs and compare complete Mac and Linux jobs
+and physical prints when the existing job and device state are understood.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epl_tone_handoff.py tests/test_escprctl.py tests/test_ui_filter_table.py -q`.
+Run script 46 on this Mac to analyze its installed x86_64 app and PIC3 slice.
+
+### Technical details
+
+The `_kToneTable` entries are 16-byte records: a 64-bit Cacao/PPD value,
+32-bit PIC value, padding; the PIC value -1 terminates the table. The analyzer
+checks this layout and the generic converter's table lookup instructions.

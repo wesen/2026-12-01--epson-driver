@@ -898,3 +898,7 @@ Recover Epson vendor option to ColorID and Advanced BW filter setting mappings
 ## 2026-12-02
 
 Recover Epson B&W Tone choice gamma mapping and patch existing q-setb frames
+
+## 2026-12-02
+
+Trace Print Layout gamma through PIC Tone and support app gamma in existing-frame patcher

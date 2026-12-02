@@ -16,12 +16,12 @@ CONVERT = '__ZN20CERCMUIDataConverter27ConvertFilterParameterValueEPK10__CFStrin
 SETUP = '__ZN20CERCMUIDataConverter22OnSetupFilterParameterEP20CERCMFilterParameter'
 
 
-def segments(data):
+def segments(data, cpu_type=0x100000c):
     if len(data) < 32:
         raise ValueError('truncated Mach-O header')
     magic, cpu, _, _, count, size, _, _ = struct.unpack_from('<IiiIIIII', data)
-    if magic != 0xfeedfacf or cpu != 0x100000c or 32 + size > len(data):
-        raise ValueError('expected a valid thin ARM64 Mach-O')
+    if magic != 0xfeedfacf or cpu != cpu_type or 32 + size > len(data):
+        raise ValueError('expected a valid thin ARM64 Mach-O' if cpu_type == 0x100000c else 'unexpected Mach-O architecture')
     result, pos, end = [], 32, 32 + size
     for _ in range(count):
         if pos + 8 > end:

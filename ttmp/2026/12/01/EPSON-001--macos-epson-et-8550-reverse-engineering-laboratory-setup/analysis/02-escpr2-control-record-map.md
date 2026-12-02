@@ -585,7 +585,17 @@ Light. `CESCPRABWPSetting::SetGamma` reads `ABWPGamma` and passes it to
 command parameter 18. Script `45-analyze-abwp-tone.py` resolves the real
 jump table and checks the serializer. `tools/escprctl.py --abw-tone` can
 patch the corresponding gamma value in an existing `q-setb` frame; this does
-not construct a complete B&W job or prove the app slider-to-choice handoff.
+not construct a complete B&W job or independently prove the app handoff.
+
+Static x86_64 app and PIC3 evidence now connects the discrete gamma values to
+the PPD choices: `SetABWPToneSetting` maps gamma 160, 180, 200, 220, 240
+to PIC Tone 1, 2, 3, 4, 5, and PIC3's `CCacaoExtendedABWPTone` table maps
+those values to `EPIJ_MoGm` choices 4, 3, 2, 1, 0. Those choices map back to
+the original gamma via the ARM64 driver conversion above. Script
+`46-analyze-epl-tone-handoff.py` checks the app branches and the PIC table.
+The exported frontend takes the selected Tone item's gamma into `AbwpVO`, but
+the actual plugin selection, ticket contents and end-to-end job are still
+unobserved. `escprctl.py --abw-gamma` patches the corresponding existing frame.
 
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
