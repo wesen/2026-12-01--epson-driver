@@ -1,4 +1,4 @@
-"""Pure helpers for Epson Print Layout's guarded grayscale converter."""
+"""Pure helpers for Epson Print Layout's guarded color converters."""
 
 from __future__ import annotations
 
@@ -31,6 +31,16 @@ def test_vibrant_request_explicitly_uses_app_default_srgb_switch():
     request = colorctl.request_for([0xFF0000], "vibrant")
     assert request["JKEY_SRGB_MATCHING"] is False
     assert colorctl.stdin_for("vibrant", request).decode().startswith("GetAppliedVibrantColor,")
+
+
+def test_abwp_request_uses_epl_defaults_and_required_runtime_context():
+    with pytest.raises(ValueError, match="printer-queue"):
+        colorctl.request_for([0xFF0000], "abwp")
+    request = colorctl.request_for([0xFF0000], "abwp", printer_queue="EPSON_ET_8550_Series")
+    assert request["JKEY_PRINTER_QUEUE_NAME"] == "EPSON_ET_8550_Series"
+    assert request["JKEY_SRGB_MATCHING"] is False
+    assert request["JKEY_ABWP_VALUE"] == colorctl.DEFAULT_ABWP_VALUES
+    assert colorctl.stdin_for("abwp", request).decode().startswith("GetAppliedABWPColor,")
 
 
 def test_matching_request_requires_profile_and_preserves_color_options():

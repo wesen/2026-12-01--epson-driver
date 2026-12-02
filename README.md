@@ -64,6 +64,24 @@ or Print Layout color output has been reproduced.
 destination profile in the output. Test a profile-managed output through the
 chosen queue before relying on it for color-critical work.
 
+## Epson Print Layout color transforms
+
+The installed Print Layout app also exposes several local, non-printing color
+converters through its `NativeEngine`. The guarded wrapper evaluates packed RGB
+samples; it does not read an image, create a CUPS job, or contact the printer:
+
+```sh
+uv run python tools/epl_colorctl.py 804020 --mode grayscale
+uv run python tools/epl_colorctl.py 804020 --mode vibrant
+uv run python tools/epl_colorctl.py 804020 --mode abwp --abwp-brightness 10
+```
+
+`abwp` is Epson's Advanced B&W Photo transform. It uses the app's recovered
+defaults (gamma 220, neutral controls, neutral color toning), calls the local
+`EPSON_ET_8550_Series` queue context by default, and accepts the remaining
+ABW controls as `--abwp-*` options. It is a preview/color-rendering operation;
+it is not a print-setting serializer or an ESC/P-R command generator.
+
 ## Submission
 
 After reviewing a `plan`, submit an image to a chosen CUPS queue explicitly:

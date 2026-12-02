@@ -7,3 +7,4 @@ references/
 *.pcap
 *.pcapng
 .pytest_cache/
+logs/

@@ -619,3 +619,12 @@ Step 76: recovered NativeEngine Advanced B&W live JSON schema and recorded its i
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/30-analyze-epl-native-bridge.py — Static verifier for Advanced B&W live schema
+
+## 2026-12-01
+
+Recovered Epson Print Layout Advanced B&W Photo UI request context from its AIR frontend; added a verified, local-only NativeEngine ABW color-conversion mode and reproducible source analysis.
+
+### Related Files
+
+- tools/epl_colorctl.py — verified ABW local transform
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/35-analyze-epl-air-abwp.py — AIR frontend evidence

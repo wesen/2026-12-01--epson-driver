@@ -4933,3 +4933,102 @@ Run `python3 scripts/30-analyze-epl-native-bridge.py` and inspect
 ### Technical details
 
 No print, CUPS, filter, ticket write, or network operation occurred.
+
+## Step 77: Reproduce Epson Print Layout's Advanced B&W preview transform
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1; reproduce Epson Print Layout color
+adjustments in a CLI. **Assistant interpretation:** recover the missing
+runtime context for the already identified Advanced B&W NativeEngine handler
+without entering the print path.
+
+### What I did
+
+- Confirmed the printer cache exposes `ABWPSupport` but contains neither slider
+  defaults nor live slider values.
+- Decompressed and decompiled the installed `PrintLayout.swf` with the
+  open-source JPEXS FFDec into a temporary directory; nothing from the
+  decompiler or the proprietary SWF was added to the repository.
+- Located Epson's `AbwpVO.GetNativeProcInfo` and
+  `NPOUpdateColorLUTProxy.executeCommand` ActionScript classes.
+- Added `scripts/35-analyze-epl-air-abwp.py`, its fixtures, and a guarded
+  `abwp` mode in `tools/epl_colorctl.py`.
+- Ran the exact recovered pure query against NativeEngine. It returned
+  white→white and `#804020`→`#4F4F4F` at the default ABW settings.
+
+### Why
+
+Step 76 recovered the nested slider object but the direct request exited 255.
+The UI source is the authoritative local evidence for the client-side request
+builder, and it can reveal omitted context without generating a page or job.
+
+### What worked
+
+- Epson's frontend constructs the complete `JKEY_ABWP_VALUE` object and adds
+  `JKEY_SRGB_MATCHING` plus the current printer queue before calling
+  `GetAppliedABWPColor`.
+- Its defaults are circle X/Y 0, gamma 220, brightness/contrast/shadow/
+  highlight/max-OD 0, highlight point 0, and color toning 1.
+- Supplying the queue `EPSON_ET_8550_Series`, `JKEY_SRGB_MATCHING=false`, and
+  color-toning 1 changed the previously failing direct operation into a
+  successful NativeEngine result.
+- The focused suite passed: `20 passed`. The CLI's actual ABW conversion also
+  returned `RESULT_KEY: 0` through its parsed output.
+
+### What didn't work
+
+JPEXS logged one unrelated decompilation error for Flex's
+`CanvasLayout.parseConstraints`, but it emitted the two Epson classes needed
+for this analysis and the verifier completed successfully. The ABW transform
+still does not serialize its slider values into a PIC ticket or an ESC/P-R
+record in this experiment.
+
+### What I learned
+
+- Advanced B&W Photo is now reproducible as Epson Print Layout's own
+  in-memory RGB transform, with the same defaults and request context as its
+  UI.
+- The prior process exit was a missing client context problem, not evidence
+  that the recovered live object schema or brightness default was invalid.
+- `q-setb` remains a distinct downstream protocol record. Matching names do
+  not establish an application-value-to-wire-value conversion.
+
+### What was tricky to build
+
+The front end is an Adobe AIR SWF rather than a visible source tree. The
+analysis script accepts either an existing FFDec export or a user-provided
+FFDec jar and always exports to a temporary directory, so the repository stays
+free of proprietary application contents and downloaded binaries.
+
+### What warrants a second pair of eyes
+
+- Review the ABW command-line names and defaults against the UI before using
+  the transform for color-critical image preprocessing.
+- Capture the separate app/PIC/ticket boundary before associating any ABW
+  value with `q-setb` fields.
+
+### What should be done in the future
+
+- Apply this verified pixel transform to an image-rendering stage, keeping it
+  separate from print submission and protocol encoding.
+- Recover the ticket or filter representation for one controlled ABW setting,
+  then compare it with the existing `q-setb` serializer evidence.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_colorctl.py
+  tests/test_epl_native_bridge_analysis.py tests/test_epl_air_abwp_analysis.py`.
+- Run `uv run python tools/epl_colorctl.py 804020 --mode abwp` and verify the
+  packed output is `#4F4F4F`.
+- With FFDec available, run `python3 scripts/35-analyze-epl-air-abwp.py
+  --ffdec-jar /path/to/ffdec.jar`; inspect that queue and sRGB context are
+  present in the output.
+
+### Technical details
+
+The working request contains a packed RGB list, the ten-field ABW value object,
+`JKEY_SRGB_MATCHING=false`, and
+`JKEY_PRINTER_QUEUE_NAME=EPSON_ET_8550_Series`. It invokes only
+`GetAppliedABWPColor` in the installed NativeEngine; no image/page path,
+`PrintPage`, CUPS action, filter, ticket write, or printer connection occurs.

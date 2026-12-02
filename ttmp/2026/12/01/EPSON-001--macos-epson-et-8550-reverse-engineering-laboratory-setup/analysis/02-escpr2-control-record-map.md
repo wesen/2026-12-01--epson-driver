@@ -14,6 +14,8 @@ RelatedFiles:
       Note: Builds the offline ARM64 ESC/P-R2 capture image.
     - Path: repo://containers/escpr2-capture/extract_linux_filter_input.c
       Note: Adapts retained CUPS raster input to the Linux Epson filter.
+    - Path: repo://tests/test_epl_air_abwp_analysis.py
+      Note: Fixtures for AIR ABW source evidence
     - Path: repo://tests/test_escpage_s04.py
       Note: Locks down recovered S04 frame length, offsets, and CMY sign transform
     - Path: repo://tests/test_escprctl.py
@@ -28,6 +30,8 @@ RelatedFiles:
       Note: Fixture coverage for PIC bridge evidence boundaries
     - Path: repo://tests/test_picctl_source.py
       Note: Safety boundary checks for the standalone PIC probe
+    - Path: repo://tools/epl_colorctl.py
+      Note: Guarded local NativeEngine color transforms, including verified ABW mode
     - Path: repo://tools/escpage_s04.py
       Note: Offline encoder/decoder for the statically recovered S04 ColorControl frame
     - Path: repo://tools/escprctl.py
@@ -54,12 +58,15 @@ RelatedFiles:
       Note: Temporary compiler and runner for bounded common/PIC3 probes
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/34-analyze-epl-color-mode-cache.py
       Note: Read-only snapshot differential for Epson Print Layout color-workflow enum
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/35-analyze-epl-air-abwp.py
+      Note: Reproducible offline analysis of Print Layout AIR ABW query context
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -428,14 +435,24 @@ This is a useful negative result: the cache can map workflow selection but is
 not the capture point for Advanced B&W slider values. The next observation
 must remain in the live NativeEngine/PIC/ticket path.
 
-Static NativeEngine analysis now identifies that live app-side boundary. Its
+Static NativeEngine analysis identifies that live app-side boundary. Its
 `GetAppliedABWPColor` operation accepts packed RGB samples plus a nested
 `JKEY_ABWP_VALUE` object containing circle X/Y, gamma, brightness, contrast,
-shadow, highlight, maximum optical density, and highlight-point values. That
-operation is an application color-transform route, not the PIC ticket route.
-A direct query with the recovered visible slider fields currently exits 255,
-so the schema is verified but not yet a working CLI call; the unobserved
-additional process or color-context requirement remains to be recovered.
+shadow, highlight, maximum optical density, and highlight-point values. The
+AIR frontend supplies one further field, `JKEY_ABWP_COLORTONING`, and its
+neutral defaults are circle X/Y 0, gamma 220, brightness/contrast/shadow/
+highlight/max-OD 0, highlight-point 0, and color-toning 1. It also always
+adds `JKEY_SRGB_MATCHING` and the selected printer queue name. Those two
+context fields were absent from the initial direct probe and explained its
+status-255 result.
+
+`scripts/35-analyze-epl-air-abwp.py` uses an externally supplied JPEXS FFDec
+jar to decompile the installed `PrintLayout.swf` into a temporary directory
+and verifies that exact ActionScript request builder. With the recovered
+context, `tools/epl_colorctl.py --mode abwp` is a working guarded local
+converter; a live sample transformed `#804020` to `#4F4F4F`. This is an
+application color-transform route, not the PIC ticket route, an ESC/P-R frame,
+or a physical print path.
 
 ### Print Layout's pure grayscale transform
 
