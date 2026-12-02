@@ -19,7 +19,7 @@ MEMORY = 256 * 1024 * 1024
 
 
 class Host:
-    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None, plan_only=False, strict=False):
+    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None, plan_only=False, strict=False, cache=None):
         self.script = Path(script).resolve() if script else None
         self.params, self.allow, self.out = dict(params or {}), set(allow), out
         self.swaps = {name: Path(path).resolve() for name, path in (swaps or {}).items()}
@@ -32,6 +32,7 @@ class Host:
         self.list_params, self.plan_only = list_params, plan_only
         self.engine = Engine(self)
         self.engine.strict = strict
+        self.cache, self.saved, self.asked = cache, 0, 0         # answers from earlier runs; how many we used; how many questions there were
 
     # --- permissions -------------------------------------------------------------------
     def can_read(self, path):
@@ -77,11 +78,35 @@ class Host:
         outer = {k: getattr(self.engine, k, None) for k in ('nodes', 'keys', 'stack', 'bound')}
         self.engine.bound = {}
         try:
-            value, evidence = self.engine.run(r['plan'])
+            value, evidence = self.answer(r['plan'])
         finally:
             for k, v in outer.items(): setattr(self.engine, k, v)
         self.evidence.append(evidence)
         return value
+
+    def answer(self, plan):
+        """(value, evidence) for a plan, perhaps saved by an earlier run."""
+        from .engine import Evidence
+        self.asked += 1
+        found = self.cache.key(self, plan) if self.cache else None
+        if found is not None:
+            record = self.cache.get(found[0])
+            if record is not None:
+                self.saved += 1
+                evidence = Evidence()
+                for name, v in record['evidence'].items(): setattr(evidence, name, v)
+                return record['value'], evidence
+        value, evidence = self.engine.run(plan)
+        if found is not None and evidence.basis != 'tested' and not evidence.volatile and self.unchanged(plan, found[1], evidence):
+            self.cache.put(found[0], value, evidence)
+        return value, evidence
+
+    def unchanged(self, plan, files, evidence):
+        """Do the files still have the contents that the key stands for, and did the engine see exactly those?"""
+        self.engine.nodes, self.engine.keys = plan['nodes'], {}
+        try: now = self.engine.sources()
+        except (BinqError, OSError): return False
+        return now == files and all(f['sha256'] in files.values() for f in evidence.files.values())
 
     def do_fingerprint(self, r):
         outer = {k: getattr(self.engine, k, None) for k in ('nodes', 'keys')}

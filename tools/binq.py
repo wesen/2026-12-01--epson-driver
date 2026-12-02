@@ -5,6 +5,7 @@
   binq.py plan SCRIPT.js     show what a script would ask, without running it
   binq.py params SCRIPT.js   list the script's parameters as JSON
   binq.py guide GUIDE.md     run the examples in the guide (--write updates results)
+  binq.py cache              how many answers are saved (--clear removes them)
 """
 from __future__ import annotations
 
@@ -29,18 +30,21 @@ def options(parser):
     parser.add_argument('--swap', action='append', default=[], metavar='NAME=PATH', help='read another file in place of epson:NAME')
     parser.add_argument('--timeout', type=float, default=120, help='seconds')
     parser.add_argument('--strict', action='store_true', help="answer 'unknown' where an answer relies on a call that was not checked")
+    parser.add_argument('--no-cache', action='store_true', help='work everything out again, and save nothing')
 
 
 def child(args):
     """Runs inside the child process."""
+    from binqlib.cache import from_settings
     from binqlib.host import Host
     params = dict(p.partition('=')[::2] for p in args.param)
     quiet = args.command == 'params'
     host = Host(args.script, params, args.allow, args.allow_read, args.allow_write, out=(lambda s: None) if quiet else (lambda s: print(s, flush=True)),
-                list_params=quiet, plan_only=args.command == 'plan', strict=args.strict, swaps=dict(p.partition('=')[::2] for p in args.swap))
+                list_params=quiet, plan_only=args.command == 'plan', strict=args.strict, cache=from_settings(args.no_cache), swaps=dict(p.partition('=')[::2] for p in args.swap))
     problem = host.execute(Path(args.script).read_text(), Path(args.script).name)
     for line in host.logs: print(line, file=sys.stderr)
     if host.notes: print('Not checked:', *host.notes, sep='\n  ', file=sys.stderr)
+    if host.saved and not quiet: print(f'Saved answers: {host.saved} of {host.asked} (--no-cache works them out again)', file=sys.stderr)
     if quiet:
         print(json.dumps(host.declared, indent=2))
         return 0
@@ -144,8 +148,17 @@ def main(argv=None):
     g.add_argument('--write', action='store_true')
     g.add_argument('--only')
     g.add_argument('--allow', action='append', default=[], choices=ABILITIES)
+    c = sub.add_parser('cache')
+    c.add_argument('--clear', action='store_true')
     args = parser.parse_args(argv)
     if args.command == 'guide': return guide(args)
+    if args.command == 'cache':
+        from binqlib.cache import from_settings
+        cache = from_settings()
+        if cache is None: print('Saving answers is turned off (BINQ_CACHE).')
+        elif args.clear: print(f'Removed {cache.clear()} saved answers from {cache.folder}')
+        else: print(f'{len(cache.entries())} saved answers, {sum(p.stat().st_size for p in cache.entries()):,} bytes, in {cache.folder}')
+        return 0
     return child(args) if inside else run(args, argv)
 
 

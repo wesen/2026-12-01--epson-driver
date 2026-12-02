@@ -7,4 +7,5 @@ references/
 *.pcap
 *.pcapng
 .pytest_cache/
+.binq-cache/
 logs/
