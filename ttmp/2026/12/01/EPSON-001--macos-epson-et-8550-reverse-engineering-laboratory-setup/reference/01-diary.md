@@ -9634,3 +9634,78 @@ The normalized block SHA-256 is
 `4026e8cdf736cfb3c50bc22b4139590ae020c8538e5a7111b8053b604314cd66`.
 The failed read-only printer query is in
 `artifacts/escpr-contrast-test/20261202-letter/reconnect-check-01/`.
+
+## Step 139: Reproduce native one-byte comparison pairs
+
+The printer remained unreachable by its advertised hostname. While the
+interrupted Letter job's outcome remained unknown, I made the previously
+manual `q-setq` differential experiment reproducible without printing.
+
+### Prompt Context
+
+The user authorized the Letter comparison after the reports; Step 137 records
+why the first post-update job has an unknown outcome. No new job was sent.
+
+### What I did
+
+- Rechecked the same printer with the read-only active-job CLI; name lookup
+  still failed. A bounded local IPPS service-discovery probe produced no
+  advertisement before it was stopped.
+- Added `tools/escpr_compare.py` to make two streams from one existing native
+  stream, changing exactly one selected brightness, contrast or saturation
+  byte. It writes hashes, offset, signed values and decoded source settings.
+- Rejects equal settings, invalid values and existing evidence directories;
+  the tool has no printer or network operation.
+- Regenerated the Letter neutral and +25 contrast pair from the earlier
+  baseline and compared its variant hash to the manually prepared stream.
+
+### Why
+
+A reproducible comparison with identical raster and all other command bytes
+isolates the selected native control and preserves the exact experimental
+inputs for later physical observation.
+
+### What worked
+
+Twenty-five focused comparison and protocol-control tests passed. The real
+32,693,629-byte Letter streams differed only at byte 130, 0→25; the new
+variant SHA-256 `4d1492dcdffeabe9d1ff43f93839c284402cb06c52c4b2577b76a68dbbe3746c`
+matched the manually prepared variant exactly.
+
+### What didn't work
+
+The printer was not reachable, so the user-requested physical sheets could
+not be safely resumed. Neither byte equality nor a generated pair proves a
+visible printer-side adjustment.
+
+### What I learned
+
+The earlier physical experiment can be regenerated exactly from the retained
+neutral stream without repeating the expensive Epson filter build. A new
+firmware version still requires a new physical observation.
+
+### What was tricky to build
+
+The tool changes the requested field in both outputs and verifies all bytes
+before and after the field are identical. Other pre-existing adjustments are
+retained and recorded rather than silently called neutral.
+
+### What warrants a second pair of eyes
+
+Review the one-record assumption and the use of whole-stream `q-setq`
+scanning before applying this tool to unfamiliar or multi-job streams.
+
+### What should be done in the future
+
+Reconcile the interrupted neutral print once the printer is reachable; only
+then send the appropriate comparison sheet in the known physical order.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_compare.py tests/test_escprctl.py -q` and inspect `artifacts/escpr-contrast-test/20261202-letter/reproducible-pair/comparison.json` on the original host.
+
+### Technical details
+
+The comparison uses the existing `quality_record` and `patch_quality` code;
+it never opens a printer connection. The two input settings use signed byte
+encoding, with −25 represented by 231 and +25 by 25.

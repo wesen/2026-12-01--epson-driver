@@ -236,6 +236,17 @@ the pre-filter raster, not physical margins or borderless overspray.
 The offline filter has been tested in ARM64 and emulated x86-64 Linux
 containers for one matching input; a physical Linux host remains untested.
 
+Prepare an offline native-control comparison from a saved Linux-filter stream:
+
+```sh
+uv run python tools/escpr_compare.py --input job.escpr --output-dir artifacts/contrast-pair \
+  --control contrast --baseline 0 --variant 25
+```
+
+The tool writes two streams and a receipt with hashes and the one differing
+byte. It does not submit either job; printer-side effects still require a
+controlled physical comparison.
+
 For an existing stream containing a `q-setb` frame, `tools/escprctl.py patch`
 accepts `--abw-tone 0..4` for Epson's PPD Tone choices. It changes the gamma
 field in each existing frame; it does not create an Advanced B&W job. The

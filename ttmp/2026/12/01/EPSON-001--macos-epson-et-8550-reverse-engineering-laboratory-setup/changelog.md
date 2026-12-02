@@ -962,3 +962,7 @@ Write textbook reports for the investigation and ESC/P-R2 B&W; record firmware u
 ## 2026-12-02
 
 Recover matching Mac page and job color-plane decision table
+
+## 2026-12-02
+
+Add reproducible single-control native stream comparison pairs
