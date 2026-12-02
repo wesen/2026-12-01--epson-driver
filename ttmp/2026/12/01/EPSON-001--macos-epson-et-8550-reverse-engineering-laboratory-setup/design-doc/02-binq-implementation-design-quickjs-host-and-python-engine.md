@@ -57,19 +57,21 @@ All in `tools/binqlib/`, except the first.
 
 | File | Job | Lines |
 |---|---|---:|
-| `tools/binq.py` | Command line: `run`, `plan`, `params`, `guide` | 151 |
-| `host.py` | QuickJS context, host calls, permissions | 258 |
-| `js/prelude.js` | The fluent API, proxies, recording | 727 |
-| `engine.py` | Runs plans: rows, summaries, claims, print jobs | 1,541 |
+| `tools/binq.py` | Command line: `run`, `plan`, `params`, `guide`, `cache` | 166 |
+| `host.py` | QuickJS context, host calls, permissions | 298 |
+| `js/prelude.js` | The fluent API, proxies, recording | 728 |
+| `engine.py` | Runs plans: rows, summaries, claims, print jobs | 1,659 |
+| `cache.py` | Answers kept between runs | 115 |
 | `macho.py` | Program files: symbols, strings, pointers | 318 |
 | `chained.py` | Chained pointers | 88 |
 | `values.py` | Expressions and simplification | 358 |
-| `state.py` | What registers and memory hold at one point | 393 |
-| `ctypes_.py` | What a C++ name says about pointer arguments | 61 |
-| `lift_arm64.py`, `lift_x86.py` | Instructions to state changes | 491, 380 |
+| `state.py` | What registers and memory hold at one point | 500 |
+| `callee.py` | What a called function does with a pointer | 534 |
+| `ctypes_.py` | What a C++ name says about pointer arguments | 96 |
+| `lift_arm64.py`, `lift_x86.py` | Instructions to state changes | 491, 387 |
 | `lifters.py` | One lifter per processor | 11 |
-| `flow.py` | Blocks, merging, guards, jump tables | 579 |
-| `explore.py` | Path following, summaries | 286 |
+| `flow.py` | Blocks, merging, guards, jump tables | 592 |
+| `explore.py` | Path following, summaries | 292 |
 | `match.py` | Patterns | 175 |
 | `prove.py` | Equality: structure, all inputs, Z3 | 199 |
 | `emucheck.py` | Comparison with the emulator | 193 |
@@ -172,7 +174,7 @@ script line.
 |---|---|---|
 | `run` | Run a plan | Depends on nodes inside |
 | `report` | Run a plan and print it, or only show it (`plan` command) | Same as `run` |
-| `fingerprint` | Identity of a plan | None |
+| `fingerprint` | Identity of a plan and the files it reads | None, but the files must be readable |
 | `param` | Read a parameter | None |
 | `require` | Load another script from the same folder | None |
 | `log` | A message to the person | None |
@@ -318,7 +320,43 @@ through other pointers get a version of their own, because a local variable can
 change without any write to other memory.
 
 A C++ name tells how many bytes a call may write: `int *` means 4, and a `const`
-pointer means none (assumptions A11 and A12).
+pointer means none (assumptions A11 and A12). The name does not say which register
+each argument gets. For example, it doesn't show whether a method is static. So
+`ctypes_.py` lists every register that an argument may get, and keeps the most careful
+answer.
+
+### 8.3a Checking a called function
+
+`callee.py` answers one question: what does this function do with the pointer in this
+register? It follows the function with a much simpler state. Each place holds one of:
+
+| Value | Meaning |
+|---|---|
+| a number | A known number |
+| `P + n` | The pointer, moved by n bytes |
+| `SP + n` | An address in the function's own stack frame |
+| clean | Nothing to do with either |
+| taint, frame, both | May be made from the pointer, from a frame address, or from both |
+
+It collects the bytes written through the pointer, and whether the pointer is stored
+somewhere, returned, or lost from sight. For a call it uses the answer for the called
+function. All functions involved are solved together: start with "does nothing", repeat
+until nothing changes. So recursion needs no special case.
+
+Where code paths meet, two different values become one that stands for both. After four
+visits, what comes into a block may only grow. Otherwise one large function went round
+and round (76 seconds, now under 3). Growing can lose precision, but can't hide a
+write. A test compares both ways.
+
+A call is **checked** only if every one of these holds: all writes are inside the
+allowed bytes, the pointer is stored nowhere, and nothing was lost from sight.
+
+### 8.3b Which answers rely on an unchecked call
+
+The state keeps a list of calls that could not be checked. Such a call might have
+changed any local variable. Reading a local variable then notes those calls, except for
+bytes that were written since. Every event and every path carries its notes. The
+engine's `rely()` adds them to the answer, or makes it `unknown` in strict mode.
 
 ### 8.4 Jump tables
 
@@ -392,10 +430,29 @@ inside a phi, so it may match on some paths only. No warning says so.
 Each engine result carries a record:
 
 ```python
-Evidence(basis, files={...}, assumptions={...}, warnings=[...])
+Evidence(basis, files={...}, assumptions={...}, warnings=[...], unchecked={...}, volatile=False)
 ```
 
-Combining results merges the records and keeps the weakest basis.
+Combining results merges the records and keeps the weakest basis. `volatile` means that
+the answer might differ next time, because the solver ran out of time.
+
+### 12.1 Answers between runs
+
+```text
+key = SHA-256 of: plan, file contents, file paths, strictness,
+                  hash of all source in tools/, library versions, macOS
+record = { body: {key, value, evidence}, check: SHA-256 of body }
+```
+
+`host.answer()` looks for the record first. Permissions are checked while the key is
+worked out, so a saved answer can't get around them. After working out a new answer it
+hashes the files again. If they changed, or the engine saw other contents, it saves
+nothing. A record is written to a temporary file and then renamed, so another process
+never sees half of it.
+
+Measured on 31 scripts, six of which stop early because they may not ask Epson's
+program: 5.2 seconds without saved answers, 3.4 with them. Most of the rest is
+start-up and hashing.
 
 ## 13. Tests
 
@@ -404,9 +461,11 @@ Combining results merges the records and keeps the weakest basis.
 | `test_binq_base.py` | Simplification, lifters against Unicorn, flow, guards, jump tables |
 | `test_binq_api.py` | Guide examples, error messages, permissions |
 | `test_binq_assumptions.py` | No wrong numbers for small compiled programs |
+| `test_binq_calls.py` | Checking called functions, marking, strict mode |
+| `test_binq_cache.py` | Saved answers: stale, damaged, never saved |
 | `test_binq_chained.py` | Chained pointers agree with Apple's tool |
 | `test_binq_plan.py` | The `plan` command does nothing but show |
-| `test_binq_ports.py` | Agreement with Python, and sabotage (spec section 13) |
+| `test_binq_ports.py` | Agreement with Python, sabotage, and "derived, not typed" (spec section 13) |
 | `test_binq_oracle.py` | Scripts that start Epson's program. Only with `BINQ_ORACLE=1` |
 
 Tests that need Epson's programs are skipped where they aren't installed.
@@ -428,6 +487,8 @@ Tests that need Epson's programs are skipped where they aren't installed.
 |---|---|
 | Lifter is subtly wrong | Compared with Unicorn: 20,423 exact runs, 0 wrong |
 | Memory rules are wrong | Compared with small compiled programs. This found four mistakes, all fixed |
+| A call is wrongly called safe | Compared with Unicorn on five libraries: 8,113 runs to the end, 0 wrong (spec section 4.5). Mostly arm64 |
+| A saved answer is out of date | The key covers everything the answer depends on. Tests change each part |
 | Large functions are slow | One function at a time. 14,221 functions in four program versions took about two minutes |
 | Too many `unknown` answers | The outputs of all 31 scripts stayed the same when the memory rules became stricter |
 | API differs from the guide | Guide examples are tests |

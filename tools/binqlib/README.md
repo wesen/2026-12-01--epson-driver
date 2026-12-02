@@ -104,6 +104,11 @@ The answer is yes, no or unknown. Each yes or no also says what it rests on:
 Code answers rest on [assumptions](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/design-doc/01-binq-spec-scriptable-binary-analysis-in-javascript.md#44-assumptions).
 `.why()` shows the ones used. If one is false, an answer can be wrong.
 
+Two assumptions are about calls: what a called function may write, and whether it
+keeps a pointer. If the called code is in the same file, binq checks them. If it can't,
+the answer lists the call under `not_checked`. With `--strict`, such an answer becomes
+`unknown`.
+
 ## How it was checked
 
 | Check | Result |
@@ -111,13 +116,15 @@ Code answers rest on [assumptions](../../ttmp/2026/12/01/EPSON-001--macos-epson-
 | Single instructions compared with an emulator | 20,423 exact runs, 0 wrong. Another 4,479 gave "unknown" |
 | Older Python scripts ported to JavaScript | 22 compared, and all 22 agree |
 | Damaged copies of Epson's files | All 22 changes noticed |
+| One constant changed in a copy | 25 changes in 21 scripts. Exactly the right answers followed |
+| Called functions, compared with an emulator | 8,113 runs to the end on five open-source libraries, 0 wrong |
 | Pointers in macOS commands, compared with Apple's tool | 1,436,163 compared, none different |
 
 ## Documents
 
 | Document | What it covers |
 |---|---|
-| [Guide](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/03-binq-guide-runnable-examples-and-results.md) | 23 examples with real results |
+| [Guide](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/03-binq-guide-runnable-examples-and-results.md) | 24 examples with real results |
 | [Spec](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/design-doc/01-binq-spec-scriptable-binary-analysis-in-javascript.md) | What binq must do, and which answers it may give |
 | [Implementation design](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/design-doc/02-binq-implementation-design-quickjs-host-and-python-engine.md) | How QuickJS and Python work together |
 | [Scripts](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/js) | 31 real questions about Epson's driver |
@@ -135,7 +142,9 @@ The spec lists what is missing in its last section.
 | `macho.py`, `chained.py` | Read Mac program files |
 | `lift_arm64.py`, `lift_x86.py` | Translate machine instructions |
 | `flow.py`, `explore.py` | Follow values through a function |
+| `callee.py` | Checks what a called function does with a pointer |
 | `prove.py` | Checks that two formulas are equal |
+| `cache.py` | Keeps answers between runs |
 | `emucheck.py` | Compares the translation with an emulator |
 
 The command line tool is [`tools/binq.py`](../binq.py). Tests are `tests/test_binq_*.py`.
@@ -153,12 +162,17 @@ Epson's apps. Anything else needs a flag:
 | `--allow printer-status` | Asking the printer how it is |
 | `--allow print` | Printing |
 
+Other flags: `--strict` (above), and `--no-cache`. Answers are kept in `.binq-cache/`
+and used again if the files, the question and binq itself are the same.
+
 This guards against accidents. It has not been reviewed as a defense against
 hostile scripts.
 
 ## Limits
 
 - It reads Mac programs only, for arm64 and x86_64.
-- It looks at one function at a time.
+- It answers about one function at a time. It looks into called functions only to check
+  what they do with a pointer.
+- Calls into other files, such as Apple's libraries, can't be checked.
 - Functions are found by name. Without names, use `.at(address)`.
 - Most scripts here need Epson's Mac driver, and some need Epson Print Layout.

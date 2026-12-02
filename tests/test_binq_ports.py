@@ -333,8 +333,8 @@ def test_ports_notice_changed_settings_files(tmp_path):
     info = plistlib.loads(Path(FILES['PrinterInfo']).read_bytes())
     info['CommandInfo']['CommandType'] = 8
     (tmp_path / 'info.xml').write_bytes(plistlib.dumps(info))
-    j = port(26, '--swap', f"PrinterInfo={tmp_path / 'info.xml'}", allow_fail=True)
-    assert isinstance(j, tuple) or j['selected'] == ['CESCPageS04CommandManager'] and j['s04_selected']
+    j = port(26, '--swap', f"PrinterInfo={tmp_path / 'info.xml'}")
+    assert j['command_type'] == 8 and j['selected'] == ['CESCPageS04CommandManager'] and j['s04_selected']
     ticket = plistlib.loads(Path(FILES['ticket']).read_bytes())
     ticket['IDInfo']['EPIJ_Cyan']['ItemID'] = 99
     (tmp_path / 'ticket.plist').write_bytes(plistlib.dumps(ticket))

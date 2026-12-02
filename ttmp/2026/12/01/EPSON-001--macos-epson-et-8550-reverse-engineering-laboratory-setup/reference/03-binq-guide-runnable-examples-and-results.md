@@ -578,6 +578,29 @@ report(bin('epson:ESCPLib').arch('arm64').fn('CESCPRABWPSetting::SetGamma').stri
 }
 ```
 
+`not_checked` lists calls that the answer relies on and that binq could not check. For
+example, a call to a function in another file gets a `const` pointer. binq then assumes
+that the call doesn't write there. A verdict or claim step shows the list too, if it
+isn't empty.
+
+Don't want such answers? Put `.strict()` after the question, or run the whole script
+with `--strict`. Then they become `unknown`:
+
+```js name=strict
+const convert = bin('epson:EPConvertManager').arch('arm64').fn('CERCMColorMode::OnConvertColorMode')
+report(convert.calls(code.call('CCFMutableDictionary::SetValue', v.any, $.value)).strict())
+```
+
+```json captured
+{
+  "unknown": "it relies on 4 calls that were not checked, such as the call to CCFDictionary::GetValue at 0x42418, argument 2 (A12: CCFNumber::GetValue: the code of CFNumberGetValue is not in this file)"
+}
+```
+
+`.why()` covers one question. A value taken out with `run()` is a plain JavaScript value
+and has no `.why()`. `binq.py run` lists the unchecked calls behind those values as text
+after the results.
+
 ## 12. Parameters
 
 ```js name=params
@@ -786,7 +809,7 @@ Every lazy part also has the methods of **Lazy**.
 
 | Part | Methods |
 |---|---|
-| **Lazy** | `run()` `why()` `plan()` `fingerprint()` `expect(value)` `use(fragment)` |
+| **Lazy** | `run()` `why()` `plan()` `fingerprint()` `strict()` `expect(value)` `use(fragment)` |
 | **Binary** | `arch(name)` `archs()` `info()` `sha256()` `fn(name)` `fns(glob)` `cls(name)` `at(address)` `has(name)` `symbols(glob)` `imports(glob)` `exports(glob)` `strings(glob)` `data(nameOrAddress)` |
 | **Function** | `info()` `strings()` `calls(pattern?)` `find(pattern)` `never(pattern)` `neverNamed(pattern)` `always(pattern)` `branches()` `steps()` `summarize(effect, {inputs, assume, limits})` |
 | **Class** | `fn(name)` `fns(glob)` `vtable()` |
@@ -824,7 +847,7 @@ Every lazy part also has the methods of **Lazy**.
 
 **Limits** for `summarize`: `{paths: 4000, turns: 3, steps: 20000}`.
 
-**Verdict:** `{ answer, basis, how?, why?, example? }`
+**Verdict:** `{ answer, basis, how?, why?, example?, not_checked? }`
 
 ### Command line
 
@@ -834,6 +857,7 @@ Every lazy part also has the methods of **Lazy**.
 | `binq.py plan SCRIPT.js` | Shows what it would ask, without running it |
 | `binq.py params SCRIPT.js` | Lists its parameters |
 | `binq.py guide GUIDE.md` | Checks the examples in a guide |
+| `binq.py cache` | Shows how many answers are saved. `--clear` removes them |
 
 | Option | Does |
 |---|---|
@@ -842,3 +866,5 @@ Every lazy part also has the methods of **Lazy**.
 | `--save FILE`, `--against FILE` | Keeps reports, or compares with kept ones (`run` only) |
 | `--allow`, `--allow-read`, `--allow-write` | Gives permissions |
 | `--timeout SECONDS` | Changes the time limit |
+| `--strict` | Makes answers `unknown` that rely on an unchecked call |
+| `--no-cache` | Works everything out again and saves nothing. `BINQ_CACHE=off` does the same |

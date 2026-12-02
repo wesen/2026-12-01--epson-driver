@@ -166,8 +166,9 @@ way. It gives exact input-to-output answers for small functions. `summarize` use
 it. It stops at a limit on paths, loop turns and steps. If it stops early, anything
 that depends on the missing part is `unknown`.
 
-Both look at **one function at a time**. They don't follow calls into other
-functions. Example: `outer()` calls `inner()`, and `inner()` calls `fill()`. Then
+Both answer questions about **one function at a time**. They look into called
+functions for one purpose only: to check assumptions A11 and A12 (section 4.4).
+Example: `outer()` calls `inner()`, and `inner()` calls `fill()`. Then
 `outer.never(code.call('fill'))` is `yes`, because `outer` itself never calls it.
 
 ### 4.3 Being honest about what is certain
@@ -194,7 +195,7 @@ A claim is only as strong as its **weakest** step.
 ### 4.4 Assumptions
 
 Code answers rest on these. `.why()` lists the ones that were used. They're
-usually true, but binq does not check them.
+usually true. binq checks A11 and A12 where it can, and none of the others.
 
 | Id | Assumption | Used for |
 |---|---|---|
@@ -211,18 +212,57 @@ usually true, but binq does not check them.
 | A11 | A call doesn't write through a `const` pointer | All code |
 | A12 | A call given the address of a plain number writes only that number, and only during that call | All code |
 | A13 | An index stays inside its array | All code |
+| A14 | A call given the address of a variable changes only that variable. An address given to a call is the start of a variable | All code |
 
-**If an assumption is false, an answer can be wrong.** Small test programs that
-break A11 and A12 on purpose get wrong answers:
+**If an assumption is false, an answer can be wrong.**
 
-| Broken | Real result | binq says |
+**Checking A11 and A12.** For each such call, binq looks at the called function and
+everything that function calls. There are three results:
+
+| Result | When | What binq does |
 |---|---|---|
-| A11: the called function casts `const` away and writes | 9 | 7 |
-| A12: a call keeps the address, and a later call writes to it | 5 | 7 |
+| Checked | Proved: it writes only what its type allows, and doesn't keep the pointer | Needs no assumption for this call |
+| Unsafe | It may write more, or may keep the pointer | Anything it may change is `unknown` |
+| Not checked | The code isn't in this file, the call goes through a pointer, or a limit was reached | Keeps the assumption, and says so |
 
-A12 can't simply be dropped. A strict version made four of the 31 scripts fail or
-lose results (26, 29, 39 and 48), because every later call could then change every
-earlier result.
+"Checked" is always a proof. "Unsafe" can be a false alarm: it means that binq saw a
+way, not that the way is ever taken.
+
+Small test programs break A11 and A12 on purpose:
+
+| Broken | Real result | Called code in the same file | Called code in another file |
+|---|---|---|---|
+| A11: the called function casts `const` away and writes | 9 | `unknown` | 7, marked "not checked" |
+| A12: a call keeps the address, and a later call writes to it | 5 | `unknown` | 7, marked "not checked" |
+
+**Not checked.** An answer that relies on such a call names it:
+
+| Where | What it shows |
+|---|---|
+| A verdict or claim step | `not_checked: [...]`, only if there is something to show |
+| `.why()` | `not_checked: [...]`, always |
+| `binq.py run` | "Report 1 relies on the call to ...", as text beside the result |
+
+A value taken out with `run()` is a plain JavaScript value. It no longer says where
+it came from. So `binq.py run` lists those calls too, as "Report 1 *may* rely on ...".
+
+**Strict mode** turns such answers into `unknown`. Use `.strict()` after one
+question, or `--strict` for a whole script.
+
+A12 can't simply be dropped, so strict mode is not the default. With `--strict`,
+9 of the 25 scripts that don't ask Epson's program change or stop: 16, 26, 27, 29, 32, 39, 47, 48 and 53. The main reason is that the code of
+Apple's `CFNumberGetValue` is not in Epson's files.
+
+These calls were counted in 23 of the 31 scripts. Script 49 is counted without its
+questions to Epson's program. The other eight ask Epson's program or read no program.
+
+| Assumption | Checked | Unsafe | Not checked |
+|---|---:|---:|---:|
+| A11 | 10 | 4 | 29 |
+| A12 | 5 | 2 | 56 |
+
+At least one of the "unsafe" calls looks like a false alarm
+(`ColorChange::GetAppliedABWPColorImpl`). It changes no script's output.
 
 A write or read through a pointer that may reach a local variable gives `unknown`.
 These can't reach one: the caller's arguments, fixed addresses, and memory read
@@ -249,6 +289,24 @@ A run on three Epson programs:
 
 Unicorn could not run some more (590 runs), so those were not compared. This check
 covers single instructions. It can't find a false assumption like A12.
+
+The check of called functions was compared with Unicorn too, on five open-source
+libraries. Each function that binq had an answer for ran up to three times with a
+marked pointer. A write or a kept pointer that binq had not predicted counts as wrong.
+
+| Library, arm64 | Functions and pointers with an answer | Runs to the end | Wrong |
+|---|---:|---:|---:|
+| Little CMS | 1,357 | 2,149 | 0 |
+| libpng | 452 | 1,200 | 0 |
+| libjpeg | 1,020 | 1,291 | 0 |
+| zstd (stopped after 80 seconds) | 378 | 1,111 | 0 |
+| libcrypto (stopped after 80 seconds) | 1,192 | 2,362 | 0 |
+| **All** | **4,399** | **8,113** | **0** |
+
+Another 6,545 runs stopped early, usually at a call that can't be run alone. Those
+show less. With false answers put in on purpose, the same test reported 540 wrong
+runs in Little CMS within 20 seconds. This was a one-time run, not part of the tests.
+x86_64 was compared only on small programs (915 runs to the end, 0 wrong).
 
 ## 5. Patterns
 
@@ -446,16 +504,32 @@ QuickJS sometimes doesn't know the right line. Then binq leaves the line out.
 ## 12. Plans and reuse
 
 `node.plan()` returns the plan as data. `node.fingerprint()` is a short code made
-from the plan and the engine version.
-
-**A fingerprint identifies the question, not the answer.** It doesn't include the
-files. The same question about a changed file has the same fingerprint. The files'
-own SHA-256 codes are in `.why()`.
+from the plan, the engine version, strictness and the SHA-256 code of every file that
+the plan reads. If a file changes, the fingerprint changes. Some plans have none:
+those with a live lambda, and those that choose a file while they run.
 
 `binq.py plan SCRIPT.js` prints the plan of each report as text and runs nothing. It
 works only if the script needs no result midway: 12 of the 31 scripts.
 
-Within one run, a part used twice is worked out once. Nothing is kept between runs.
+Within one run, a part used twice is worked out once.
+
+**Between runs**, `binq.py run` keeps answers in `.binq-cache/`, which git ignores. An
+answer is found again only if nothing it depends on has changed: the question, the
+files' contents and paths, strictness, binq's own source, the versions of Python and
+the libraries below it, and macOS.
+
+| Never saved | Why |
+|---|---|
+| Anything that asks Epson's program | Its answer depends on more than files |
+| Errors, and claims that turned an error into `unknown` | The cause may go away |
+| Answers that hit a time limit of the solver | Next time it may finish |
+| Questions with a live lambda or a list of files | They have no complete fingerprint |
+| Answers whose files changed meanwhile | They may mix old and new |
+
+A damaged record counts as missing. Turn saving off with `--no-cache` or
+`BINQ_CACHE=off`. `BINQ_CACHE=FOLDER` uses another folder. `binq.py cache --clear`
+removes all saved answers. Saved answers don't give permissions: a file that may not
+be read is still refused.
 
 ## 13. Porting and validation
 
@@ -468,7 +542,17 @@ Python file numbered 53 is a different, printing script.)
 | **Agreement** | The same facts as the Python script | 22 ports: 11, 16, 17, 25–30, 32, 36–39, 41–48 |
 | **Sabotage, programs** | Damaging a *copy* of the program changes the answer or makes the port fail | 22 changes, all noticed: 11, 16, 17, 25, 27, 29, 36, 38, 39, 41–48, 53 |
 | **Sabotage, settings files** | The same for settings files | 3 changes, all noticed: 25, 26, 28 |
-| **Derived, not typed** | Where Python printed a hand-written table, the port computes it | Checked by reading, not by a test |
+| **Derived, not typed** | Changing one constant in a *copy* of a program or settings file changes exactly the answer that should follow | 25 changes in 21 scripts: 11, 16, 17, 25–30, 38, 39, 41–49, 53 |
+
+The "derived" test can't cover ten scripts:
+
+| Script | Why not |
+|---|---|
+| 32, 36 | They list names of functions. There is no constant to change |
+| 34, 35, 37 | They read saved settings or source code, not a program |
+| 31, 40, 50–52 | They ask Epson's program, which must run unchanged |
+
+Of script 49, only the proof is covered, not the part that asks Epson's program.
 
 | Port | Weaker than planned because |
 |---|---|
@@ -508,16 +592,37 @@ The tests are in `tests/test_binq_ports.py` and `tests/test_binq_oracle.py`.
 **Analysis**
 
 - One function at a time (section 4.2).
+- Checking a call (section 4.4) stops at 300 functions or 128 KB of code. It does not
+  follow calls through pointers, calls into other files, or a pointer that lies on the
+  stack while another function is called.
 - Decimal numbers are followed only for moves and whole-number conversion.
 - Calls through unknown pointers are reported, not resolved.
 - `summarize` is for small functions. It says so when it gives up.
 - Nothing here proves what a printer does. Only printing does.
 
-## 16. Planned, but not done
+## 16. Planned work: done and not done
 
 | Planned | Today |
 |---|---|
-| Keep answers between runs | Reused within one run only |
-| Fingerprint that includes the files | Covers the question only |
-| A "derived, not typed" test | Checked by reading |
-| Check A11 and A12 | Listed only |
+| Keep answers between runs | Done (section 12) |
+| Fingerprint that includes the files | Done (section 12) |
+| A "derived, not typed" test | Done for 21 of the 31 scripts (section 13) |
+| Mark answers that rely on unchecked calls, and a strict mode | Done (section 4.4) |
+| Check A11 and A12 | **Partly.** 15 calls proved, 6 unsafe, 85 not checked (section 4.4) |
+
+Known ways to get a wrong answer today:
+
+| Way | Is the answer marked? |
+|---|---|
+| A11 or A12 is false for a call that could not be checked | Yes, "not checked" |
+| A14 is false: a function gets a structure, and later another call gets the address of a field inside it. If the first function's code is not in the file, its write to that field can be missed | No. A14 is only listed. A test keeps an example (`interior`) |
+| A call gets the address of a structure or array that is really larger than it looks, and its code is not in the file | No. A14 is only listed |
+| A1: a called function doesn't keep a register that it should | No. A1 is only listed |
+| A3 to A10 or A13 is false | No. They are only listed |
+| A value taken out with `run()` is reported as a plain value | Only in the notes of `binq.py run`, not in `.why()` |
+
+Not done:
+
+- Looking into other files, such as Apple's libraries. This would check the most calls.
+- Following calls through pointers.
+- Fewer false alarms when checking calls.
