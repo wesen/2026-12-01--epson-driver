@@ -11733,3 +11733,58 @@ Its upload logs are complete, but the summary is missing.
 ### Technical details
 
 Job 11 SHA-256 starts with `9c9c7c6434cd3cf2`.
+
+## Step 167: Print our gray chart, and find why Print Layout lacks the printer
+
+### Prompt Context
+
+**User prompts (verbatim):** "i can't see the printer in epson print layout, I only see the "Capture only" printer", then "btw you can print the chart using our pipeline for now"
+
+**Assistant interpretation:** Explain the missing printer. Print our chart once.
+
+**Inferred user intent:** Measure our print now and Epson's later.
+
+### What I did
+
+- Looked at the Mac's printer entries without changing them.
+- Printed our neutral Advanced B&W chart once as job 12.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The densitometer needs large patches.
+
+### What worked
+
+Job 12: `completed-successfully`, 1 page reported, idle after 84.9 s.
+
+### What didn't work
+
+Epson's own print is not possible yet. The only entry with Epson's driver is our
+capture queue (`ET8550_Research`, `socket://127.0.0.1:19100`).
+`EPSON_ET_8550_Series_2` uses AirPrint. `EPSON_ET_8550_Series` no longer exists.
+
+### What I learned
+
+Print Layout probably lists only entries with Epson's driver. This is not proven.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+When and why `EPSON_ET_8550_Series` was removed is not known.
+
+### What should be done in the future
+
+Add an entry with Epson's driver, print the chart from Print Layout, compare.
+
+### Code review instructions
+
+Read `artifacts/density-chart/print-neutral/` in the binq worktree.
+
+### Technical details
+
+Job 12 SHA-256 starts with `b023877c87ce008b`.
