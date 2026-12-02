@@ -4221,3 +4221,41 @@ AppSocket listener and removed after its URI was checked.
   verified cleanup guard.
 - Review the evidence receipts named above: `listener-safety.txt`,
   `process-snapshot.txt`, `captures.txt`, and `cleanup.txt`.
+
+## Step 68: Prove the PIC-to-macOS ticket handoff
+
+Converted the PIC framework observation into a reproducible static check of
+the installed ARM64 framework binaries. This narrows the term “PIC” from a
+useful label to a verified control-flow boundary.
+
+### What I did
+
+- Added `scripts/32-analyze-pic-driver-bridge.py`. It disassembles only the
+  installed PICCommon and PIC3 arm64 slices and verifies the relevant
+  `PIC_SetToDriver` paths without launching an application or touching CUPS.
+- Added four fixture tests for the dispatcher and print-session requirements.
+  The verifier succeeded on the installed frameworks. The focused bridge
+  suite passed: `25 passed`.
+
+### What it proves
+
+- PICCommon's exported `PIC_SetToDriver` API invokes its local dispatcher;
+  that dispatcher fetches the selected PIC module from the framework table and
+  calls it indirectly.
+- PIC3's selected implementation calls
+  `CPICSetting::SyncPICDataWithPrintSessionData`, then
+  `CPICSetting::ResetPICDataResult`. It therefore transfers resolved PIC data
+  to macOS print-session/ticket data. It is not the ESC/P-R encoder.
+
+### Boundary
+
+- The remaining unobserved edge is ticket data into `rastertoescpII` and then
+  its ESC/P-R output. This result must not be used to equate an app cache ID,
+  a PIC value, or a ticket value with a raw printer-command byte.
+
+### Review
+
+- Run `python3 scripts/32-analyze-pic-driver-bridge.py` from the ticket root.
+- Run `uv run pytest tests/test_pic_driver_bridge_analysis.py
+  tests/test_epl_native_bridge_analysis.py tests/test_epl_capability_query.py
+  tests/test_epl_colorctl.py` from the repository root.

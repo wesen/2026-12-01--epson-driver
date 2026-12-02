@@ -14,6 +14,8 @@ RelatedFiles:
       Note: Builds the offline ARM64 ESC/P-R2 capture image.
     - Path: repo://containers/escpr2-capture/extract_linux_filter_input.c
       Note: Adapts retained CUPS raster input to the Linux Epson filter.
+    - Path: repo://tests/test_escpage_s04.py
+      Note: Locks down recovered S04 frame length, offsets, and CMY sign transform
     - Path: repo://tests/test_escprctl.py
       Note: |-
         Validates q-setq decoding and byte-local patching (commit c78ecce).
@@ -22,14 +24,14 @@ RelatedFiles:
       Note: Regression coverage for static CMY setter evidence
     - Path: repo://tests/test_macos_command_path.py
       Note: Validates the ET-8550 PPD-to-command-manager selector analysis
+    - Path: repo://tests/test_pic_driver_bridge_analysis.py
+      Note: Fixture coverage for PIC bridge evidence boundaries
+    - Path: repo://tools/escpage_s04.py
+      Note: Offline encoder/decoder for the statically recovered S04 ColorControl frame
     - Path: repo://tools/escprctl.py
       Note: |-
         Inspects and patches only observed q-setq controls (commit c78ecce).
         Decodes structural p-setq records for future CMY differential evidence
-    - Path: repo://tools/escpage_s04.py
-      Note: Offline encoder/decoder for the statically recovered S04 ColorControl frame
-    - Path: repo://tests/test_escpage_s04.py
-      Note: Locks down recovered S04 frame length, offsets, and CMY sign transform
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
       Note: Records Step 33 byte-level protocol results.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
@@ -42,12 +44,15 @@ RelatedFiles:
       Note: Reproducible ET-8550 PPD, machine bundle, and ESC/P-R Lv5 selection trace
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/29-analyze-et8550-print-quality.py
       Note: Reproducible selected q-setq setter trace from the installed ARM64 driver
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py
+      Note: Read-only verifier for PIC-to-macOS print-session handoff
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -300,6 +305,17 @@ quality against the current printer's range before putting the selected result
 into PIC data. `scripts/30-analyze-epl-native-bridge.py` reproducibly checks
 those calls and assignments. PIC data is still an intermediate interface, not
 an ESC/P-R record, so a dynamic trace is required to recover numeric mappings.
+
+The installed ARM64 PIC frameworks establish the next handoff precisely.
+PICCommon's public `PIC_SetToDriver` dispatcher selects a PIC module through
+its framework table. The selected PIC3 implementation calls
+`CPICSetting::SyncPICDataWithPrintSessionData` and then
+`ResetPICDataResult`; it does not invoke an ESC/P-R writer. Thus PIC converts
+resolved app settings into macOS print-session/ticket state, from which the
+separate `rastertoescpII` stage later consumes configuration. The reproducible
+read-only verifier `scripts/32-analyze-pic-driver-bridge.py` checks both
+frameworks. This proves the interface boundary, but not a complete ticket or
+any printer-language byte mapping.
 
 ### Dynamic, non-printing Print Layout capability query
 

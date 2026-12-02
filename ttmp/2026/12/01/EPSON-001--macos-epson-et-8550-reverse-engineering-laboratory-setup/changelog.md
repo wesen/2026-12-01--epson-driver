@@ -540,3 +540,12 @@ Reconfirm local-only native filter capture boundary
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Step 67 records the PIC API discovery and bounded no-stream capture
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Loopback-only native stream capture harness
+
+## 2026-12-01
+
+Verify PIC-to-macOS ticket handoff
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tests/test_pic_driver_bridge_analysis.py — Unit tests for dispatcher and ticket-sync evidence
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — Reproducible PICCommon/PIC3 static bridge verifier
