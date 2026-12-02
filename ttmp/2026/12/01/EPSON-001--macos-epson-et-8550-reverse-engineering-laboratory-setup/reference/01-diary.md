@@ -10060,3 +10060,76 @@ A subsequent read-only IPP check after cancellation reported the printer
 idle, `printer-state-reasons=none`, and zero queued jobs. This is not proof
 that a later feed will succeed. Physical sheet and reload feedback remain
 pending.
+
+## Step 144: Verify a normal AirPrint after reloading paper
+
+After canceling the waiting job, the user reloaded cassette 2 and reported
+that the paper-out message cleared. I retried the same ordinary image through
+AirPrint, and the user confirmed that a Letter page printed.
+
+### Prompt Context
+
+**User feedback (verbatim):** "No sheet came out" for the canceled job;
+"Paper-out message cleared" after reloading; and "ncie it works and looks reasonably decent. it has some faint horizontal white lines from time to time" for the retry.
+
+### What I did
+
+- Checked the printer's active jobs after reloading: none.
+- Submitted the same ordinary `profile.jpg` through
+  `EPSON_ET_8550_Series_2` as CUPS job 2949, Letter/plain/main tray.
+- Observed the user report that the printer was printing, then checked that
+  CUPS returned to idle and listed 2949 among completed jobs.
+- Queried printer completed jobs: job 2 had the matching AirPrint title and
+  `completed` / `completed-successfully`; job 1 was the previously canceled
+  AirPrint attempt. The user confirmed a physical page and described its look.
+
+### Why
+
+The user requested a normal Apple-path control to determine whether the
+printer could feed paper and print independently of experimental native jobs.
+
+### What worked
+
+The physical Letter image printed through AirPrint and looked reasonably
+decent to the user. Both CUPS and printer job state agreed it completed.
+Cassette 2 fed paper after reloading.
+
+### What didn't work
+
+The user saw occasional faint horizontal white lines. The observation does
+not establish whether nozzles, feed alignment, media, driver settings or
+another cause is responsible. No maintenance or cleaning was run.
+
+### What I learned
+
+The earlier printer impression counter of 1 on canceled job 1 did not mean a
+sheet emerged: the user reported none. Physical observation and job counters
+must remain distinct evidence. The successful control does not validate the
+experimental ESC/P-R2 Letter stream.
+
+### What was tricky to build
+
+The printer renumbered jobs after power cycles; the matching AirPrint title,
+CUPS job ID and time distinguish the completed retry from the canceled job.
+
+### What warrants a second pair of eyes
+
+If the white lines persist, inspect a nozzle-check pattern and compare it to
+Epson's expected pattern before choosing a maintenance action.
+
+### What should be done in the future
+
+Keep the normal path as a control while investigating native Letter behavior
+and any repeatable banding. Do not infer color accuracy from this observation.
+
+### Code review instructions
+
+Review `artifacts/normal-airprint-test/20261202-04/submission.txt`,
+`completed-printer-jobs.txt`, and `20261202-reloaded-active/`.
+
+### Technical details
+
+CUPS job `EPSON_ET_8550_Series_2-2949` was submitted using
+`12-airprint-image.py --submit`; printer job 2 reported completed successfully.
+The canceled printer job 1 was separately reported by the user as producing
+no sheet despite its impression counter.

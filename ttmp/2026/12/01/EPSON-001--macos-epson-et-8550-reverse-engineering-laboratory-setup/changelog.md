@@ -982,3 +982,7 @@ Record printer power interruption and normal AirPrint control job
 ## 2026-12-02
 
 Investigate cassette 2 paper-out prompt and cancel waiting AirPrint job
+
+## 2026-12-02
+
+Verify physical Letter AirPrint after reloading cassette 2
