@@ -44,13 +44,13 @@ def test_validate_then_submit_only_when_requested(tmp_path, monkeypatch):
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(calls) == 3 and "-f" not in calls[1]
     assert calls[2][calls[2].index("-f") + 1] == str(stream)
-    assert calls[2][-1].endswith("print-escpr-letter.test")
+    assert calls[2][-1].endswith("print-escpr.test")
     assert "physical output unverified" in receipt["submission"]
 
 
 @pytest.mark.parametrize("failure,expected_calls,field", [
     ("validate-escpr.test", 1, "validation"),
-    ("print-escpr-letter.test", 2, "submission"),
+    ("print-escpr.test", 2, "submission"),
 ])
 def test_failure_preserves_receipt_and_does_not_retry(tmp_path, monkeypatch, failure, expected_calls, field):
     ipptool, log = fake_ipptool(tmp_path, monkeypatch, failure=failure)
@@ -71,6 +71,8 @@ def test_rejects_empty_stream_and_bad_uri_before_invoking_ipp(tmp_path):
     stream.write_bytes(b"data")
     with pytest.raises(ValueError, match="printer URI"):
         send(stream, tmp_path / "out", "http://printer.local/ipp/print")
+    with pytest.raises(ValueError, match="unsupported IPP media"):
+        send(stream, tmp_path / "out", "ipp://printer.local/ipp/print", media="invented-size")
     assert not (tmp_path / "out").exists()
 
 
@@ -123,7 +125,8 @@ def test_real_ipptool_sends_validate_then_print_to_loopback(tmp_path):
         stream = tmp_path / "job.escpr"
         payload = b"test-native-escpr-data"
         stream.write_bytes(payload)
-        send(stream, tmp_path / "output", f"ipp://127.0.0.1:{server.server_port}/ipp/print", submit=True)
+        send(stream, tmp_path / "output", f"ipp://127.0.0.1:{server.server_port}/ipp/print", submit=True,
+             media="na_index-4x6_4x6in")
     finally:
         server.shutdown()
         worker.join()
@@ -133,3 +136,5 @@ def test_real_ipptool_sends_validate_then_print_to_loopback(tmp_path):
     assert requests[1].endswith(payload)
     assert b"application/vnd.epson.escpr" in requests[0]
     assert b"application/vnd.epson.escpr" in requests[1]
+    assert b"na_index-4x6_4x6in" in requests[0]
+    assert b"na_index-4x6_4x6in" in requests[1]

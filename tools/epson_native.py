@@ -19,6 +19,8 @@ IMAGE = ROOT / "tools" / "escpr_image.py"
 CAPTURE = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" / "scripts" / "22-capture-linux-escpr2.sh"
 MEDIA_TYPES = ("PLAIN_DRAFT", "PLAIN_NORMAL", "PLAIN_HIGH", "SFINE_HIGH", "PMMATT_NORMAL", "PMMATT_HIGH", "PLATINA_NORMAL", "PLATINA_HIGH", "PMPHOTO_HIGH", "PSGLOS_HIGH", "LCPP_HIGH", "VELVET_FINE_HIGH")
 INPUT_SLOTS = ("RearPaperFeed", "Upper", "Lower", "Rear", "DiskTray", "Auto")
+PAGE_SIZES = {"Letter": (5952, 7752, "na_letter_8.5x11in"),
+              "T4X6FULL": (2880, 4320, "na_index-4x6_4x6in")}
 
 
 def adjustment(value: int, name: str) -> int:
@@ -37,7 +39,8 @@ def resolve_cmy_mode(local: tuple[int, int, int], native: tuple[int, int, int]) 
 def build(input_file: Path, evidence: Path, brightness: int, contrast: int, saturation: int,
           cyan: int = 0, magenta: int = 0, yellow: int = 0, shadows: int = 0, highlights: int = 0,
           native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0,
-          abwp: dict[str, int] | None = None, abw_raster: str = 'color') -> Path:
+          abwp: dict[str, int] | None = None, abw_raster: str = 'color', page_size: str = 'Letter',
+          inset_mm: float = 0) -> Path:
     for name, value in {"brightness": brightness, "contrast": contrast, "saturation": saturation}.items():
         adjustment(value, name)
     raw = evidence / "filter-input.rgb"
@@ -56,6 +59,9 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
         validate_abwp_options(**abwp)
         if evidence.exists():
             raise FileExistsError(f'B&W evidence directory already exists: {evidence}; choose a new directory')
+    if page_size not in PAGE_SIZES:
+        raise ValueError(f'unsupported page size: {page_size}')
+    width, height, _ = PAGE_SIZES[page_size]
     if any(local.values()):
         adjusted = evidence / "local-adjusted.png"
         normalized = evidence / "local-source-srgb.png"
@@ -68,8 +74,9 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
         adjusted = evidence / 'abwp-grayscale-source.png'
         adjusted.parent.mkdir(parents=True, exist_ok=True)
         ImageOps.grayscale(image).convert('RGB').save(adjusted)
-    subprocess.run([sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw)], check=True)
-    env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed")}
+    subprocess.run([sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw),
+                    "--width", str(width), "--height", str(height), "--inset-mm", str(inset_mm)], check=True)
+    env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed"), "EPS_PAGE_SIZE": page_size}
     subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)
     stream = output / "output.escpr"
     if any(native.values()):
@@ -94,6 +101,8 @@ def main() -> int:
     parser.add_argument("--saturation", type=int, default=0)
     parser.add_argument("--media-type", choices=MEDIA_TYPES, default="PMMATT_HIGH")
     parser.add_argument("--input-slot", choices=INPUT_SLOTS, default="RearPaperFeed")
+    parser.add_argument("--page-size", choices=PAGE_SIZES, default="Letter", help="output paper size; T4X6FULL is borderless 4x6 inches")
+    parser.add_argument("--inset-mm", type=float, default=0, help="inset image inside raster to reduce edge cropping")
     for name in ("cyan", "magenta", "yellow", "shadows", "highlights"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local image adjustment (-25..25)")
     parser.add_argument("--native-cyan", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
@@ -121,16 +130,18 @@ def main() -> int:
         os.environ["EPS_INPUT_SLOT"] = args.input_slot
         stream = build(args.input, args.evidence, args.brightness, args.contrast, args.saturation,
                        args.cyan, args.magenta, args.yellow, args.shadows, args.highlights,
-                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster)
+                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster, page_size=args.page_size, inset_mm=args.inset_mm)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     result = {"stream": str(stream), "submission": "not submitted",
+              "page_size": args.page_size, "inset_mm": args.inset_mm,
               "bw_mode": f"experimental native candidate; {args.abw_raster} raster" if args.experimental_abw else "not requested",
               "cmy_mode": resolve_cmy_mode((args.cyan, args.magenta, args.yellow),
                                            (args.native_cyan, args.native_magenta, args.native_yellow))}
     if args.validate_printer or args.confirm_submit:
         try:
-            result["ipp"] = send(stream, args.evidence / "submission", args.printer_uri, submit=args.confirm_submit)
+            result["ipp"] = send(stream, args.evidence / "submission", args.printer_uri, submit=args.confirm_submit,
+                                 media=PAGE_SIZES[args.page_size][2])
         except (ValueError, OSError, subprocess.CalledProcessError) as exc:
             parser.exit(1, f"IPP operation failed: {exc}; inspect {args.evidence / 'submission'} for details\n")
         result["submission"] = result["ipp"]["submission"]

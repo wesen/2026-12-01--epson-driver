@@ -65,6 +65,7 @@ RelatedFiles:
         Step 44 explicit native p-setq CMY mode.
         experimental image-to-B&W candidate workflow
         explicit B&W color and grayscale raster comparisons
+        4x6 native image workflow and paper geometry
     - Path: repo://tools/epson_submit.py
       Note: |-
         portable native IPP validation and submission
@@ -173,6 +174,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8733,3 +8735,164 @@ The image was built with `docker build --platform linux/amd64`; the capture
 used `EPS_DOCKER_IMAGE=epson-escpr2-capture:amd64` and the saved raw input
 from `artifacts/native-portability-validation/20261201-01/filter-input.rgb`.
 Docker reported the host/image architecture mismatch and ran via QEMU.
+
+## Step 128: Add 4×6 photo support and submit a baseline chart
+
+The user restarted the printer and reported glossy 4×6 paper in the rear
+feeder. I finished the interrupted photo-size implementation, validated the
+printer's current state and IPP attributes, and submitted one color chart.
+
+### Prompt Context
+
+**User prompts (verbatim):** "printer is ready, there's glossy 4x6 in the back feeder and a4 plain paper in the cassette" and "i restarted the printer in case it was stuck or so".
+
+The active goal is the Linux Print Layout-like CLI. The user also asked whether
+we should try a real print; a single color baseline precedes B&W experiments.
+
+### What I did
+
+- Resumed the interrupted 4×6 changes in `tools/epson_native.py`, script 22,
+  `tools/epson_submit.py`, the IPP test definitions and their tests.
+- Added `T4X6FULL` at 2880×4320 pixels, 720 dpi, with IPP media
+  `na_index-4x6_4x6in`. The pinned Linux PPD identifies this as 4×6 borderless;
+  the Epson filter source recognizes its `T` prefix as borderless.
+- Queried the printer after restart: idle, accepting jobs, queue count 0;
+  its media-supported response includes `na_index-4x6_4x6in`.
+- Built `upstream/gutenprint/samples/profile.jpg` with `PMPHOTO_HIGH`,
+  `RearPaperFeed`, `T4X6FULL`, and neutral adjustments in an offline container.
+- Ran a nonprinting 4×6 IPP Validate-Job, then submitted exactly one color
+  test chart using the native ESC/P-R2 stream.
+
+### Why
+
+The prior native path assumed Letter, while the available glossy paper is 4×6.
+The color chart gives a physical baseline before interpreting an experimental
+B&W stream or attributing an issue to a particular adjustment.
+
+### What worked
+
+Twenty-three focused tests passed, including a real `ipptool` exchange with a
+loopback-only test server. The offline stream is 13,737,893 bytes, SHA-256
+`073852782c3fa345273e4451d0fd7c0f74674f614f5496b7d8c2eb9964e79d33`;
+its `q-setq` reports media ID 11, print quality 2 and neutral adjustments.
+The printer accepted Validate-Job and Print-Job with `successful-ok`, returned
+job ID 1 and URI `ipps://EPSON5ADBED.local.:631/jobs/1`, and reported
+`processing` / `job-printing` with impressions completed 0 at the last check.
+
+### What didn't work
+
+The physical result is not yet confirmed. The source chart is untagged and
+the pipeline assumes sRGB; actual paper type, borderless expansion, color
+fidelity and printer-side handling require observation. Existing upstream
+filter compiler warnings appeared again. No B&W job was submitted.
+
+### What I learned
+
+The reboot cleared the previously listed CUPS job and the printer reported
+idle and accepting jobs before the test. IPP acceptance means the printer
+accepted the data, not that paper was pulled or output was correct.
+
+### What was tricky to build
+
+The native raster dimensions, Linux filter paper name and IPP media keyword
+must agree. The capture script checks the input's exact byte length against
+the selected geometry; validation and printing use the same IPP media value.
+
+### What warrants a second pair of eyes
+
+Confirm which physical feeder was used, whether the chart completed, and its
+appearance. Check the job's final IPP state before attempting any other job.
+
+### What should be done in the future
+
+Record the user's physical assessment and final job state; investigate any
+paper or output issue before testing the experimental B&W candidate.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_native.py tests/test_epson_submit.py tests/test_capture_linux_portability.py tests/test_escpr_image.py -q`.
+Review ignored evidence under `artifacts/physical-photo-test/20261202-01/`.
+
+### Technical details
+
+The direct IPP receipt and verbose responses are under `submission/`; the
+earlier nonprinting validation is in `validate/`. Three Get-Job-Attributes
+snapshots showed processing / job-printing and zero completed impressions.
+The builder uses the PPD's page size and source names, while the IPP media
+keyword identifies physical size; physical borderless output is unverified.
+
+## Step 129: Record the physical chart and add an inset
+
+The printer completed the first 4×6 color test, and the user supplied a photo
+and described edge cropping. I traced the borderless geometry and added a
+configurable inset for a controlled follow-up; its physical result remains
+unverified.
+
+### Prompt Context
+
+**User prompts (verbatim):** "looks good"; "cutoff at the bottom though, and margin on the right and top and left inconsistent"; "like it says 00% not 100% at the bottom left, the squares are cutoff at bottom"; and "the black blob is prob jsut because i haven't printer in a while".
+
+### What I did
+
+- Saved the supplied photo in ignored local evidence at
+  `artifacts/physical-photo-test/20261202-01/print-photo.jpg`.
+- Checked the final saved IPP status: completed, completed-successfully, one
+  impression completed. The user confirmed the glossy chart physically printed.
+- Compared the photo with `upstream/gutenprint/samples/profile.jpg`: the top
+  title, portions of the side labels and the lower chart are clipped. There is
+  also a localized dark smear across the yellow patches.
+- Added `--inset-mm` to the native image path, calculated at 720 dpi, with
+  validation and tests. A 5 mm inset is 142 pixels on each raster edge.
+- Checked Epson's filter source: its borderless printable raster is 3024×4544
+  for the 2880×4320 page and it scales the input to that larger area.
+- Checked framing: `set_pips_parameter` reads the total-page byte and the page
+  loop reads a second page-number byte. The two-byte prefix is intentional.
+
+### Why
+
+The borderless expansion can move edge content off the sheet. An inset offers
+an adjustable controlled test while retaining the existing edge-to-edge mode.
+
+### What worked
+
+The physical print demonstrated that the color ESC/P-R2 job was accepted and
+printed. Twenty-eight focused tests passed with loopback access. The user
+reported the colors looked good, subject to the visible layout defects.
+
+### What didn't work
+
+The original chart was clipped and margins were uneven. The cause of the
+localized smear cannot be established from the photograph alone. The sandbox
+blocked a loopback test and Docker socket access on the first attempt; the
+same operations were retried with the required local access.
+
+### What I learned
+
+IPP success is corroborated by a real print, but it does not establish accurate
+placement or calibrated color. Epson's documented-in-source expansion is a
+plausible explanation for the edge loss, not proof of its entire cause.
+
+### What was tricky to build
+
+The inset is applied before the driver's expansion; it is not a promise of a
+5 mm physical margin. Centered aspect-ratio fitting and printer alignment can
+also affect the resulting margins. The source photograph has perspective, so
+it cannot establish precise physical measurements.
+
+### What warrants a second pair of eyes
+
+Inspect a new physical sheet for complete labels, margin symmetry and any
+repeated smear. Separate a recurring mechanical mark from image placement.
+
+### What should be done in the future
+
+Run the prepared inset chart after another glossy sheet is confirmed loaded;
+measure margins if they remain uneven. Only then move to B&W experiments.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_native.py tests/test_epson_submit.py tests/test_capture_linux_portability.py tests/test_escpr_image.py -q` with loopback access. Inspect `tools/escpr_image.py` and `tools/epson_native.py` for the inset calculation and CLI plumbing.
+
+### Technical details
+
+The first job's final status is preserved in `artifacts/physical-photo-test/20261202-01/submission/job-status-4.txt`. The filter output `j-setj` reports paper 2880×4320, printable area 3024×4544, and signed margin fields -84 and -72. These values and the source scaling make overspray a testable hypothesis, not a measured print offset. The second build uses `--page-size T4X6FULL --media-type PMPHOTO_HIGH --input-slot RearPaperFeed --inset-mm 5` and the separate evidence directory `artifacts/physical-photo-test/20261202-02/`.

@@ -31,6 +31,25 @@ def test_native_input_composites_transparency_on_white(tmp_path):
     assert destination.read_bytes()[2:] == b"\xff" * 12
 
 
+def test_inset_preserves_image_and_creates_white_border(tmp_path):
+    source, destination = tmp_path / "red.png", tmp_path / "filter.rgb"
+    Image.new("RGB", (2, 2), (255, 0, 0)).save(source)
+    result = module.render_filter_input(source, destination, 10, 10, inset_mm=2 * 25.4 / 720)
+    pixels = Image.frombytes("RGB", (10, 10), destination.read_bytes()[2:])
+    assert result["inset_pixels"] == 2
+    assert pixels.getbbox() == (0, 0, 10, 10)
+    assert pixels.getpixel((1, 5)) == (255, 255, 255)
+    assert pixels.getpixel((2, 5)) == (255, 0, 0)
+    assert pixels.getpixel((7, 5)) == (255, 0, 0)
+    assert pixels.getpixel((8, 5)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize("inset", [-1, float('nan'), float('inf'), 1])
+def test_invalid_inset_rejected(tmp_path, inset):
+    with pytest.raises(ValueError, match="inset"):
+        module.render_filter_input(tmp_path / "unused", tmp_path / "out", 10, 10, inset_mm=inset)
+
+
 def test_native_input_converts_embedded_rgb_profile_to_srgb(tmp_path):
     source, destination = tmp_path / "tagged.png", tmp_path / "filter.rgb"
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

@@ -922,3 +922,11 @@ Add explicit grayscale raster candidate and record printer status
 ## 2026-12-02
 
 Validate pinned Epson filter under emulated x86-64 Linux against ARM64 output
+
+## 2026-12-02
+
+Add 4x6 borderless native workflow and submit one real color baseline chart
+
+## 2026-12-02
+
+Record successful physical 4x6 color test, cropping, and add adjustable raster inset

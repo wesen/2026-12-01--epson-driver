@@ -9,6 +9,7 @@
   ATTR mimeMediaType document-format application/vnd.epson.escpr
   GROUP job-attributes-tag
   ATTR integer copies 1
+  ATTR keyword media $media
   STATUS successful-ok
   STATUS successful-ok-ignored-or-substituted-attributes
 }

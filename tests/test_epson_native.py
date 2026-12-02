@@ -110,3 +110,27 @@ def test_grayscale_raster_requires_abwp_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(module.subprocess, 'run', lambda *a, **k: pytest.fail('must reject before building'))
     with pytest.raises(ValueError, match='requires experimental'):
         module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, abw_raster='grayscale')
+
+
+def test_borderless_photo_geometry_is_passed_to_renderer_and_filter(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(module.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
+    module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, page_size='T4X6FULL', inset_mm=5)
+    assert calls[0][0][-6:] == ['--width', '2880', '--height', '4320', '--inset-mm', '5']
+    assert calls[1][1]['env']['EPS_PAGE_SIZE'] == 'T4X6FULL'
+
+
+def test_photo_cli_submits_matching_ipp_media(tmp_path, monkeypatch, capsys):
+    captured = {}
+    monkeypatch.setattr(sys, 'argv', ['epson_native', '--input', 'photo.jpg', '--evidence', str(tmp_path),
+                                     '--page-size', 'T4X6FULL', '--printer-uri', 'ipp://printer/ipp/print',
+                                     '--confirm-submit'])
+    monkeypatch.setattr(module, 'build', lambda *a, **k: tmp_path / 'job.escpr')
+    def fake_send(*args, **kwargs):
+        captured.update(kwargs)
+        return {'submission': 'accepted'}
+    monkeypatch.setattr(module, 'send', fake_send)
+    assert module.main() == 0
+    assert captured['media'] == 'na_index-4x6_4x6in'
+    assert captured['submit'] is True
+    assert 'T4X6FULL' in capsys.readouterr().out

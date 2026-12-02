@@ -35,6 +35,12 @@ CONTRAST=${4:-0}
 SATURATION=${5:-0}
 MEDIA_TYPE=${EPS_MEDIA_TYPE:-PMMATT_HIGH}
 INPUT_SLOT=${EPS_INPUT_SLOT:-RearPaperFeed}
+PAGE_SIZE=${EPS_PAGE_SIZE:-Letter}
+case "$PAGE_SIZE" in
+  Letter) WIDTH=5952; HEIGHT=7752 ;;
+  T4X6FULL) WIDTH=2880; HEIGHT=4320 ;;
+  *) printf '%s\n' "unsupported page size: $PAGE_SIZE" >&2; exit 64 ;;
+esac
 [[ -f "$INPUT" && -f "$EXTRACTOR" && -d "$SOURCE" ]] || { printf '%s\n' "missing input, source, or extractor" >&2; exit 66; }
 [[ "$INPUT" == "$REPO_ROOT"/* && "$EVIDENCE" == "$REPO_ROOT"/* ]] || { printf '%s\n' "input and evidence must be inside the repository" >&2; exit 64; }
 for value in "$BRIGHTNESS" "$CONTRAST" "$SATURATION"; do
@@ -57,6 +63,9 @@ mkdir -p "$EVIDENCE"
   --env SATURATION="$SATURATION" \
   --env MEDIA_TYPE="$MEDIA_TYPE" \
   --env INPUT_SLOT="$INPUT_SLOT" \
+  --env PAGE_SIZE="$PAGE_SIZE" \
+  --env WIDTH="$WIDTH" \
+  --env HEIGHT="$HEIGHT" \
   "$IMAGE" bash -lc '
     set -euo pipefail
     cp -a /work/upstream/epson-inkjet-printer-escpr2 /tmp/escpr2
@@ -70,11 +79,13 @@ mkdir -p "$EVIDENCE"
     gcc -Wall -Wextra -O2 -o /tmp/extract-linux-filter-input \
       /work/containers/escpr2-capture/extract_linux_filter_input.c -lcupsimage -lcups
     if [[ "$RAW_INPUT" == 1 ]]; then
+      expected=$((2 + WIDTH * HEIGHT * 3))
+      [[ $(wc -c < "$INPUT") -eq "$expected" ]] || { echo "raw input size does not match page geometry" >&2; exit 65; }
       cp "$INPUT" "$EVIDENCE/filter-input.rgb"
     else
       /tmp/extract-linux-filter-input "$INPUT" > "$EVIDENCE/filter-input.rgb"
     fi
-    src/epson-escpr2 "EPSON ET-8550 Series" 5952 7752 720 COLOR Letter "$MEDIA_TYPE" None "$INPUT_SLOT" \
+    src/epson-escpr2 "EPSON ET-8550 Series" "$WIDTH" "$HEIGHT" 720 COLOR "$PAGE_SIZE" "$MEDIA_TYPE" None "$INPUT_SLOT" \
       "$BRIGHTNESS" "$CONTRAST" "$SATURATION" Off \
       3 16 0 \
       < "$EVIDENCE/filter-input.rgb" > "$EVIDENCE/output.escpr"

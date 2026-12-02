@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate or submit an existing Letter ESC/P-R2 stream over IPP."""
+"""Validate or submit an existing ESC/P-R2 stream over IPP."""
 from __future__ import annotations
 
 import argparse
@@ -12,10 +12,11 @@ from urllib.parse import urlsplit
 
 TESTS = Path(__file__).resolve().parent / "ipp-tests"
 MIME = "application/vnd.epson.escpr"
+MEDIA = ("na_letter_8.5x11in", "na_index-4x6_4x6in")
 
 
 def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False,
-         ipptool: str = "ipptool") -> dict:
+         ipptool: str = "ipptool", media: str = "na_letter_8.5x11in") -> dict:
     """Validate the job ticket, optionally submitting the supplied stream.
 
     IPP Validate-Job validates attributes only; it does not inspect stream bytes.
@@ -25,6 +26,8 @@ def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False
         raise ValueError("printer URI must be an ipp:// or ipps:// URI without credentials")
     if not stream.is_file() or stream.stat().st_size == 0:
         raise ValueError("stream must be a nonempty file")
+    if media not in MEDIA:
+        raise ValueError(f"unsupported IPP media: {media}")
     # An existing receipt may describe a Print-Job whose outcome is unknown.
     # Refuse to overwrite it or its logs with another operation.
     evidence.mkdir(parents=True, exist_ok=False)
@@ -32,7 +35,7 @@ def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False
     with stream.open("rb") as source:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
-    receipt = {"printer_uri": printer_uri, "document_format": MIME, "sha256": digest.hexdigest(),
+    receipt = {"printer_uri": printer_uri, "document_format": MIME, "media": media, "sha256": digest.hexdigest(),
                "validation": "not attempted", "submission": "not attempted"}
     receipt_path = evidence / "submission.json"
 
@@ -40,7 +43,7 @@ def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False
         receipt_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
     def run(test: str, output: str, *, include_file: bool):
-        command = [ipptool, "-tv", "-L", "-T", "30"]
+        command = [ipptool, "-tv", "-L", "-T", "30", "-d", f"media={media}"]
         if include_file:
             command.extend(["-f", str(stream.resolve())])
         command.extend([printer_uri, str(TESTS / test)])
@@ -58,7 +61,7 @@ def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False
     record()
     if submit:
         try:
-            run("print-escpr-letter.test", "print-job.txt", include_file=True)
+            run("print-escpr.test", "print-job.txt", include_file=True)
         except (OSError, subprocess.CalledProcessError):
             receipt["submission"] = "failed or outcome unknown; inspect print-job.txt before retrying"
             record()
@@ -74,9 +77,10 @@ def main() -> int:
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--printer-uri", default=os.environ.get("EPS_PRINTER_URI"), required=not os.environ.get("EPS_PRINTER_URI"))
     parser.add_argument("--confirm-submit", action="store_true")
+    parser.add_argument("--media", choices=MEDIA, default=MEDIA[0])
     args = parser.parse_args()
     try:
-        result = send(args.stream, args.evidence, args.printer_uri, submit=args.confirm_submit)
+        result = send(args.stream, args.evidence, args.printer_uri, submit=args.confirm_submit, media=args.media)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"IPP operation failed: {exc}; inspect {args.evidence} for details\n")
     print(json.dumps(result, sort_keys=True))

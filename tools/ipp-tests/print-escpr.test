@@ -1,5 +1,5 @@
 {
-  NAME "Print ESC/P-R2 Letter job"
+  NAME "Print ESC/P-R2 job"
   OPERATION Print-Job
   GROUP operation-attributes-tag
   ATTR charset attributes-charset utf-8
@@ -9,7 +9,7 @@
   ATTR mimeMediaType document-format application/vnd.epson.escpr
   GROUP job-attributes-tag
   ATTR integer copies 1
-  ATTR keyword media na_letter_8.5x11in
+  ATTR keyword media $media
   FILE $filename
   STATUS successful-ok
   STATUS successful-ok-ignored-or-substituted-attributes
