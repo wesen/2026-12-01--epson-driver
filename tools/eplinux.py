@@ -182,7 +182,7 @@ def paper_geometry(ppd: Path, page_size: str) -> dict[str, object] | None:
             "note": "PPD geometry; physical borderless expansion and positioning are not verified"}
 
 
-def layout_fit(input_file: Path, ppd: Path, page_size: str) -> dict[str, object]:
+def layout_fit(input_file: Path, ppd: Path, page_size: str, sizing: str = "fit") -> dict[str, object]:
     """Calculate centered aspect-preserving placement in PPD coordinates."""
     geometry = paper_geometry(ppd, page_size)
     if geometry is None:
@@ -193,23 +193,25 @@ def layout_fit(input_file: Path, ppd: Path, page_size: str) -> dict[str, object]
     left, bottom, right, top = geometry["imageable_bounds"]
     if width <= 0 or height <= 0 or right <= left or top <= bottom:
         raise ValueError("invalid image or imageable dimensions")
-    scale = min((right - left) / width, (top - bottom) / height)
+    if sizing not in {"fit", "fill"}:
+        raise ValueError("sizing must be fit or fill")
+    scale = (min if sizing == "fit" else max)((right - left) / width, (top - bottom) / height)
     placed_width, placed_height = width * scale, height * scale
     x = left + (right - left - placed_width) / 2
     y = bottom + (top - bottom - placed_height) / 2
-    return {"input": str(input_file), "page_size": page_size, "geometry": geometry,
+    return {"input": str(input_file), "page_size": page_size, "sizing": sizing, "geometry": geometry,
             "image_pixels": [width, height], "placement_points": [x, y, placed_width, placed_height],
             "coordinate_system": "PPD points, origin at bottom left",
             "limitation": "calculation only; no page is rendered or submitted"}
 
 
-def render_page(input_file: Path, output_file: Path, ppd: Path, page_size: str, dpi: int) -> dict[str, object]:
+def render_page(input_file: Path, output_file: Path, ppd: Path, page_size: str, dpi: int, sizing: str = "fit") -> dict[str, object]:
     """Render the calculated fit as an RGB PNG page for inspection."""
     if not 36 <= dpi <= 1200:
         raise ValueError("dpi must be between 36 and 1200")
     if output_file.suffix.lower() != ".png":
         raise ValueError("page output must be PNG")
-    layout = layout_fit(input_file, ppd, page_size)
+    layout = layout_fit(input_file, ppd, page_size, sizing)
     page_width, page_height = layout["geometry"]["paper_size"]
     x, y, width, height = layout["placement_points"]
     page_size_px = (round(page_width * dpi / 72), round(page_height * dpi / 72))
@@ -219,10 +221,20 @@ def render_page(input_file: Path, output_file: Path, ppd: Path, page_size: str, 
         profile = source.info.get("icc_profile")
         photo = ImageOps.exif_transpose(source).convert("RGB")
         target = (max(1, round(width * dpi / 72)), max(1, round(height * dpi / 72)))
+        if target[0] * target[1] > 100_000_000:
+            raise ValueError("resized image exceeds supported pixel count")
         photo = photo.resize(target, Image.Resampling.LANCZOS)
     page = Image.new("RGB", page_size_px, "white")
     origin = (round(x * dpi / 72), round((page_height - y - height) * dpi / 72))
-    page.paste(photo, origin)
+    if sizing == "fill":
+        left, bottom, right, top = layout["geometry"]["imageable_bounds"]
+        bounds = (round(left * dpi / 72), round((page_height - top) * dpi / 72),
+                  round(right * dpi / 72), round((page_height - bottom) * dpi / 72))
+        crop = photo.crop((bounds[0] - origin[0], bounds[1] - origin[1],
+                           bounds[2] - origin[0], bounds[3] - origin[1]))
+        page.paste(crop, bounds[:2])
+    else:
+        page.paste(photo, origin)
     output_file.parent.mkdir(parents=True, exist_ok=True)
     page.save(output_file, dpi=(dpi, dpi), icc_profile=profile)
     return {**layout, "output": str(output_file), "dpi": dpi, "page_pixels": list(page_size_px),
@@ -284,6 +296,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--ppd", type=Path, help="optional Linux Epson PPD used to validate --set values")
     result.add_argument("--page-size", help="PPD page-size choice for layout")
     result.add_argument("--dpi", type=int, default=300, help="page image resolution")
+    result.add_argument("--sizing", choices=("fit", "fill"), default="fit", help="fit the whole image or fill and crop")
     result.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE")
     result.add_argument("--confirm-submit", action="store_true")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
@@ -309,11 +322,11 @@ def main() -> int:
         elif args.command == "layout":
             if args.input is None or args.ppd is None or args.page_size is None:
                 parser().error("layout requires --input, --ppd and --page-size")
-            output = layout_fit(args.input, args.ppd, args.page_size)
+            output = layout_fit(args.input, args.ppd, args.page_size, args.sizing)
         elif args.command == "page":
             if args.input is None or args.output is None or args.ppd is None or args.page_size is None:
                 parser().error("page requires --input, --output, --ppd and --page-size")
-            output = render_page(args.input, args.output, args.ppd, args.page_size, args.dpi)
+            output = render_page(args.input, args.output, args.ppd, args.page_size, args.dpi, args.sizing)
         else:
             if args.input is None:
                 parser().error(f"{args.command} requires --input")

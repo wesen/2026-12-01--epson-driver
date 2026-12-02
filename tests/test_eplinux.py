@@ -136,6 +136,18 @@ def test_render_page_places_image_and_preserves_profile(tmp_path):
     assert result["image_origin_pixels"][0] == 8
 
 
+def test_fill_crops_photo_to_imageable_area_without_painting_margins(tmp_path):
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    source, output = tmp_path / "wide.png", tmp_path / "page.png"
+    Image.new("RGB", (200, 100), "red").save(source)
+    result = eplinux.render_page(source, output, ppd, "4X6FULL", 72, "fill")
+    with Image.open(output) as page:
+        assert page.getpixel((0, 216)) == (255, 255, 255)
+        assert page.getpixel((9, 216)) == (255, 0, 0)
+        assert page.getpixel((278, 216)) == (255, 0, 0)
+    assert result["sizing"] == "fill"
+
+
 def test_matching_uses_embedded_profile_and_explicit_override(tmp_path):
     from PIL import ImageCms
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

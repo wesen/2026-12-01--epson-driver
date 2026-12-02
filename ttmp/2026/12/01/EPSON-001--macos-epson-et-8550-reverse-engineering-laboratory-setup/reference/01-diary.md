@@ -6342,3 +6342,63 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
 
 Output is RGB PNG; DPI is bounded to 36–1200 and page allocation to 100 million
 pixels. Source pixels are Lanczos-resampled into the centered fit rectangle.
+
+## Step 94: Add centered fill and crop
+
+### Prompt Context
+
+The Linux CLI needs Print Layout-like photo placement. Step 93 rendered a fit
+preview; this step adds a commonly used fill-and-crop placement.
+
+### What I did
+
+- Added `--sizing fit|fill` to layout and page commands.
+- Fill scales the image to cover the imageable rectangle and crops centrally;
+  it leaves the PPD's non-imageable margins white.
+- Bounded intermediate image allocation and tested the fill output against the
+  real ET-8550 PPD.
+
+### Why
+
+Photo users need to choose between preserving the whole image and filling the
+available area, especially for aspect ratios that differ from the paper.
+
+### What worked
+
+The focused suite passed 16 tests, including a wide photo whose fill crop
+reaches both imageable edges without painting outside the PPD margins.
+
+### What didn't work
+
+The page remains a preview; CUPS image scaling and physical borderless bleed
+are not verified. Centered fill is not claimed to be Epson's exact algorithm.
+
+### What I learned
+
+The Linux Epson filter consumes CUPS raster, making the preceding CUPS image
+conversion and its scaling a separate verification requirement.
+
+### What was tricky to build
+
+Fill's scaled image can extend beyond the imageable area; cropping must occur
+before pasting so that paper margins are not painted.
+
+### What warrants a second pair of eyes
+
+Inspect subpixel rounding and compare fit/fill placement with Print Layout and
+physical output on Linux.
+
+### What should be done in the future
+
+Verify print-ready page scaling and color, add manual positioning and margins,
+and recover the remaining Epson-specific image-processing modes.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
+
+### Technical details
+
+Fill uses the larger aspect-preserving scale factor, then crops to the PPD
+imageable rectangle in top-left raster coordinates. Both page and intermediate
+resized image are limited to 100 million pixels.

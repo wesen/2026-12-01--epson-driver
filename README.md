@@ -179,6 +179,8 @@ Render that centered fit as a page-sized PNG for review with `page --input
 photo.jpg --output page.png --ppd /etc/cups/ppd/Epson_ET8550.ppd --page-size
 T4X6FULL --dpi 300`. The image retains an embedded ICC profile. CUPS scaling,
 color management and physical borderless expansion remain unverified.
+Both `layout` and `page` accept `--sizing fill` to crop the centered image to
+the imageable area; the default `fit` keeps the whole image visible.
 
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`

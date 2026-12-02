@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Added centered fit/fill selection and imageable-area cropping for page previews;
+see diary Step 94.
+
+## 2026-12-01
+
 Rendered the PPD-based centered photo fit as a reviewable PNG page; see diary
 Step 93. CUPS sizing and physical output remain unverified.
 
