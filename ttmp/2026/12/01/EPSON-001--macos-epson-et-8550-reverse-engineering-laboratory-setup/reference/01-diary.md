@@ -9132,3 +9132,92 @@ in `artifacts/a4-layout-validation/20261202-01/`.
 ### Technical details
 
 `uv run python tools/escprctl.py patch --input neutral.escpr --output contrast-plus25.escpr --contrast 25` emitted one changed byte at offset 130; values are 0 and 25. The printer's `media-col-ready` snapshot is `artifacts/physical-photo-test/printer-state-before-cmy.txt`. The IPP response is in `artifacts/escpr-contrast-test/20261202-01/validate/`.
+
+## Step 133: Cancel a live ESC/P-R2 job and investigate page quality
+
+The user corrected the paper size to Letter. I generated a new neutral and
+contrast pair, submitted the neutral chart, and canceled the active job at
+the user's request. In parallel I prepared an offline-only page-quality
+candidate whose unverified raw fields must be supplied explicitly.
+
+### Prompt Context
+
+**User prompts (verbatim):** "oh it's letter, there's enough"; "nothing moved yet, but light is blinking?"; "can you cancel it (just to test canellation)"; and "ok it did some cycling and the light stopped printing".
+
+### What I did
+
+- Built a Letter/PLAIN_NORMAL/Lower neutral job and patched contrast +25.
+  The jobs were each 32,693,629 bytes and differed only at byte 130, 0→25.
+- Submitted the neutral job. The printer exposed job 3 as processing and
+  job-printing, with zero impressions completed; no paper had visibly moved.
+- Sent IPP Cancel-Job to job 3 using `tools/ipp-tests/cancel-job.test`. The
+  printer returned successful-ok and then reported canceled,
+  job-canceled-by-user, zero impressions completed.
+- Closed the still-open local submission process; it returned an IPP operation
+  failure. The printer then reported idle, accepting jobs and zero queued jobs.
+  The user observed cycling followed by the light stopping.
+- Created `tools/escpr_page_quality_candidate.py` as an offline research tool.
+  It inserts the statically recovered `p-setq` immediately after page start
+  only for the checked Linux prefix, and requires explicit LUT, gamma and duty.
+  It never sends the output to a printer. Added six focused tests and produced
+  one local candidate with explicitly arbitrary zero values for those fields.
+
+### Why
+
+The cancellation was explicitly requested and tests control of an active
+printer independently of whether image printing finishes. The page-quality
+candidate helps investigate native CMY, which cannot be patched into the
+Linux stream until the missing command is constructed.
+
+### What worked
+
+The printer acknowledged cancellation; its job state and subsequent idle state
+agree with the user's observation. Six offline page-quality candidate tests
+passed, including the macOS CMY sign and byte-local insertion.
+
+### What didn't work
+
+The Letter test had not fed paper before cancellation. Its long transfer and
+lack of movement are unexplained; they do not establish a failed print. The
+contrast pair was not physically compared, and the second job was not sent.
+The experimental page-quality frame's unobserved parameters and physical
+behavior are unknown; no claim of Print Layout parity follows from it.
+
+### What I learned
+
+An active Print-Job upload may remain open even after the printer reports its
+job canceled, so both printer status and the local process must be checked.
+The printer's IPP report of Letter matches the user's corrected paper report.
+The selected macOS driver's `SetColor` and `SetColorPlane` use ColorID and
+compression settings; using q-setq values for a candidate is a hypothesis,
+not a captured macOS page-quality record.
+
+### What was tricky to build
+
+The candidate inserts only at the verified first-page boundary and checks the
+surrounding command order. It is not a general multi-page stream editor.
+Canceling was targeted to the known job URI rather than the next queued job.
+
+### What warrants a second pair of eyes
+
+Check source selection and upload behavior before attempting a new Letter
+print. Recover the actual macOS page-quality LUT, gamma and duty bytes and
+confirm `p-setq` behavior before using the candidate for physical tests.
+
+### What should be done in the future
+
+Investigate the slow Letter transfer, compare the two `q-setq` contrast jobs
+when ready, and capture an authentic macOS page-quality frame for native CMY.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_page_quality_candidate.py -q`.
+Review `tools/escpr_page_quality_candidate.py` and the cancel IPP template.
+
+### Technical details
+
+Evidence is under `artifacts/escpr-contrast-test/20261202-letter/`: the
+submission response, `cancel-job.txt`, `neutral-job-after-cancel.txt`, and
+`printer-after-cancel.txt`. The offline candidate is
+`experimental-page-cyan.escpr`; its LUT, gamma and duty are arbitrary zeros
+and it must not be treated as a verified print-ready job.

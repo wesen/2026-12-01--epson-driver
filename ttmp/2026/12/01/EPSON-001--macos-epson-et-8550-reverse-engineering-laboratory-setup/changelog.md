@@ -942,3 +942,7 @@ Record improved inset print; add fill, rotation and raster preview to native wor
 ## 2026-12-02
 
 Prepare isolated q-setq contrast physical comparison and check paper readiness
+
+## 2026-12-02
+
+Verify cancellation of live Letter job; add offline page-quality candidate experiment
