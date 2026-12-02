@@ -6766,3 +6766,66 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tes
 The scale factor is `min(destination_width/source_width,
 destination_height/source_height)`; Pillow Lanczos resamples to the rounded
 positive target dimensions before the existing centered paste.
+
+## Step 101: Validate new native image stream offline
+
+### Prompt Context
+
+The goal requires a Linux CLI that generates real printer jobs. Step 100
+corrected native image scaling; this step tests it through the Epson filter.
+
+### What I did
+
+- Confirmed the existing local Epson filter Docker image was available.
+- Ran `tools/epson_native.py` on the retained RGB gradient with brightness 10,
+  writing evidence under `artifacts/native-upscale-validation/20261201-01`.
+- Inspected the resulting stream using `eplinux.py inspect-stream`.
+
+### Why
+
+A focused raster test alone does not show that the actual Epson Linux filter
+accepts the corrected 720-dpi image input and emits the requested setting.
+
+### What worked
+
+The network-disabled container produced a 2,170,509-byte ESC/P-R2 stream.
+Its unique q-setq decoded brightness 10, media ID 5, quality 2 and color
+plane 3. Output SHA-256 is
+`564b98743dcede1cd3a4f56908b8cf22bd1e7e9d8fcd3e2aa886086b11e44de6`.
+The native CLI reported `not submitted`.
+
+### What didn't work
+
+The sandbox could not access the Docker socket; the read-only image check and
+offline run succeeded with escalated execution. The filter build emitted
+existing compiler warnings. No `p-setq` or `q-setb` was found.
+
+### What I learned
+
+The corrected raster can be processed through the real pinned Linux filter,
+and the requested adjustment survives into its native quality record.
+
+### What was tricky to build
+
+The offline capture script builds the driver and uses `--network none`;
+successful completion is local generation, not evidence of device acceptance.
+
+### What warrants a second pair of eyes
+
+Assess the upstream implicit-declaration build warnings and verify complete
+stream semantics and image appearance before relying on physical output.
+
+### What should be done in the future
+
+Test the generated job on a suitable Linux queue and compare actual image
+placement and color with Print Layout; recover missing CMY and ABW paths.
+
+### Code review instructions
+
+Inspect the ignored output with `uv run python tools/eplinux.py inspect-stream
+--input artifacts/native-upscale-validation/20261201-01/filter-output/output.escpr`.
+
+### Technical details
+
+The raw filter input was 138,419,714 bytes including its two-byte marker;
+the filter container used no network. No printer job was sent.
