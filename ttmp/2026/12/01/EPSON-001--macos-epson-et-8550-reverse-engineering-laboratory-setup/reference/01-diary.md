@@ -3752,3 +3752,37 @@ than inferring color paths from third-party reverse-engineering code.
 - Run `python3 scripts/28-analyze-et8550-halftone-intent.py` from the ticket
   root and inspect the emitted `halftone_rules` alongside
   `ppd_color_controls`.
+
+## Step 51: Attempt a loopback-only native-stream baseline capture
+
+Tried the existing vendor CUPS capture harness with the same benign color
+settings recorded from an Epson Print Layout raster capture.
+
+### What I did
+
+- Confirmed there were no non-completed CUPS jobs and no existing temporary
+  loopback capture queues.
+- Ran `scripts/24-capture-vendor-escpr.sh` against a local CUPS PDF fixture,
+  with `EPIJ_CCor=6`, `EPIJ_CMat=0`, `EPIJ_ERGB=0`, `EPIJ_Gamm=0`, and
+  `EPIJ_IkDt=0`.
+- The script created `ET8550_ESCPR_Capture_Probe` only with
+  `socket://127.0.0.1:19102`; its capture listener records
+  `physical_destination: null`.
+
+### What happened
+
+- CUPS accepted job 2936, but its saved status still said `printing` after the
+  harness wait. The capture listener received no connection and created no
+  `.prn` stream.
+- The script removed the temporary queue after verifying that it still used
+  the loopback URI. No printer-facing queue or physical job was used.
+- This is not evidence that a color setting has no native effect: the Epson
+  filter/backend pipeline did not reach the loopback listener. Earlier direct
+  offline replay of this raster exits 148 with no output, so execution setup
+  remains the immediate blocker.
+
+### Next diagnostic
+
+- Preserve CUPS scheduler state and job logs before queue cleanup, then
+  determine why the job does not start its native pipeline. Do not infer
+  protocol bytes from this failed capture.

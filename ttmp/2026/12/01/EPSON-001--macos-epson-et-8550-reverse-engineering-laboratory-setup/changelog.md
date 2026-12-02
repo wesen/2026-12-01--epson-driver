@@ -411,3 +411,11 @@ Map color controls into Epson ticket
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/28-analyze-et8550-halftone-intent.py — PPD-to-ticket evidence
+
+## 2026-12-01
+
+Record loopback native capture failure
+
+### Related Files
+
+- reference/01-diary.md — Step 51 loopback-only capture evidence
