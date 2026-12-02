@@ -36,8 +36,8 @@ report({
 })
 ```
 
-```json expected
-{ "asksFor": ["ABWPGamma"] }
+```json captured
+{"asksFor": ["ABWPGamma"]}
 ```
 
 Run it:
@@ -68,10 +68,19 @@ report({
 })
 ```
 
-```json expected
+```json captured
 {
-  "one": { "name": "CESCPRABWPSetting::SetGamma()", "address": "0x...", "size": 100, "blocks": 5 },
-  "many": ["CESCPRABWPSetting::SetBrightness()", "CESCPRABWPSetting::SetCircleX()", "..."]
+  "one": {"name": "CESCPRABWPSetting::SetGamma()", "address": "0xa9c2c", "size": 160, "blocks": 5, "complete": true},
+  "many": [
+    "CESCPRABWPSetting::SetColorCircle()",
+    "CESCPRABWPSetting::SetGamma()",
+    "CESCPRABWPSetting::SetBrightness()",
+    "CESCPRABWPSetting::SetContrast()",
+    "CESCPRABWPSetting::SetShadowTonality()",
+    "CESCPRABWPSetting::SetHighlightTonality()",
+    "CESCPRABWPSetting::SetMaxOpticalDensity()",
+    "CESCPRABWPSetting::SetHighlightPointShiftMode()"
+  ]
 }
 ```
 
@@ -86,9 +95,19 @@ const f = bin('epson:ESCPLib').arch('arm64').fn('CConsumerESCPRLv1CommandManager
 report(f.calls().pick('name'))
 ```
 
-```json expected
-["CSettingManager::GetData", "CException::Throw", "CESCPRABWPSetting::CESCPRABWPSetting",
- "CESCPRABWPSetting::OnInitialize", "CIOManager::SendCommand", "..."]
+```json captured
+[
+  "CSettingManager::GetData(__CFString const*, int*)",
+  "CException::Throw(int)",
+  "CESCPRABWPSetting::CESCPRABWPSetting()",
+  "CESCPRABWPSetting::OnInitialize(CSettingManager*)",
+  "CException::Throw(int)",
+  "CIOManager::SendCommand(CCommand*, unsigned char)",
+  "CException::Throw(int)",
+  "CSettingManager::GetPrintSettingDict()",
+  "CLogManager::WriteCommandParam(CCommand&, __CFDictionary const*, unsigned char)",
+  "CESCPRABWPSetting::~CESCPRABWPSetting()"
+]
 ```
 
 ### Presence and absence
@@ -101,15 +120,13 @@ report({
 })
 ```
 
-```json expected
-{
-  "readsColors": true,
-  "neverPrints": { "answer": "unknown", "why": "3 calls go through pointers that could not be resolved" }
-}
+```json captured
+{"readsColors": true, "neverPrints": {"answer": "yes", "basis": "static"}}
 ```
 
-`never` is strict. If some call's target is hidden, the answer is `unknown`, not `yes`.
-Use `.neverNamed(pattern)` when you only care about visible names.
+`never` looks at the calls made **by this function itself**, not at what those
+calls do in turn. It is strict: if some call's target is hidden, the answer is
+`unknown`, not `yes`. Use `.neverNamed(pattern)` when only visible names matter.
 
 ## 3. Patterns and holes
 
@@ -125,8 +142,8 @@ report(
     .one())
 ```
 
-```json expected
-{ "id": 18, "value": "out(CSettingManager::GetData(\"ABWPGamma\"), 2)" }
+```json captured
+{"id": 18, "value": "out(CSettingManager::GetData(\"ABWPGamma\"), 2)"}
 ```
 
 Read the value as: "what `GetData("ABWPGamma")` wrote through its third argument".
@@ -145,22 +162,24 @@ report(
     .sort('id'))
 ```
 
-```json expected
+```json captured
 [
-  { "id": 10, "key": "ABWPCircleX" },
-  { "id": 14, "key": "ABWPCircleY" },
-  { "id": 18, "key": "ABWPGamma" },
-  { "id": 22, "key": "ABWPBrightness" },
-  { "id": 26, "key": "ABWPContrast" },
-  { "id": 30, "key": "ABWPShadowTonality" },
-  { "id": 34, "key": "ABWPHighlightTonality" },
-  { "id": 38, "key": "ABWPMaxOpticalDensity" },
-  { "id": 42, "key": "ABWPHighlightPointShift" }
+  {"id": 10, "key": "ABWPCircleX"},
+  {"id": 14, "key": "ABWPCircleY"},
+  {"id": 18, "key": "ABWPGamma"},
+  {"id": 22, "key": "ABWPBrightness"},
+  {"id": 26, "key": "ABWPContrast"},
+  {"id": 30, "key": "ABWPShadowTonality"},
+  {"id": 34, "key": "ABWPHighlightTonality"},
+  {"id": 38, "key": "ABWPMaxOpticalDensity"},
+  {"id": 42, "key": "ABWPHighlightPointShift"},
+  {"id": 42, "key": "ObjectDistinction"}
 ]
 ```
 
 This one query replaces most of scripts 27, 29, 45 and 47. The ids are 4 apart,
-so each field is 4 bytes. `setting` is an ordinary JavaScript function that
+so each field is 4 bytes. Parameter 42 appears twice: Epson fills it from either
+of two settings. I hadn't predicted that. The query found it. `setting` is an ordinary JavaScript function that
 returns a pattern. That is how patterns combine.
 
 ### Value patterns
@@ -206,14 +225,19 @@ report({
 })
 ```
 
-```json expected
+```json captured
 {
-  "conditions": ["out(CSettingManager::GetData(\"ColorID\"), 2) == 3"],
-  "onlyInAdvancedBW": { "answer": "yes" }
+  "conditions": [
+    "low32(result(CSettingManager::GetData(\"ColorID\"))) == 0",
+    "out(CSettingManager::GetData(\"ColorID\"), 2) == 3",
+    "low32(result(CESCPRABWPSetting::OnInitialize())) == 0"
+  ],
+  "onlyInAdvancedBW": {"answer": "yes", "basis": "static"}
 }
 ```
 
-`guard()` lists conditions that **must** hold to get there. There may be more
+`guard()` lists conditions that **must** hold to get there. Two of these are
+error checks: each earlier step must return 0 (success). There may be more
 conditions that can't be written as one test.
 
 ## 5. Summaries: inputs to outputs
@@ -230,14 +254,19 @@ const tone = bin('epson:EPConvertManager').arch('arm64')
 report(tone.over({ menu: [0, 1, 2, 3, 4, 5] }))
 ```
 
-```json expected
+```json captured
 [
-  { "menu": 0, "output": 240 }, { "menu": 1, "output": 220 }, { "menu": 2, "output": 200 },
-  { "menu": 3, "output": 180 }, { "menu": 4, "output": 160 }, { "menu": 5, "output": "not written" }
+  {"menu": 0, "output": 240},
+  {"menu": 1, "output": 220},
+  {"menu": 2, "output": 200},
+  {"menu": 3, "output": 180},
+  {"menu": 4, "output": 160},
+  {"menu": 5, "output": "throws"}
 ]
 ```
 
 The compiler built this from a jump table. binq reads the table and follows it.
+Menu position 5 doesn't exist, so the function throws an error.
 
 ### A decision with two inputs
 
@@ -256,16 +285,27 @@ report({
 })
 ```
 
-```json expected
+```json captured
 {
   "table": [
-    { "ColorID": 0, "compress": 0, "output": 2 },
-    { "ColorID": 0, "compress": 1, "output": 4 },
-    { "ColorID": 0, "compress": 2, "output": 3 },
-    { "ColorID": 0, "compress": 3, "output": "throws" },
-    { "ColorID": 1, "compress": 0, "output": 0 }
+    {"ColorID": 0, "compress": 0, "output": 2},
+    {"ColorID": 0, "compress": 1, "output": 4},
+    {"ColorID": 0, "compress": 2, "output": 3},
+    {"ColorID": 0, "compress": 3, "output": "throws"},
+    {"ColorID": 1, "compress": 0, "output": 0},
+    {"ColorID": 1, "compress": 1, "output": 3},
+    {"ColorID": 1, "compress": 2, "output": 3},
+    {"ColorID": 1, "compress": 3, "output": "throws"},
+    {"ColorID": 2, "compress": 0, "output": "throws"},
+    {"ColorID": 2, "compress": 1, "output": "throws"},
+    {"ColorID": 2, "compress": 2, "output": "throws"},
+    {"ColorID": 2, "compress": 3, "output": "throws"},
+    {"ColorID": 3, "compress": 0, "output": 0},
+    {"ColorID": 3, "compress": 1, "output": 3},
+    {"ColorID": 3, "compress": 2, "output": 3},
+    {"ColorID": 3, "compress": 3, "output": "throws"}
   ],
-  "sameDecision": { "answer": "yes", "basis": "static", "how": "same structure" }
+  "sameDecision": {"answer": "yes", "basis": "static", "how": "same structure"}
 }
 ```
 
@@ -300,9 +340,37 @@ const cls = bin('epson:ESCPLib').arch('arm64').cls('CConsumerESCPRLv5CommandMana
 report(cls.fn('SendJobInitializeCommand').calls().resolve(cls.vtable()).pick('name'))
 ```
 
-```json expected
-["CConsumerESCPRLv1CommandManager::SendJobInitializeRemoteCommand()", "...",
- "CConsumerESCPRLv1CommandManager::SendABWPSettingCommand()", "..."]
+```json captured
+[
+  "CConsumerCommandManager::SendJobInitializeCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendJobInitializeRemoteCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendESCP2Command()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendEnterESCPRCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::FlushCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendPrintQualityCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendImageProcessingCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv5CommandManager::SendMechaSettingCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendABWPSettingCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendCopiesCollateCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendCheckPrintSettingCustomizeCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendUserMediaSettingCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendMechaAdditionalInformationSettingCommand()",
+  "CException::Throw(int)",
+  "CConsumerESCPRLv1CommandManager::SendJobStartCommand()",
+  "CException::Throw(int)"
+]
 ```
 
 `resolve` assumes the object really has this class. That assumption is recorded.
@@ -320,8 +388,21 @@ report({
 })
 ```
 
-```json expected
-{ "count": 187, "bw": [ { "ui": "EPIJ_CirX", "filter": "ABWPCircleX" }, { "ui": "EPIJ_CirY", "filter": "ABWPCircleY" } ] }
+```json captured
+{
+  "count": 187,
+  "bw": [
+    {"ui": "EPIJ_CirX", "filter": "ABWPCircleX"},
+    {"ui": "EPIJ_CirY", "filter": "ABWPCircleY"},
+    {"ui": "EPIJ_MoGm", "filter": "ABWPGamma"},
+    {"ui": "EPIJ_Mobr", "filter": "ABWPBrightness"},
+    {"ui": "EPIJ_MoCo", "filter": "ABWPContrast"},
+    {"ui": "EPIJ_ShTo", "filter": "ABWPShadowTonality"},
+    {"ui": "EPIJ_HiTo", "filter": "ABWPHighlightTonality"},
+    {"ui": "EPIJ_MxOD", "filter": "ABWPMaxOpticalDensity"},
+    {"ui": "EPIJ_HiPS", "filter": "ABWPHighlightPointShift"}
+  ]
+}
 ```
 
 Types: `t.u8 t.u16 t.u32 t.u64 t.i8 t.i16 t.i32 t.i64 t.ptr t.cstr t.cfstr t.fn t.pad(n)`.
@@ -340,8 +421,16 @@ report({
 })
 ```
 
-```json expected
-{ "bundle": "EP20C0605W.data", "cyan": 12, "inks": [ { "value": "1", "label": "Color" } ] }
+```json captured
+{
+  "bundle": "EP20C0605W.data",
+  "cyan": 12,
+  "inks": [
+    {"value": "1", "label": "Color", "default": true},
+    {"value": "3", "label": "Black and White Photo", "default": false},
+    {"value": "0", "label": "Grayscale", "default": false}
+  ]
+}
 ```
 
 | Kind | Methods |
@@ -368,11 +457,22 @@ const command = lib.cls('CESCPRABWPSetting').fns('Set*').flatMap(f => f
 report(menu.join(command, { on: 'key' }).sort('byte'))
 ```
 
-```json expected
-[ { "ui": "EPIJ_CirX", "key": "ABWPCircleX", "byte": 0 }, { "ui": "EPIJ_CirY", "key": "ABWPCircleY", "byte": 4 } ]
+```json captured
+[
+  {"ui": "EPIJ_CirX", "key": "ABWPCircleX", "byte": 0},
+  {"ui": "EPIJ_CirY", "key": "ABWPCircleY", "byte": 4},
+  {"ui": "EPIJ_MoGm", "key": "ABWPGamma", "byte": 8},
+  {"ui": "EPIJ_Mobr", "key": "ABWPBrightness", "byte": 12},
+  {"ui": "EPIJ_MoCo", "key": "ABWPContrast", "byte": 16},
+  {"ui": "EPIJ_ShTo", "key": "ABWPShadowTonality", "byte": 20},
+  {"ui": "EPIJ_HiTo", "key": "ABWPHighlightTonality", "byte": 24},
+  {"ui": "EPIJ_MxOD", "key": "ABWPMaxOpticalDensity", "byte": 28},
+  {"ui": "EPIJ_HiPS", "key": "ABWPHighlightPointShift", "byte": 32}
+]
 ```
 
 This connects Epson's menu option to its byte position in the printer command.
+It shows, from Epson's own code, that contrast is at byte 16.
 
 ## 10. Formulas and proof
 
@@ -389,8 +489,8 @@ const gray = sym.fn({ rgb: 24 }, c => {
 report(code_.equals(gray))
 ```
 
-```json expected
-{ "answer": "yes", "basis": "proved", "how": "all 16777216 inputs" }
+```json captured
+{"answer": "yes", "basis": "proved", "how": "all 16777216 inputs"}
 ```
 
 `{ rgb: 24 }` means one 24-bit input, so every possible color was checked.
@@ -405,8 +505,8 @@ const gray = sym.fn({ rgb: 24 }, c => c.rgb.shr(16).mul(30)
 report(gray.against(epson).samples(2048, { seeds: [8675309, 314159] }))
 ```
 
-```json expected
-{ "answer": "yes", "basis": "tested", "tested": 4096, "mismatches": 0 }
+```json captured
+{"answer": "yes", "basis": "tested", "tested": 4096, "mismatches": 0}
 ```
 
 This runs Epson's program, so it needs `--allow oracle`.
@@ -429,14 +529,14 @@ report(claim('The gamma menu reaches the printer command')
   .missing('a real Epson print job with this command'))
 ```
 
-```json expected
+```json captured
 {
   "claim": "The gamma menu reaches the printer command",
   "answer": "yes",
   "strength": "static",
   "steps": [
-    { "step": "menu 1 becomes 220", "answer": "yes", "basis": "static", "value": 220 },
-    { "step": "220 goes to parameter 18", "answer": "yes", "basis": "static", "value": 18 }
+    {"step": "menu 1 becomes 220", "answer": "yes", "basis": "static", "value": 220},
+    {"step": "220 goes to parameter 18", "answer": "yes", "basis": "static", "value": 18}
   ],
   "missing": ["a real Epson print job with this command"]
 }
@@ -451,12 +551,18 @@ A claim is as strong as its weakest step. Strongest to weakest:
 report(bin('epson:ESCPLib').arch('arm64').fn('CESCPRABWPSetting::SetGamma').strings().why())
 ```
 
-```json expected
+```json captured
 {
   "value": ["ABWPGamma"],
   "basis": "static",
-  "files": [{ "path": ".../ESCPLib", "arch": "arm64", "sha256": "..." }],
-  "assumptions": ["A3"],
+  "files": [
+    {
+      "path": "/Library/Printers/EPSON/InkjetPrinter2/Libraries/ESCPLib.framework/Versions/A/ESCPLib",
+      "arch": "arm64",
+      "sha256": "baba9247..."
+    }
+  ],
+  "assumptions": ["A1", "A2", "A3", "A4", "A5", "A6"],
   "warnings": []
 }
 ```
@@ -471,8 +577,8 @@ const tone = bin('epson:EPConvertManager').arch('arm64')
 report(tone.over({ menu: [menu] }).one())
 ```
 
-```json expected
-{ "menu": 1, "output": 220 }
+```json captured
+{"menu": 1, "output": 220}
 ```
 
 ```sh
@@ -498,8 +604,8 @@ const lib = bin('epson:ESCPLib').arch('arm64').use(epson)
 report(lib.fn('CESCPRABWPSetting::SetContrast').serializes().one())
 ```
 
-```json expected
-{ "id": 26, "key": "ABWPContrast" }
+```json captured
+{"id": 26, "key": "ABWPContrast"}
 ```
 
 `parts` are the pieces that can be swapped. A fragment for another driver reuses
@@ -518,8 +624,17 @@ const names = bin('epson:ESCPLib').arch('arm64').cls('CESCPRABWPSetting').fns('S
 report(names.map(live(r => r.name.replace(/^.*::Set|\(\)$/g, '').toLowerCase())).sort())
 ```
 
-```json expected
-["brightness", "circlex", "circley", "contrast", "gamma", "highlightpoint", "highlighttonality", "maxopticaldensity", "shadowtonality"]
+```json captured
+[
+  "brightness",
+  "colorcircle",
+  "contrast",
+  "gamma",
+  "highlightpointshiftmode",
+  "highlighttonality",
+  "maxopticaldensity",
+  "shadowtonality"
+]
 ```
 
 Without `live`, the lambda runs once on a stand-in value and is recorded.
@@ -540,10 +655,23 @@ const bytes = setb.encode({ contrast: 10 })
 report({ size: bytes.length, hex: bytes.hex(), back: setb.decode(bytes).contrast, offsets: setb.offsets() })
 ```
 
-```json expected
-{ "size": 46, "hex": "1b71240000007365746200000000...", "back": 10,
-  "offsets": { "circleX": 0, "circleY": 4, "gamma": 8, "brightness": 12, "contrast": 16,
-               "shadow": 20, "highlight": 24, "density": 28, "highlightPoint": 32 } }
+```json captured
+{
+  "size": 46,
+  "hex": "1b7124000000736574620000000000000000000000dc000000000000000a00000000000000000000000000000000",
+  "back": 10,
+  "offsets": {
+    "circleX": 0,
+    "circleY": 4,
+    "gamma": 8,
+    "brightness": 12,
+    "contrast": 16,
+    "shadow": 20,
+    "highlight": 24,
+    "density": 28,
+    "highlightPoint": 32
+  }
+}
 ```
 
 ### Two theories about the same bytes
@@ -559,11 +687,15 @@ report({ sameSize: ours.size === theirs.size, firstDifference: ours.diff(theirs)
          test: ours.distinguish(theirs, { change: 'contrast', value: 10 }) })
 ```
 
-```json expected
+```json captured
 {
   "sameSize": true,
-  "firstDifference": { "byte": 16, "ours": "contrast", "theirs": "shadow" },
-  "test": { "bytes": "...", "underOurs": { "contrast": 10 }, "underTheirs": { "shadow": 10 } }
+  "firstDifference": {"byte": 16, "ours": "contrast", "theirs": "shadow"},
+  "test": {
+    "bytes": "1b7124000000736574620000000000000000000000dc000000000000000a00000000000000000000000000000000",
+    "underOurs": {"contrast": 10},
+    "underTheirs": {"shadow": 10}
+  }
 }
 ```
 
@@ -576,8 +708,18 @@ const job = stream.read('tests/fixtures/binq/neutral-header.escpr')
 report(job.commands().select(c => ({ name: c.name, at: c.offset })))
 ```
 
-```json expected
-[ { "name": "q-setq", "at": 116 }, { "name": "q-seti", "at": 135 }, { "name": "j-setj", "at": 155 } ]
+```json captured
+[
+  {"name": "q-setq", "at": 116},
+  {"name": "q-seti", "at": 135},
+  {"name": "j-setj", "at": 155},
+  {"name": "p-sttp", "at": 187},
+  {"name": "p-setq", "at": 197},
+  {"name": "p-setn", "at": 219},
+  {"name": "d-bsnd", "at": 230},
+  {"name": "p-endp", "at": 248},
+  {"name": "j-endj", "at": 259}
+]
 ```
 
 ```js
@@ -612,15 +754,20 @@ session('ipps://EPSON5ADBED.local.:631/ipp/print', p => {
 
 | You write | binq says |
 |---|---|
-| `f.stings()` | `Function has no method 'stings'. Did you mean 'strings'?` |
-| `lib.fn('SetGama')` | `No function matches 'SetGama'. Closest: ...SetGamma()` |
-| `lib.fn('SetGamma')` | `'SetGamma' matches 4 functions. Add the class name: ...` |
-| `bin(x).fn('f')` on a file with two versions | `Choose a processor first: .arch('arm64') or .arch('x86_64')` |
-| `r => r.id + 1` | `'+' can't be recorded. Use .add(), or wrap the lambda in live().` |
-| `setb.encode({contrast: 80})` | `contrast = 80 is outside -25..25` |
+| `f.stings()` | `Function has no 'stings'. Did you mean 'strings'?` |
+| `lib.fn('SetGama')` | `No function matches 'SetGama' in ESCPLib Closest: ...SetGamma()` |
+| `lib.fn('SetGamma')` | `'SetGamma' matches 2 functions Choose one: ...` |
+| `bin(x).fn('f')` on a file with two versions | `Choose a processor first: .arch('x86_64') or .arch('arm64')` |
+| `r => r.id + 1` | `Operators such as '+' and '<' can't be recorded. Use .add(), ...` |
+| `r => r.id === 1` | `The lambda always gives false. '===', '&&' and '!' can't be recorded. ...` |
+| `setb.encode({contrast: 80})` | `contrast = 80 is outside -25..25.` |
 | `rows.one()` with 3 rows | `Expected 1 row, found 3: ...` |
-| `bin('/etc/hosts')` | `Reading /etc/hosts is not allowed. Use --allow-read` |
+| an input that nothing depends on | `The input 'x' is never read Check its pattern. ...` |
+| `bin('/etc/hosts')` | `Reading /etc/hosts is not allowed. Use --allow-read /etc/hosts` |
 | `code.cal('x')` | `code has no 'cal'. Did you mean 'call'?` |
+
+Most errors also give the script's line. QuickJS doesn't know the line of a bare
+lookup such as `f.name = 1`, so binq leaves it out there instead of guessing.
 
 ## 19. Reference
 

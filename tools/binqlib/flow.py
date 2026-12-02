@@ -439,13 +439,13 @@ class Flow:
                     where = const(t) if k == 'call' else self.lift.target(i, s)
                     s.after_call(i.address, call_name(self.binary, where))
             where = self.lift.target(insn, s)
-            found = self._table(b, where)
+            found = self._table(where, self.guard_conditions(b.start))
             if found:
                 self.cases[insn.address] = found
                 progress = True
         return progress
 
-    def _table(self, b, where):
+    def _table(self, where, guards):
         loads = [x for x in walk(where) if x.op == 'load']
         index = None
         for x in loads:
@@ -456,7 +456,6 @@ class Flow:
                 index = inner[0]
         if index is None: return None
         # widest sub-expression that only resizes the leaf is the real index
-        guards = self.guard_conditions(b.start)
         guards = [g for g in guards if any(y is index for y in walk(g))]
         if not guards: return None
 
