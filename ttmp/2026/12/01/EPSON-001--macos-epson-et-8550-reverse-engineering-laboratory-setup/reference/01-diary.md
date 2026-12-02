@@ -11355,3 +11355,314 @@ Read spec sections 4.4, 8, 12, 13 and 16.
 Emulator run (`per_shape=3`, `rounds=4`): 20,423 exact, 4,479 unknown, 0 wrong,
 590 not run by Unicorn. The older 24,237 and 5,429 in the README were sums of the
 rows in Step 155.
+
+## Step 161: First Advanced B&W page: accepted, but 0 pages reported
+
+The printer took the whole job and called it successful, but reported 0 pages.
+
+### Prompt Context
+
+**User prompts (verbatim):** "i guess it would be best to then have the binq subagent and the printing agent as main, so i can interact with it more easily?", "push", "print it"
+
+**Assistant interpretation:** Move binq to a background agent. Push `main`. Send the
+neutral Advanced B&W page once.
+
+**Inferred user intent:** Make progress on real printing.
+
+### What I did
+
+- Started a binq agent in its own worktree. It has its own diary file.
+- Pushed `e0a5a97`.
+- Checked that the printer was idle, then sent the page once as job 6.
+- Read the result and compared our commands with `upstream/escpr2-tools`.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+No Advanced B&W page had been sent before.
+
+### What worked
+
+| | Job 5 (contrast +25, worked) | Job 6 (Advanced B&W) |
+|---|---|---|
+| Upload | 10.6 s | 11.3 s |
+| Printer idle again | 23.2 s | 11.3 s |
+| Final state | `completed-successfully` | `completed-successfully` |
+| Pages reported | 1 | 0 |
+
+### What didn't work
+
+No page was printed. The user confirmed it (verbatim): "no sheet came out".
+
+A color test page with four of the five commands (`m-seti`, `m-setm`, `u-chku`,
+`p-setq` with LUT 13) was then built in `artifacts/abw-full/20261202-split/`.
+It has not been sent.
+
+### What I learned
+
+- `completed-successfully` does not mean that a page came out.
+- The picture data is identical to the normal page, so the cause is likely in the
+  five added commands or how they combine with the paper and other settings.
+- Command order, `p-setq` and the added values match the third-party code.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The cause is unknown. The PPD has no rule I could find about Advanced B&W on plain
+paper, so paper type is neither confirmed nor ruled out.
+
+### What should be done in the future
+
+Send the five commands in smaller groups and see which group gives 0 pages.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202/print-neutral/`.
+
+### Technical details
+
+Stream SHA-256 starts with `b00af74f500510e3`.
+
+## Step 162: Four of the five commands work on glossy 4x6
+
+A color page with four of the five added commands reported one page printed.
+
+### Prompt Context
+
+**User prompts (verbatim):** "no sheet came out", then "you can try on the glossy 4x6 in the back feeder"
+
+**Assistant interpretation:** Send the proposed color test once, on 4x6 glossy paper
+from the rear feeder.
+
+**Inferred user intent:** Find out why the Advanced B&W page was dropped.
+
+### What I did
+
+- Built a bordered 4x6 page (`4X6FULL`, `PMPHOTO_HIGH`, `RearPaperFeed`, 360 dpi).
+- Added `m-seti`, `m-setm` (paper size 10), `u-chku` and `p-setq` with LUT 6.
+- Sent it once as job 7, after checking that the printer was idle.
+- Built the matching Advanced B&W page. It has not been sent.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Leaving out `q-setb` shows whether the other four commands cause the failure.
+
+### What worked
+
+Job 7: upload 9.5 s, idle at 76.5 s, `completed-successfully`, 1 page reported.
+The user confirmed it (verbatim): "color print worked, quite large borders..."
+and sent a photo. It shows the chart in color on a portrait sheet.
+
+### What didn't work
+
+- The color test was planned for plain Letter with LUT 13. On glossy 4x6 it used
+  LUT 6. Paper, size, feeder and LUT all changed at once, so this does not show
+  which difference from job 6 matters.
+
+### What I learned
+
+The four commands with LUT 6 don't make the printer drop a glossy 4x6 job.
+
+### What was tricky to build
+
+The printer lists the rear feeder as Letter luster. The user said it holds 4x6
+glossy. The job asks for the rear feeder.
+
+### What warrants a second pair of eyes
+
+Which feeder the paper came from.
+
+### What should be done in the future
+
+Send the Advanced B&W page on the same paper. It differs from job 7 only in
+`q-setb` and LUT 7.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-color-four-4x6/`.
+
+### Technical details
+
+Job 7 SHA-256 starts with `11d6d0f9ad812feb`.
+
+## Step 163: The Advanced B&W page prints on glossy 4x6
+
+The same commands that gave 0 pages on plain Letter reported 1 page here.
+
+### Prompt Context
+
+**User prompts (verbatim):** "color print worked, quite large borders...", then "send it"
+
+**Assistant interpretation:** Explain the borders, then send the prepared Advanced
+B&W page once.
+
+**Inferred user intent:** See whether Advanced B&W works on photo paper.
+
+### What I did
+
+- Measured the borders. Nearly all the white comes from the Letter-shaped chart.
+- Checked that the printer was idle, then sent the page once as job 8.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+This page differs from the color page (job 7) only in `q-setb` and LUT 7.
+
+### What worked
+
+| | Job 6: B&W, plain Letter | Job 7: color, glossy 4x6 | Job 8: B&W, glossy 4x6 |
+|---|---|---|---|
+| Upload | 11.3 s | 9.5 s | 9.4 s |
+| Idle again | 11.3 s | 76.5 s | 69.8 s |
+| Pages reported | 0 | 1 | 1 |
+
+### What didn't work
+
+Nothing failed. The user confirmed the sheet (verbatim): "yep, printed. gray."
+
+Gray alone does not show that the printer follows the numbers inside `q-setb`. LUT 7
+could also cause it. A page with brightness +25 was built next. It has not been sent.
+
+### What I learned
+
+`q-setb` with LUT 7 does not make the printer drop a glossy 4x6 job.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Job 6 and job 8 differ in paper type, size, quality and feeder. Which one caused
+the 0 pages is not known.
+
+### What should be done in the future
+
+If the sheet is gray, change one B&W setting and print again. If it is in color,
+the printer ignores the B&W settings.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-abw-4x6/`.
+
+### Technical details
+
+Job 8 SHA-256 starts with `ba9e5b5813bca4a3`.
+
+## Step 164: Print Advanced B&W with brightness +25
+
+### Prompt Context
+
+**User prompts (verbatim):** "yep, printed. gray.", then "ok, you can always print when you need to, and stop when you need feedback"
+
+**Assistant interpretation:** Test prints no longer need a question first. Stop when
+a sheet needs to be looked at.
+
+**Inferred user intent:** Move faster.
+
+### What I did
+
+- Sent the brightness +25 page once as job 9. It differs from the gray page (job 8)
+  in one byte: the brightness in `q-setb` is 25, not 0.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The gray page did not show whether the printer follows the numbers in `q-setb`.
+
+### What worked
+
+Job 9: `completed-successfully`, 1 page reported, idle after 74.0 s.
+
+### What didn't work
+
+Nothing failed. The user compared the sheets (verbatim): "it is brighter!"
+
+### What I learned
+
+The printer does not drop a job with brightness 25.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+A small difference may be hard to see.
+
+### What should be done in the future
+
+If brightness has an effect, test contrast. If not, test a setting with a larger
+effect before concluding that the printer ignores `q-setb`.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-abw-4x6-brightness25/`.
+
+### Technical details
+
+Job 9 SHA-256 starts with `06fefb7e78a07195`.
+
+## Step 165: Brightness confirmed on paper, contrast page printed
+
+### Prompt Context
+
+**User prompt (verbatim):** "it is brighter!"
+
+**Assistant interpretation:** The printer follows brightness in `q-setb`. Test contrast.
+
+**Inferred user intent:** Find out which settings work.
+
+### What I did
+
+- Sent the contrast +25 page once as job 10. It differs from the gray page (job 8)
+  in one byte: the contrast in `q-setb` is 25, not 0.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Our layout has contrast at offset 16. The third-party layout has shadow tone there.
+
+### What worked
+
+Brightness +25 made the print brighter. One byte changed, so the printer reads that
+byte. Job 10: `completed-successfully`, 1 page reported, idle after 69.8 s.
+
+### What didn't work
+
+Nothing failed. The user has not yet compared the contrast sheet.
+
+### What I learned
+
+The printer follows at least one number in `q-setb`. That has not shown that the
+result matches Epson's own Advanced B&W prints.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Contrast should change both dark and light areas. Shadow tone should mainly change
+dark areas. A phone photo may not show that difference well.
+
+### What should be done in the future
+
+If the result is unclear, print contrast -25 and compare the two extremes.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-abw-4x6-contrast25/`.
+
+### Technical details
+
+Job 10 SHA-256 starts with `4388fe69c2b5ac8a`.
