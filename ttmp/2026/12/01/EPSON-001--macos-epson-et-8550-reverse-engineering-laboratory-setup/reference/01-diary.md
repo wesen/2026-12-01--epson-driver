@@ -10709,3 +10709,136 @@ Review `pair/comparison.json` and `print-contrast25/summary.json` under
 
 Variant SHA-256:
 `c6422ac7faa2265b8ef081be6aac07925923bb2a1a1b249426c99daba5b0f1ca`.
+
+## Step 152: Contrast confirmed on paper, full Advanced B&W file built
+
+The user confirmed that the contrast +25 page has more contrast. I then built,
+but did not print, a file with all five Advanced B&W commands.
+
+### Prompt Context
+
+**User feedback (verbatim):** "yes it has more contrast"
+
+**User prompt (verbatim):** "did all this binary reverse engineering help us gain more insight than the thirdparty project did?"
+
+**Assistant interpretation:** Compare honestly what each approach contributed.
+
+**Inferred user intent:** Judge whether the binary analysis was worth the effort.
+
+**Commit (code):** e64a09d — "Build the full Advanced B&W command set offline"
+
+### What I did
+
+- Added `tools/escpr_abwp_full.py`, which combines `q-setb`, `m-seti`,
+  `m-setm`, `u-chku` and `p-setq`, plus two tests.
+
+### Why
+
+Our earlier test file had only `q-setb`.
+
+### What worked
+
+Contrast in `q-setq` now has proof on paper: one changed byte, one visible
+change. `234 passed in 4.19s`.
+
+### What didn't work
+
+Nothing failed. The Advanced B&W page has not been printed.
+
+### What I learned
+
+The third-party project gave the command list and the LUT value. Our own work
+gave the contrast field, signed values, five gamma choices and the send
+condition. The 360 dpi fix and the contrast byte came from Epson's Linux files.
+
+### What was tricky to build
+
+The page-quality builder expects `j-setj` right after `q-seti`. So `p-setq`
+must be added before the other commands are.
+
+### What warrants a second pair of eyes
+
+The paper-size table covers Letter and A4 at 360 dpi only.
+
+### What should be done in the future
+
+Print the neutral page, then one with a single changed setting.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest tests/test_escpr_abwp_full.py -q`.
+
+### Technical details
+
+Offline file: `artifacts/abw-full/20261202/neutral.escpr`, 9,735,996 bytes.
+
+## Step 153: Specify binq, a JavaScript API for binary analysis
+
+The user asked for a scripting API to replace the one-off analysis scripts. I
+sketched examples first. This step reads all the scripts, tests the building
+blocks and writes the spec.
+
+### Prompt Context
+
+**User prompt (verbatim):** "looking at all the scripts for binary analysis, imagine we had a JS API for scripting these, based on sound compiler/decompiler principles, what would have been useful to express these things concisely, composability, elegance, simplicity, reusability? Create a JS API based on a fluent builder pattern around a core grammar of composable components that can be customized with lambdas (that can be run at build time, but also at runtime depending on the component / grammar), with an IR / DAG pattern, or a more direct one (say, mutations) if used for runtime stuff like an agent interacting with the environment. You don't need to build your own parser or interpreter, JS even if not sandboxed is fine. The JS can define parameters (sliders, etc...). Implementation can use proxy objects to return better diagnostics when the API is used improperly. You can use "fragments" to extend individual components methods / attributes. Output only examples, from simple to complex, on how to manage this."
+
+**User prompt (verbatim):** "Ok, think hard, then write a detailed spec + guide information will all kinds of examples and potential results and all that. then implement in python with quickjs sandbox (and you can expose python functionality to the quickjs sandbox), porting scripts over to JS and validating them. commit at appropriate intervals and keep a detailed diary as you work"
+
+**Assistant interpretation:** Write the spec and guide, build the engine in
+Python with QuickJS, port the analysis scripts, and check the ports.
+
+**Inferred user intent:** Replace fragile text searches with short, reusable
+questions that compute their answers.
+
+### What I did
+
+- Read scripts 11, 16, 17, 25–32 and 34–52.
+- Tested `quickjs` 1.19.4, `capstone` 5.0.7, `lief` 1.0.0, `unicorn` 2.1.4 and
+  `z3-solver` on Python 3.12.
+- Ran the Python scripts that need no arguments and kept their output to compare.
+- Wrote the spec.
+
+### Why
+
+A shared engine can trace values. Text searches only show that words appear.
+
+### What worked
+
+Nested calls between Python and JavaScript work. All five checked Epson files
+use plain pointers, so reading tables from them is simple.
+
+### What didn't work
+
+- A Python error inside a QuickJS call lost its message (`InternalError: Python
+  call failed.`) and then raised `SystemError`. Errors must be passed as data.
+- With `set_time_limit`, Python calls fail: `Can not call into Python with a
+  time limit set.` Scripts need a separate process with a timeout.
+- Script 36 exited with code 2 without arguments. Its default PPD under
+  `/etc/cups/ppd` is probably unreadable to me; I have not checked yet.
+- LIEF's `demangled_name` came back empty, so names need another decoder.
+
+### What I learned
+
+Ten scripts carry their own function-slicing helper. Several print tables that
+a person worked out, after checking only a hash or a list of words.
+
+### What was tricky to build
+
+Deciding what counts as certain. The spec lists six assumptions, and an answer
+may be `unknown`.
+
+### What warrants a second pair of eyes
+
+Assumption A2 (which stack slots a call may change) matters most.
+
+### What should be done in the future
+
+Build the engine, compare its translation with an emulator, port the scripts.
+
+### Code review instructions
+
+Read `design-doc/01-binq-spec-scriptable-binary-analysis-in-javascript.md`.
+
+### Technical details
+
+Scope: 30 scripts, 3,094 lines, 68 text-search calls.
