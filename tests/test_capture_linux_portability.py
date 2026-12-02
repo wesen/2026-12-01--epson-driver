@@ -30,7 +30,7 @@ def test_capture_uses_configured_docker_and_tolerates_cdpath():
         assert "epson-test:amd64" in arguments
         assert "PAGE_SIZE=T4X6FULL" in arguments
         assert "INK=COLOR" in arguments and "BYTES_PER_PIXEL=3" in arguments
-        assert "WIDTH=2880" in arguments and "HEIGHT=4320" in arguments
+        assert "WIDTH=1440" in arguments and "HEIGHT=2160" in arguments and "RESOLUTION=360" in arguments
         assert "libescpr2_*.a" in arguments
         assert (path / "output/result.txt").is_file()
         assert not result.stderr

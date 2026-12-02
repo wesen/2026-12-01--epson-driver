@@ -37,6 +37,9 @@ MEDIA_TYPE=${EPS_MEDIA_TYPE:-PMMATT_HIGH}
 INPUT_SLOT=${EPS_INPUT_SLOT:-RearPaperFeed}
 PAGE_SIZE=${EPS_PAGE_SIZE:-Letter}
 INK=${EPS_INK:-COLOR}
+# The ET-8550 PPD sets 360 dpi for every MediaType; 720 is a research override.
+RESOLUTION=${EPS_RESOLUTION:-360}
+[[ "$RESOLUTION" == 360 || "$RESOLUTION" == 720 ]] || { printf '%s\n' "resolution must be 360 or 720" >&2; exit 64; }
 # Research override: the ET-8550 PPD advertises 3 (RLE and RHV2), 16 lines.
 COMPRESSION=${EPS_COMPRESSION:-3}
 [[ "$COMPRESSION" == 1 || "$COMPRESSION" == 3 ]] || { printf '%s\n' "compression must be 1 (RLE) or 3 (PPD default)" >&2; exit 64; }
@@ -53,6 +56,8 @@ case "$PAGE_SIZE" in
   T4X6FULL) WIDTH=2880; HEIGHT=4320 ;;
   *) printf '%s\n' "unsupported page size: $PAGE_SIZE" >&2; exit 64 ;;
 esac
+# The table above is in 720-dpi pixels; every entry is even.
+WIDTH=$((WIDTH * RESOLUTION / 720)); HEIGHT=$((HEIGHT * RESOLUTION / 720))
 [[ -f "$INPUT" && -f "$EXTRACTOR" && -d "$SOURCE" ]] || { printf '%s\n' "missing input, source, or extractor" >&2; exit 66; }
 [[ "$INPUT" == "$REPO_ROOT"/* && "$EVIDENCE" == "$REPO_ROOT"/* ]] || { printf '%s\n' "input and evidence must be inside the repository" >&2; exit 64; }
 for value in "$BRIGHTNESS" "$CONTRAST" "$SATURATION"; do
@@ -80,6 +85,7 @@ mkdir -p "$EVIDENCE"
   --env COMPRESSION="$COMPRESSION" \
   --env BYTES_PER_PIXEL="$BYTES_PER_PIXEL" \
   --env FILTER_INPUT_NAME="$FILTER_INPUT_NAME" \
+  --env RESOLUTION="$RESOLUTION" \
   --env WIDTH="$WIDTH" \
   --env HEIGHT="$HEIGHT" \
   "$IMAGE" bash -lc '
@@ -101,7 +107,7 @@ mkdir -p "$EVIDENCE"
     else
       /tmp/extract-linux-filter-input "$INPUT" > "$EVIDENCE/$FILTER_INPUT_NAME"
     fi
-    src/epson-escpr2 "EPSON ET-8550 Series" "$WIDTH" "$HEIGHT" 720 "$INK" "$PAGE_SIZE" "$MEDIA_TYPE" None "$INPUT_SLOT" \
+    src/epson-escpr2 "EPSON ET-8550 Series" "$WIDTH" "$HEIGHT" "$RESOLUTION" "$INK" "$PAGE_SIZE" "$MEDIA_TYPE" None "$INPUT_SLOT" \
       "$BRIGHTNESS" "$CONTRAST" "$SATURATION" Off \
       "$COMPRESSION" 16 0 \
       < "$EVIDENCE/$FILTER_INPUT_NAME" > "$EVIDENCE/output.escpr"

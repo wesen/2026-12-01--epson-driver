@@ -47,7 +47,7 @@ def test_mono_filter_input_is_one_grayscale_byte_per_pixel(tmp_path):
 def test_inset_preserves_image_and_creates_white_border(tmp_path):
     source, destination = tmp_path / "red.png", tmp_path / "filter.rgb"
     Image.new("RGB", (2, 2), (255, 0, 0)).save(source)
-    result = module.render_filter_input(source, destination, 10, 10, inset_mm=2 * 25.4 / 720)
+    result = module.render_filter_input(source, destination, 10, 10, inset_mm=2 * 25.4 / 360)
     pixels = Image.frombytes("RGB", (10, 10), destination.read_bytes()[2:])
     assert result["inset_pixels"] == 2
     assert pixels.getbbox() == (0, 0, 10, 10)
@@ -64,7 +64,7 @@ def test_fill_crops_center_and_keeps_inset(tmp_path):
         for y in range(2):
             image.putpixel((x, y), (x * 40, 0, 0))
     image.save(source)
-    module.render_filter_input(source, output, 4, 4, inset_mm=25.4 / 720, sizing='fill')
+    module.render_filter_input(source, output, 4, 4, inset_mm=25.4 / 360, sizing='fill')
     canvas = Image.frombytes('RGB', (4, 4), output.read_bytes()[2:])
     assert canvas.getpixel((0, 1)) == (255, 255, 255)
     assert canvas.getpixel((1, 1)) == (80, 0, 0)
@@ -113,3 +113,10 @@ def test_native_input_converts_adobe_rgb_when_reference_profile_available(tmp_pa
     Image.new("RGB", (1, 1), (160, 80, 40)).save(source, icc_profile=profile_path.read_bytes())
     module.render_filter_input(source, destination, 1, 1)
     assert destination.read_bytes()[2:] == bytes([182, 79, 32])
+
+
+def test_inset_uses_selected_resolution(tmp_path):
+    source, output = tmp_path / 'red.png', tmp_path / 'filter.rgb'
+    Image.new('RGB', (2, 2), (255, 0, 0)).save(source)
+    result = module.render_filter_input(source, output, 20, 20, inset_mm=2 * 25.4 / 720, dpi=720)
+    assert (result['dpi'], result['inset_pixels']) == (720, 2)

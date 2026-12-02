@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare 720-dpi color or monochrome input for Epson's Linux filter.
+"""Prepare 360-dpi (PPD default) or 720-dpi color or monochrome input for Epson's Linux filter.
 
 The input begins with page count and page number bytes, then uncompressed
 row-major RGB triplets or one grayscale byte per pixel. This never prints.
@@ -13,7 +13,8 @@ from pathlib import Path
 from PIL import Image, ImageCms, ImageOps
 from epl_grayscale import grayscale_rgb
 
-WIDTH, HEIGHT = 5952, 7752
+WIDTH, HEIGHT = 2976, 3876  # Letter printable area at 360 dpi
+RESOLUTIONS = (360, 720)
 MARKER = b"\x01\x00"
 
 
@@ -37,12 +38,14 @@ def prepare_rgb(source: Path) -> tuple[Image.Image, str]:
 
 def render_filter_input(source: Path, destination: Path, width: int = WIDTH, height: int = HEIGHT,
                         inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0,
-                        preview: Path | None = None, ink_mode: str = 'color') -> dict[str, object]:
+                        preview: Path | None = None, ink_mode: str = 'color', dpi: int = 360) -> dict[str, object]:
     if width <= 0 or height <= 0:
         raise ValueError("width and height must be positive")
     if not math.isfinite(inset_mm) or inset_mm < 0:
         raise ValueError("inset must be a finite nonnegative number of millimeters")
-    inset = round(inset_mm * 720 / 25.4)
+    if dpi not in RESOLUTIONS:
+        raise ValueError("resolution must be 360 or 720 dpi")
+    inset = round(inset_mm * dpi / 25.4)
     if 2 * inset >= min(width, height):
         raise ValueError("inset leaves no room for the image")
     if sizing not in {'fit', 'fill'}:
@@ -75,7 +78,7 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
         output.write(canvas.tobytes())
     return {"input": str(source), "output": str(destination), "width": width, "height": height,
             "bytes": destination.stat().st_size, "format": f"epson-linux-filter-{'gray' if ink_mode == 'mono' else 'rgb'}-v1",
-            "color_space": color_space, "inset_mm": inset_mm, "inset_pixels": inset,
+            "color_space": color_space, "dpi": dpi, "inset_mm": inset_mm, "inset_pixels": inset,
             "sizing": sizing, "rotation": rotation, "ink_mode": ink_mode, "preview": str(preview) if preview else None,
             "limitation": "filter input color-space assumption is not verified against Print Layout"}
 
@@ -86,14 +89,15 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--width", type=int, default=WIDTH)
     parser.add_argument("--height", type=int, default=HEIGHT)
-    parser.add_argument("--inset-mm", type=float, default=0, help="inset image from each raster edge at 720 dpi")
+    parser.add_argument("--inset-mm", type=float, default=0, help="inset image from each raster edge")
+    parser.add_argument("--dpi", type=int, choices=RESOLUTIONS, default=360)
     parser.add_argument('--sizing', choices=('fit', 'fill'), default='fit')
     parser.add_argument('--rotation', type=int, choices=(0, 90, 180, 270), default=0, help='clockwise rotation in degrees')
     parser.add_argument('--preview', type=Path, help='save the pre-filter raster as a PNG')
     parser.add_argument('--ink-mode', choices=('color', 'mono'), default='color')
     args = parser.parse_args()
     print(json.dumps(render_filter_input(args.input, args.output, args.width, args.height, args.inset_mm,
-                                         args.sizing, args.rotation, args.preview, args.ink_mode), sort_keys=True))
+                                         args.sizing, args.rotation, args.preview, args.ink_mode, args.dpi), sort_keys=True))
     return 0
 
 

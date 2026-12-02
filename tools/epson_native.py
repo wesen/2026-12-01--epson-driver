@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import ImageOps
 from epsonctl import render_image
 from escprctl import patch_page_quality
-from escpr_image import prepare_rgb
+from escpr_image import RESOLUTIONS, prepare_rgb
 from epson_submit import send
 from escpr_abwp_candidate import candidate as abwp_candidate, validate_options as validate_abwp_options
 
@@ -19,6 +19,7 @@ IMAGE = ROOT / "tools" / "escpr_image.py"
 CAPTURE = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" / "scripts" / "22-capture-linux-escpr2.sh"
 MEDIA_TYPES = ("PLAIN_DRAFT", "PLAIN_NORMAL", "PLAIN_HIGH", "SFINE_HIGH", "PMMATT_NORMAL", "PMMATT_HIGH", "PLATINA_NORMAL", "PLATINA_HIGH", "PMPHOTO_HIGH", "PSGLOS_HIGH", "LCPP_HIGH", "VELVET_FINE_HIGH")
 INPUT_SLOTS = ("RearPaperFeed", "Upper", "Lower", "Rear", "DiskTray", "Auto")
+# Printable pixels at 720 dpi (every entry is even), and the IPP media name.
 PAGE_SIZES = {"Letter": (5952, 7752, "na_letter_8.5x11in"),
               "A4": (5784, 8250, "iso_a4_210x297mm"),
               "4X6FULL": (2712, 4152, "na_index-4x6_4x6in"),
@@ -43,7 +44,7 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
           native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0,
           abwp: dict[str, int] | None = None, abw_raster: str = 'color', page_size: str = 'Letter',
           inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0, preview: bool = False,
-          ink_mode: str = 'color') -> Path:
+          ink_mode: str = 'color', resolution: int = 360) -> Path:
     for name, value in {"brightness": brightness, "contrast": contrast, "saturation": saturation}.items():
         adjustment(value, name)
     raw = evidence / ("filter-input.gray" if ink_mode == 'mono' else "filter-input.rgb")
@@ -68,7 +69,10 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
             raise FileExistsError(f'B&W evidence directory already exists: {evidence}; choose a new directory')
     if page_size not in PAGE_SIZES:
         raise ValueError(f'unsupported page size: {page_size}')
+    if resolution not in RESOLUTIONS:
+        raise ValueError('resolution must be 360 or 720 dpi')
     width, height, _ = PAGE_SIZES[page_size]
+    width, height = width * resolution // 720, height * resolution // 720
     if any(local.values()):
         adjusted = evidence / "local-adjusted.png"
         normalized = evidence / "local-source-srgb.png"
@@ -83,13 +87,13 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
         ImageOps.grayscale(image).convert('RGB').save(adjusted)
     image_command = [sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw),
                      "--width", str(width), "--height", str(height), "--inset-mm", str(inset_mm),
-                     "--sizing", sizing, "--rotation", str(rotation)]
+                     "--sizing", sizing, "--rotation", str(rotation), "--dpi", str(resolution)]
     if preview:
         image_command += ['--preview', str(evidence / 'raster-preview.png')]
     if ink_mode == 'mono':
         image_command += ['--ink-mode', 'mono']
     subprocess.run(image_command, check=True)
-    env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed"), "EPS_PAGE_SIZE": page_size, "EPS_INK": ink_mode.upper()}
+    env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed"), "EPS_PAGE_SIZE": page_size, "EPS_INK": ink_mode.upper(), "EPS_RESOLUTION": str(resolution)}
     subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)
     stream = output / "output.escpr"
     if any(native.values()):
@@ -118,6 +122,8 @@ def main() -> int:
     parser.add_argument("--inset-mm", type=float, default=0, help="inset image inside raster to reduce edge cropping")
     parser.add_argument('--sizing', choices=('fit', 'fill'), default='fit', help='fit entire image or fill and crop')
     parser.add_argument('--rotation', type=int, choices=(0, 90, 180, 270), default=0, help='rotate clockwise in degrees')
+    parser.add_argument('--resolution', type=int, choices=RESOLUTIONS, default=360,
+                        help='raster dpi; the ET-8550 Linux PPD uses 360 for every media type')
     parser.add_argument('--preview', action='store_true', help='save a pre-filter raster PNG in the evidence directory')
     parser.add_argument('--ink-mode', choices=('color', 'mono'), default='color', help='Linux filter color or monochrome mode')
     for name in ("cyan", "magenta", "yellow", "shadows", "highlights"):
@@ -147,11 +153,11 @@ def main() -> int:
         os.environ["EPS_INPUT_SLOT"] = args.input_slot
         stream = build(args.input, args.evidence, args.brightness, args.contrast, args.saturation,
                        args.cyan, args.magenta, args.yellow, args.shadows, args.highlights,
-                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster, page_size=args.page_size, inset_mm=args.inset_mm, sizing=args.sizing, rotation=args.rotation, preview=args.preview, ink_mode=args.ink_mode)
+                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster, page_size=args.page_size, inset_mm=args.inset_mm, sizing=args.sizing, rotation=args.rotation, preview=args.preview, ink_mode=args.ink_mode, resolution=args.resolution)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     result = {"stream": str(stream), "submission": "not submitted",
-              "page_size": args.page_size, "inset_mm": args.inset_mm, "sizing": args.sizing, "rotation": args.rotation, "ink_mode": args.ink_mode,
+              "page_size": args.page_size, "inset_mm": args.inset_mm, "sizing": args.sizing, "rotation": args.rotation, "ink_mode": args.ink_mode, "resolution": args.resolution,
               "bw_mode": f"experimental native candidate; {args.abw_raster} raster" if args.experimental_abw else "not requested",
               "cmy_mode": resolve_cmy_mode((args.cyan, args.magenta, args.yellow),
                                            (args.native_cyan, args.native_magenta, args.native_yellow))}
