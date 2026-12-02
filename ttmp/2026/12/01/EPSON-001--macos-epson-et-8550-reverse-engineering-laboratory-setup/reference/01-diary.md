@@ -11921,3 +11921,78 @@ Recompute from the table.
 ### Technical details
 
 Readings as sent by the user.
+
+## Step 170: Slider test sheets, and how tint and Highlight Point Shift are sent
+
+### Prompt Context
+
+**User prompts (verbatim):** "i think it matches pretty well. do it.", "do the brightness adjustment though, first print yours, then epson print layout. / then adjust each of the sliders (at least the ones you have mapped out) so we can test it all at once, again yours first, the EPL", "ok, work out horizontal and vrertical and highlight point shift."
+
+**Assistant interpretation:** Push; print one sheet per slider; trace the last three settings.
+
+**Inferred user intent:** Check every Advanced B&W setting against Epson.
+
+### What I did
+
+- Ran the tests (482 passed, 7 skipped) and pushed `main` at `d8ad163`.
+- Built nine sheets with script 54. Started printing the first six, one at a time.
+- Traced the last three settings. Script `js/55` repeats the main steps.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+One changed setting per sheet makes a difference easy to explain.
+
+### What worked
+
+Each sheet changes only its own number in `q-setb`. When this was written, jobs 14-16
+(brightness, contrast, shadow) had each reported one page.
+
+| Setting | Range | Place in `q-setb` | How it is sent |
+|---|---|---|---|
+| Horizontal | -75 to 75 | bytes 0-3 | unchanged |
+| Vertical | -75 to 75 | bytes 4-7 | unchanged |
+| Highlight Point Shift | 3 choices | bytes 32-35 | see below |
+
+| Choice | App | Printer file option | Sent |
+|---|---:|---:|---:|
+| Off | 0 | 0 | 0 |
+| On | 1 | 2 | 1 (0 if the driver's `Nup` value is 1) |
+| On (Full Page) | 2 | 1 | 2 |
+
+### What didn't work
+
+- My first script name used a number that was taken. Renamed to 55.
+- `turns` gave no answer for `ABWPCircleY`. `puts` shows it goes to parameter 14.
+
+### What I learned
+
+- "On" also makes Epson's driver send the picture's rectangle in the picture data. We
+  do not send that, so changing the number to 1 is not enough.
+- When this setting is on, the driver does not test rows for being blank. Our file
+  leaves out some blank rows. So "Full Page" may also need those rows.
+- In `GetABWPColorInfo`, choices above 1 become 1. Its only caller found is
+  `ConvertABWPColor`. The other reader, `GetColorInfo`, stores the value unchanged.
+
+### What was tricky to build
+
+The app, the printer file and the printer command use different numbers for one choice.
+
+### What warrants a second pair of eyes
+
+- That rows left out explain any difference in Full Page. Not tested.
+- What `Nup` = 1 means. It seems to come from the page-layout count. Not checked.
+- The app also sends setting 50 (`ClrToning`). We do not send anything like it.
+
+### What should be done in the future
+
+Print sheets 7-9. Compare all sheets with Epson's. Trace `ClrToning`.
+
+### Code review instructions
+
+Run `.venv/bin/python tools/binq.py run .../scripts/js/55-tint-and-highlight-point.js`.
+
+### Technical details
+
+Sheets 1-6 are in `artifacts/density-chart/sliders`, 7-9 in `sliders-2`.
