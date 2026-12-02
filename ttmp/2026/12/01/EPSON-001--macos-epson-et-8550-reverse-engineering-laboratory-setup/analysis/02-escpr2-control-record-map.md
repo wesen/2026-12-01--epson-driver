@@ -185,7 +185,11 @@ modes, gamma, Epson LUT, E-RGB, and density controls, but neither its text nor
 the product table alone proves which application action produces each internal
 condition. In particular, numeric overlap between `EPIJ_CCor` choices and
 `UIIntent` is only a capture/trace hypothesis. `scripts/28-analyze-et8550-halftone-intent.py`
-reports the two evidence sets separately to preserve that boundary.
+reports the two evidence sets separately to preserve that boundary. Epson's
+display-info schema does establish the preceding PPD-to-ticket step:
+`EPIJ_CCor=4→@ColorControl 0`, `EPIJ_CCor=6→1`, `EPIJ_CMat=1→2`, and
+`EPIJ_CMat=3→4` in ticket item 7. The later ticket-to-condition mapping is
+still the untraced stage.
 
 `tools/escprctl.py` patches those fields only in a complete, already-present
 `p-setq` record with the recovered slider range and sign. It never submits the

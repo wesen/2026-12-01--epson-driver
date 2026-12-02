@@ -23,6 +23,10 @@ DEFAULT_TABLE = Path(
     "/Library/Printers/EPSON/InkjetPrinter2/Machine/EP20C0605W.data/"
     "Contents/Resources/ConvertTable.xml"
 )
+DEFAULT_DISPLAY_INFO = Path(
+    "/Library/Printers/EPSON/InkjetPrinter2/Libraries/EPConvertManager.framework/"
+    "Versions/A/Resources/PrintingDataToDisplayInfo.plist"
+)
 COLOR_OPTIONS = ("EPIJ_CMat", "EPIJ_CCor", "EPIJ_Gamm", "EPIJ_UEpL", "EPIJ_ERGB", "EPIJ_IkDt")
 
 
@@ -60,22 +64,44 @@ def halftone_rules(table: dict[object, object]) -> list[dict[str, object]]:
     return rules
 
 
+def color_control_ticket(display_info: dict[object, object]) -> dict[str, object]:
+    """Extract the direct PPD-value-to-``@ColorControl`` ticket mapping."""
+    try:
+        entry = display_info["IDInfo"]["@ColorControl"]  # type: ignore[index]
+        option_id = entry["OptionID"]  # type: ignore[index]
+    except (KeyError, TypeError) as error:
+        raise ValueError("IDInfo.@ColorControl.OptionID is missing from display info") from error
+    if not isinstance(entry, dict) or not isinstance(option_id, dict):
+        raise ValueError("IDInfo.@ColorControl has an invalid shape")
+    return {
+        "item_id": entry.get("ItemID"), "byte_length": entry.get("ByteLength"),
+        "ppd_value_to_ticket_value": {
+            option: dict(sorted(values.items())) for option, values in sorted(option_id.items())
+            if option in {"EPIJ_CMat", "EPIJ_CCor"} and isinstance(values, dict)
+        },
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ppd", type=Path, default=DEFAULT_PPD)
     parser.add_argument("--convert-table", type=Path, default=DEFAULT_TABLE)
+    parser.add_argument("--display-info", type=Path, default=DEFAULT_DISPLAY_INFO)
     args = parser.parse_args()
     try:
         with gzip.open(args.ppd, "rt", encoding="latin-1") as stream:
             ppd = stream.read()
         with args.convert_table.open("rb") as stream:
             table = plistlib.load(stream)
+        with args.display_info.open("rb") as stream:
+            display_info = plistlib.load(stream)
         rules = halftone_rules(table)
     except (OSError, plistlib.InvalidFileException, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
         "evidence_level": "static selected-product configuration",
         "machine_convert_table": str(args.convert_table),
+        "color_control_ticket": color_control_ticket(display_info),
         "ppd_color_controls": {option: ppd_choices(ppd, option) for option in COLOR_OPTIONS},
         "halftone_rules": rules,
         "interpretation": (

@@ -29,3 +29,14 @@ def test_halftone_rules_keeps_conditional_mapping_and_ignores_incomplete_entries
         "index": 0, "when": {"ERGB": 1, "MediaID": 0},
         "sets": {"HalftoneIntent": 6, "HalftoneGamma": 180},
     }]
+
+
+def test_color_control_ticket_extracts_only_relevant_ppd_controls():
+    display_info = {"IDInfo": {"@ColorControl": {
+        "ItemID": 7, "ByteLength": 1,
+        "OptionID": {"EPIJ_CCor": {"4": 0, "6": 1}, "EPIJ_CMat": {"1": 2, "3": 4}, "Other": {"0": 99}},
+    }}}
+    assert analysis.color_control_ticket(display_info) == {
+        "item_id": 7, "byte_length": 1,
+        "ppd_value_to_ticket_value": {"EPIJ_CCor": {"4": 0, "6": 1}, "EPIJ_CMat": {"1": 2, "3": 4}},
+    }

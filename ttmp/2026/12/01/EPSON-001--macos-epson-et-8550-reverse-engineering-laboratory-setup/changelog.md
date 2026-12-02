@@ -403,3 +403,11 @@ Map ET-8550 product halftone rules
 
 - analysis/02-escpr2-control-record-map.md — Conditional LUT and gamma evidence boundary
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/28-analyze-et8550-halftone-intent.py — Read-only selected-product rule analyzer
+
+## 2026-12-01
+
+Map color controls into Epson ticket
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/28-analyze-et8550-halftone-intent.py — PPD-to-ticket evidence

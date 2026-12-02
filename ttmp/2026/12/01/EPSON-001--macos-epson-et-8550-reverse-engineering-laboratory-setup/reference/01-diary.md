@@ -3733,12 +3733,15 @@ than inferring color paths from third-party reverse-engineering code.
 - The ET-8550 PPD exposes `EPIJ_CMat`, `EPIJ_CCor`, `EPIJ_Gamm`,
   `EPIJ_UEpL`, `EPIJ_ERGB`, and `EPIJ_IkDt`; density presents values −50
   through 0.
+- The installed display-info schema maps four visible color choices into ticket
+  item 7 (`@ColorControl`): `EPIJ_CCor` 4→0 and 6→1, and `EPIJ_CMat` 1→2
+  and 3→4. The analyzer now reports this direct ticket evidence too.
 - Pure parser tests pass without the Epson installation.
 
 ### What remains unproven
 
 - The rule-selection algorithm and the application's mapping from a PPD/Print
-  Layout action to internal conditions such as `UIIntent`, `ERGB`,
+  Layout ticket byte to internal conditions such as `UIIntent`, `ERGB`,
   `ICCProfileSpec`, and `UseEpsonLut` are not captured. The matching numeric
   values of `EPIJ_CCor` and `UIIntent` are a useful lead, not proof.
 - No print filter ran and no physical job was submitted.
