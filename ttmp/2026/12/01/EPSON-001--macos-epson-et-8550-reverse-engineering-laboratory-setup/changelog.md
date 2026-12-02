@@ -990,3 +990,7 @@ Verify physical Letter AirPrint after reloading cassette 2
 ## 2026-12-02
 
 Recover Print Layout grayscale arithmetic and validate portable image rendering
+
+## 2026-12-02
+
+Recorded the resumed native Letter comparison and slow physical progress after the AirPrint control.

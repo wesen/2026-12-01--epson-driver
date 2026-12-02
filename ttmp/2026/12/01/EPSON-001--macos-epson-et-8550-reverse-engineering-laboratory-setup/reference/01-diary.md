@@ -10226,3 +10226,80 @@ The two 2,048-byte oracle output digests are
 `3481edde16e0014618a3b4dd3be7664ff2edae2a59b4871008aab763af1060c9`.
 The 65,536-byte grayscale image digest is
 `c4e9774cd4801735750d19bde1d4c4d21a18588f5881f7f3dc982d6dc33d4551`.
+
+## Step 146: Resume the native Letter comparison
+
+After the printer powered off during the earlier attempt, the user confirmed
+that no page had emerged. Once the cassette was reloaded, a normal AirPrint
+control printed successfully (Step 144). I then resumed the authorized native
+ESC/P-R2 neutral-versus-contrast experiment.
+
+### Prompt Context
+
+The user reported that the normal page looked reasonably decent with occasional
+faint horizontal white lines. They subsequently reported the native neutral
+page was printing slowly and still advancing through the printer.
+
+### What I did
+
+- Verified that the printer had no active jobs before submitting the neutral
+  Letter stream through `tools/epson_submit.py` to the IPPS print endpoint.
+- Monitored the existing submission process and printer job 3 rather than
+  submitting duplicates while the transfer took several minutes.
+- Preserved the neutral and contrast streams and printer status observations
+  under `artifacts/escpr-contrast-test/20261202-letter/`.
+
+### Why
+
+The normal Apple printing path establishes that the printer and reloaded
+cassette can produce a page. The native pair isolates a single contrast byte
+so that physical output can help test the control's effect.
+
+### What worked
+
+The user observed the neutral native page printing and still advancing. The
+printer reported job 3 as processing with reason `job-printing`.
+
+### What didn't work
+
+The earlier interrupted native attempt produced no page. The current native
+submission is much slower than expected and remains in progress at this
+checkpoint; no completion or comparison result is asserted yet. The user
+reported that a significant portion printed, followed by roughly one scan line
+of progress every couple of minutes. After seven and a half minutes the
+`ipptool` process was still present and job 3 still reported `job-printing`.
+
+### What I learned
+
+The cassette reload resolved the paper-out condition for an ordinary print.
+The printer's reported zero completed impressions while printing is not proof
+that no paper is moving; physical feedback is necessary.
+
+### What was tricky to build
+
+The printer previously powered off and reported a paper-out condition, so a
+slow transfer could not by itself distinguish normal progress from a stall.
+The user's observation establishes progress without risking a duplicate job.
+
+### What warrants a second pair of eyes
+
+Investigate the native transfer speed and occasional white lines separately;
+neither cause has been established from these observations.
+
+### What should be done in the future
+
+Wait for the neutral page and submission to complete, then send the authorized
+contrast variant and compare the physical sheets.
+
+### Code review instructions
+
+Inspect `tools/epson_submit.py` and the neutral status files in
+`artifacts/escpr-contrast-test/20261202-letter/`; compare the preserved pair
+before drawing conclusions from the physical sheets.
+
+### Technical details
+
+The 32,693,629-byte streams differ at `q-setq` contrast byte offset 130:
+neutral `00`, variant `19` (+25). Their SHA-256 digests are respectively
+`be4426e1a87ff4f0b90cd618208e1b93ea2ba4343237c36856e456993b10c3fc`
+and `4d1492dcdffeabe9d1ff43f93839c284402cb06c52c4b2577b76a68dbbe3746c`.
