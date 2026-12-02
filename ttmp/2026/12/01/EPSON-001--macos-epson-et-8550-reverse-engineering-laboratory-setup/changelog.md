@@ -650,6 +650,19 @@ Submitted the recovered Advanced B&W image once to the ET-8550 AirPrint queue; j
 
 ## 2026-12-01
 
+Identified the ET-8550 APF backend as the PPD-selected local
+`ECXVp.framework` photo processor (version 19), with a statically verified
+Photo processing lifecycle and driver-data-generated APF cache boundary.
+
+### Related Files
+
+- scripts/36-analyze-epl-apf.py — Static PPD/framework APF verifier
+- tests/test_epl_apf_analysis.py — Metadata and public-export fixtures
+- tools/eplinux.py — Portable mode catalog now names the APF dependency
+- reference/01-diary.md — Step 83 framework identity and limitations
+
+## 2026-12-01
+
 Built the initial Linux-oriented Epson Print Layout CLI, with portable
 Direct/Grayscale/ICC rendering, approximate Advanced B&W, PPD-validated CUPS
 planning, and explicit Film/Vibrant APF limitations. Recovered the shared

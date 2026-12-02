@@ -18,6 +18,7 @@ from pathlib import Path
 
 from PIL import Image, ImageCms, ImageEnhance, ImageOps
 
+sys.path.insert(0, str(Path(__file__).parent))
 from epsonctl import parse_ppd, parse_setting, tonal_lut
 
 
@@ -45,12 +46,12 @@ MODE_INFO: dict[str, dict[str, object]] = {
     "film": {
         "portable_status": "unavailable",
         "implementation": None,
-        "reference": "shared UpdateVibrant handler requires a proprietary APF cache derived from original image, queue, and EXIF context",
+        "reference": "shared UpdateVibrant handler uses the PPD-selected ECXVp.framework APF processor and cache derived from original image, queue, and EXIF context",
     },
     "vibrant": {
         "portable_status": "unavailable",
         "implementation": None,
-        "reference": "shared UpdateVibrant handler requires a proprietary APF cache derived from original image, queue, and EXIF context",
+        "reference": "shared UpdateVibrant handler uses the PPD-selected ECXVp.framework APF processor and cache derived from original image, queue, and EXIF context",
     },
 }
 

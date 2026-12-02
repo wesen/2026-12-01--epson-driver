@@ -161,6 +161,19 @@ Layout's shared handler requires a proprietary APF cache/transform whose
 schema and algorithm have not yet been recovered. `modes` reports that fact so
 a Linux rendering result is never misrepresented as a Print Layout match.
 
+The reverse-engineering harness can verify the installed reference APF backend
+without running it:
+
+```sh
+uv run python ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/36-analyze-epl-apf.py
+```
+
+On this ET-8550 installation, the PPD chooses `ECXVp.framework` APF version
+19. Its exported lifecycle is PhotoCreate, PhotoInit, PhotoSrcAdd,
+PhotoDoSamp, PhotoDoEnhance, PhotoDestGet, and PhotoDestroy. This proves a
+local Epson photo-processing API exists; it does not yet establish its private
+argument ABI or make it usable on Linux.
+
 ## Submission
 
 After reviewing a `plan`, submit an image to a chosen CUPS queue explicitly:

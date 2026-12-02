@@ -26,6 +26,8 @@ RelatedFiles:
       Note: Adapts retained CUPS raster input to the Linux Epson filter (commit 8d31ab5).
     - Path: repo://pyproject.toml
       Note: Locked renderer dependency
+    - Path: repo://tests/test_epl_apf_analysis.py
+      Note: APF PPD metadata and public Photo lifecycle test fixtures
     - Path: repo://tests/test_epl_color_render.py
       Note: Step 80 color-mode request schema and required context coverage
     - Path: repo://tests/test_eplinux.py
@@ -127,12 +129,16 @@ RelatedFiles:
       Note: Step 43 reproducible ET-8550 command-manager selection analysis.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/30-analyze-epl-native-bridge.py
       Note: static APF Film/Vibrant image-route verifier
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/36-analyze-epl-apf.py
+      Note: static verifier for PPD-selected ECXVp APF backend
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
+
 
 
 
@@ -5557,3 +5563,111 @@ The static `UpdateVibrant` evidence requires calls to `CreateSrcImageRep`,
 `GetEmbededICCProfilePath`, `DetemineCMMSettingsWithApfForPreview`,
 `CheckEnableProfiles`, `GetApfCacheFilePath`, `CreateAPFImage`, and
 `WriteDstRawImageToFile`.
+
+## Step 83: Identify the ET-8550 APF processing framework
+
+### Prompt Context
+
+**User objective (verbatim):** build a CLI that uses all the reverse
+engineered information to mirror epson print layout so I can then use it to
+print on linux. **Follow-up question:** what kind of adjustments is it used
+for? **Assistant interpretation:** determine whether APF is printer-side,
+generic metadata, or a local Epson image-processing implementation that can
+eventually be reverse engineered for Film/Vibrant support.
+
+### What I did
+
+- Followed Print Layout's APF cache creator from `CreateAPFInfoCache` to
+  `APFInfoCacheMaker::GetAPFInfoCacheData`.
+- Verified that cache creation instantiates `DriverDataHandler`, initializes
+  the selected PPD, converts driver data to JSON, writes the APF cache, and
+  reloads it through `APFInfoCacheAccessor`.
+- Recovered NativeEngine strings identifying `EPIJAPFVersion`,
+  `EPIJAPFResourceName`, the `APF_%s_IK_%d.json` cache naming pattern, and
+  the driver's APF location convention.
+- Read the installed ET-8550 PPD. It declares `EPIJAPFVersion: 19` and
+  `EPIJAPFFrameworkName: ECXVp.framework`.
+- Located the selected universal framework at
+  `/Library/Printers/EPSON/InkjetPrinter2/APF/ECXVp.framework`.
+- Added static script 36 and tests. It checks the PPD metadata and the public
+  APF Photo lifecycle without loading the framework.
+- Verified public `ECXVp` exports: `PhotoCreate`, `PhotoCreateJob`,
+  `PhotoInit`, `PhotoSrcAdd`, `PhotoDoSamp`, `PhotoDoEnhance`, `PhotoDestGet`,
+  and `PhotoDestroy`. The binary includes OpenCV 3.4.1 symbols.
+
+### Why
+
+Film and Vibrant were the two portable-CLI modes without a credible algorithm
+path. The framework identity and public lifecycle show that APF is a local
+driver-selected photo processor, not a command executed by the ET-8550. This
+provides a finite ABI-recovery target instead of an ambiguous cache-only lead.
+
+### What worked
+
+- `uv run pytest tests/test_epl_apf_analysis.py
+  tests/test_epl_native_bridge_analysis.py tests/test_eplinux.py -q` passed
+  with `21 passed`.
+- Running script 36 against the installed PPD and framework returned APF
+  version 19, `ECXVp.framework`, and the complete Photo API lifecycle.
+- The portable CLI's Film/Vibrant status now names the actual local framework
+  dependency in its machine-readable mode catalog.
+
+### What didn't work
+
+The generic `/Library/Printers/EPSON/APF/` string embedded in NativeEngine did
+not exist as a literal directory. The actual ET-8550 location is rooted under
+`/Library/Printers/EPSON/InkjetPrinter2/APF/`; the driver base path and PPD
+framework name resolve the apparent discrepancy.
+
+No APF function was called. Exported function names do not reveal argument
+layouts, image-buffer formats, flags, output ownership, or the algorithm.
+
+### What I learned
+
+- APF is Epson image processing performed locally before print submission.
+- The APF cache is generated from installed driver/PPD data, which explains
+  why Print Layout needs printer/queue context for Film/Vibrant modes.
+- `ECXVp.framework` is the likely underlying ET-8550 photo-enhancement
+  engine; Film/Vibrant are not ordinary ICC or printer-protocol options.
+
+### What was tricky to build
+
+`NativeEngine` contains a broad generic APF path string while the active PPD
+names a specific framework under the driver base directory. Looking only at
+the generic string made the resource appear missing; correlating it with the
+PPD metadata resolved the actual location.
+
+### What warrants a second pair of eyes
+
+- Validate that Print Layout dynamically loads `ECXVp.framework` for this
+  queue rather than a compatible wrapper around it.
+- Recover the C ABI with a no-op/controlled image harness before any attempt
+  to invoke `Photo*` functions from a replacement implementation.
+- Assess licensing before redistributing any Epson framework or derived data;
+  the Linux CLI must ultimately reimplement the behavior, not ship vendor
+  binaries.
+
+### What should be done in the future
+
+- Disassemble callers of `PhotoCreate` and `PhotoDoEnhance` to recover opaque
+  handle and buffer structures.
+- Capture controlled Film/Vibrant golden images from Print Layout once APF
+  cache generation is healthy, then use them to validate a clean-room Linux
+  implementation.
+- Map which UI parameters select Film versus Vibrant settings in the APF API.
+
+### Code review instructions
+
+- Run `uv run python ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/36-analyze-epl-apf.py` on this Mac.
+- Confirm the script invokes only `nm -gU` and reads the PPD; it does not load
+  or call `ECXVp.framework`.
+- Run the focused 21-test command above and confirm portable Film/Vibrant
+  still report unavailable rather than suggesting ECXVp works on Linux.
+
+### Technical details
+
+`APFInfoCacheMaker::CreateAPFInfoCacheFile` obtains opaque APF data, converts
+it to `JsonParameter`, then writes it. Its data reader calls Objective-C
+`DriverDataHandler initializePPD:` and `terminatePPD`, confirming a local PPD
+data transaction. `ECXVp` is a universal arm64/x86_64 macOS framework with
+CoreFoundation/Carbon dependencies and public C-style `Photo*` exports.
