@@ -174,6 +174,25 @@ PhotoDoSamp, PhotoDoEnhance, PhotoDestGet, and PhotoDestroy. This proves a
 local Epson photo-processing API exists; it does not yet establish its private
 argument ABI or make it usable on Linux.
 
+Add `--verify-abi` to statically check the x86_64 wrappers. It establishes
+that APF samples the source (including HDR analysis), enhances from a source
+bitmap to a destination bitmap, and exposes retrieval/destruction operations.
+It does not load or execute the framework.
+
+For a bounded dynamic-link test on this macOS reference machine, compile and
+run the standalone C probe:
+
+```sh
+mkdir -p artifacts/apf-probe
+cc -Wall -Wextra -Werror tools/apf_probe.c -o artifacts/apf-probe/apf_probe
+artifacts/apf-probe/apf_probe --call-null-contract
+```
+
+The opt-in call supplies three null pointers to `PhotoCreate`. ECXVp returns
+status `12` before manager allocation, APF-cache handling, or image processing.
+It only proves the public C linkage and early-error contract. Do not extend it
+with guessed job, APF-info, or bitmap structures.
+
 ## Submission
 
 After reviewing a `plan`, submit an image to a chosen CUPS queue explicitly:

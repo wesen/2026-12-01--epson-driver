@@ -50,6 +50,8 @@ RelatedFiles:
       Note: Step 34 regression coverage (commit c78ecce).
     - Path: repo://tests/test_macos_command_path.py
       Note: Step 43 ET-8550 PPD-to-command-manager selection coverage.
+    - Path: repo://tools/apf_probe.c
+      Note: standalone ECXVp public-symbol and null-contract C probe
     - Path: repo://tools/epl_color_render.py
       Note: Step 80 local Epson Print Layout direct, grayscale, matching, film, and vibrant image-handler CLI
     - Path: repo://tools/eplinux.py
@@ -137,6 +139,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -5671,3 +5674,190 @@ it to `JsonParameter`, then writes it. Its data reader calls Objective-C
 `DriverDataHandler initializePPD:` and `terminatePPD`, confirming a local PPD
 data transaction. `ECXVp` is a universal arm64/x86_64 macOS framework with
 CoreFoundation/Carbon dependencies and public C-style `Photo*` exports.
+
+## Step 84: Recover the public APF image-processing lifecycle
+
+### Prompt Context
+
+**User follow-up (verbatim):** what kind of adjustments is it used for?
+**Assistant interpretation:** establish whether APF is an automatic
+scene/image-analysis effect and identify the public buffer lifecycle without
+calling proprietary code.
+
+### What I did
+
+- Disassembled the x86_64 public `ECXVp.framework` wrappers read-only.
+- Recovered `PhotoCreate`'s role as a status-returning manager constructor
+  taking job info, APF info, and an output-handle pointer; it rejects null
+  required pointers before calling `NewCPhotoMan`.
+- Recovered source addition as `PhotoSrcAdd` → `CPMSrcAdd` with a bitmap
+  descriptor and pixel-buffer pointer.
+- Recovered `PhotoDoSamp` → `CPMDoSamp`, followed by `HDR_Samp` and, in the
+  relevant mode, `HDR_CalcParam`.
+- Recovered `PhotoDoEnhance` → `CPMDoEnhance`, accepting source and
+  destination bitmap descriptors/buffers.
+- Recovered destination retrieval as `PhotoDestGet` → `CPMDestGet` and
+  manager cleanup as `PhotoDestroy` → `DelCPhotoMan`.
+- Extended script 36 with opt-in `--verify-abi` static checks and added two
+  synthetic-disassembly tests.
+
+### Why
+
+The public API indicates APF is a photo-analysis and enhancement pipeline.
+The sampling stage, especially the HDR helper calls, gives concrete evidence
+that Film/Vibrant may depend on image content rather than just an ICC profile
+or a fixed LUT. That boundary is needed before a clean-room implementation can
+choose appropriate inputs and fixtures.
+
+### What worked
+
+- `uv run pytest tests/test_epl_apf_analysis.py -q` passed with `6 passed`.
+- `script 36 --verify-abi` verified the wrapper evidence against the installed
+  version-19 ECXVp framework.
+- The verifier is static only: it neither calls `dlopen` nor invokes any
+  `Photo*` function, so no cache, driver, or printer state changed.
+
+### What didn't work
+
+Static wrappers do not reveal private `_ApfInfo`, `_StrBitmapInfo`, job, or
+manager field layouts. They also do not reveal image pixel order, row stride,
+allowed modes, input/output allocation ownership, or the actual enhancement
+model. Calling the framework with guessed structures would be unsafe and would
+not create a portable Linux solution.
+
+### What I learned
+
+APF operates as a conventional but proprietary image-processing pipeline:
+create manager, initialize/configure it, add source bitmap, sample/analyze,
+enhance into a destination bitmap, retrieve output, then destroy. Epson's
+Film/Vibrant behavior is therefore local content-aware processing, not an
+ET-8550 firmware adjustment and not an ESC/P-R raster option.
+
+### What was tricky to build
+
+The ABI uses the x86_64 calling convention, so arguments past the first six
+are stack-based. The verifier intentionally records only wrapper-to-helper
+facts that are unambiguous in the disassembly, avoiding invented C prototypes
+from incomplete register/stack reconstruction.
+
+### What warrants a second pair of eyes
+
+- Review a future proposed `_StrBitmapInfo` layout against multiple public
+  wrapper call sites and the framework's own helper accesses.
+- Keep APF discovery separate from invoking or redistributing the framework;
+  the Linux deliverable must be a clean-room implementation.
+
+### What should be done in the future
+
+- Recover the descriptor and APF-info structures from `CPMInit` and
+  `CPMDoEnhance` accesses.
+- Establish one controlled macOS golden-output fixture once the caller ABI is
+  understood, then implement a portable approximation or exact reimplementation
+  against that fixture.
+- Map Film versus Vibrant UI mode selection to APF-info flags.
+
+### Code review instructions
+
+- Run `uv run python ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/36-analyze-epl-apf.py --verify-abi`.
+- Confirm the output states structure/pixel-format limitations.
+- Run `uv run pytest tests/test_epl_apf_analysis.py -q`.
+
+### Technical details
+
+`PhotoDoSamp` calls `CPMDoSamp` first and conditionally executes both
+`HDR_Samp` and `HDR_CalcParam`. `PhotoDoEnhance` validates five non-null
+arguments (manager, source descriptor/buffer, destination descriptor/buffer)
+before tail-calling `CPMDoEnhance`. `PhotoDestGet` delegates bitmap retrieval
+to `CPMDestGet`; it is evidence of a local result buffer, not of printer
+communication.
+
+## Step 85: Prove independent APF C linkage with a bounded call
+
+### Prompt Context
+
+**User question (verbatim):** with the C ABI, can you use it to test it
+separately by writig against it? **Assistant interpretation:** write a
+standalone C program that proves ECXVp can be independently loaded and called,
+but do not fabricate opaque structures or start real image processing.
+
+### What I did
+
+- Added `tools/apf_probe.c`, independent of Print Layout and NativeEngine.
+- Its default behavior calls `dlopen` with `RTLD_NOW | RTLD_LOCAL` and resolves
+  eight public exports: `PhotoCreate`, `PhotoCreateJob`, `PhotoInit`,
+  `PhotoSrcAdd`, `PhotoDoSamp`, `PhotoDoEnhance`, `PhotoDestGet`, and
+  `PhotoDestroy`.
+- Its opt-in `--call-null-contract` calls only
+  `PhotoCreate(NULL, NULL, NULL)`.
+- Built it using `cc -Wall -Wextra -Werror` and ran the opt-in probe once.
+
+### Why
+
+Static analysis showed `PhotoCreate` checks the job pointer first and returns
+status 12 immediately when it is null. Calling that branch establishes real
+dynamic C linkage while avoiding manager creation, APF configuration, image
+buffers, cache handling, CUPS, and printer communication.
+
+### What worked
+
+The compiled probe resolved all eight symbols and returned:
+
+```json
+{"resolved_symbols":8,"null_contract_called":true,"photo_create_null_status":12}
+```
+
+The status agrees with the x86_64 wrapper disassembly. The compiled binary is
+an ignored artifact under `artifacts/apf-probe/`; only the source is tracked.
+
+### What didn't work
+
+This does not process an image. Passing a non-null `_ApfInfo`, job, or bitmap
+descriptor without a recovered ABI could crash, allocate opaque resources, or
+produce misleading output. The probe deliberately refuses to guess those
+structures.
+
+### What I learned
+
+The APF API is usable independently as a dynamic C library on its native
+macOS environment. That makes it practical to add one controlled ABI test at
+a time as structures are recovered. It does not change the Linux plan: ECXVp
+is a reference oracle, and the portable CLI must reimplement observed
+behavior.
+
+### What was tricky to build
+
+The framework is a macOS universal binary, while the app's NativeEngine is
+x86_64-only under Rosetta. The probe lets macOS select ECXVp's native slice;
+the public function names and early null status are stable across that link
+boundary, but no claim is made about untested structure layout compatibility.
+
+### What warrants a second pair of eyes
+
+- Before any non-null `PhotoCreate`, independently verify `_ApfInfo` and job
+  layout from both arm64 and x86_64 callers.
+- Check the framework's constructor/destructor side effects if a future probe
+  must pass live state or add source buffers.
+
+### What should be done in the future
+
+- Recover a zero-content, valid APF-info/job construction path and observe
+  only creation/destruction before adding an image.
+- Derive `_StrBitmapInfo` format and stride rules from public caller code.
+- Compare each controlled reference result to golden fixtures for the Linux
+  reimplementation.
+
+### Code review instructions
+
+- Compile with the README command; it must be warning-clean.
+- Run the default probe first (symbol resolution only), then the null contract
+  mode; verify it reports status 12.
+- Confirm the source contains no non-null `Photo*` call and no image/cache or
+  CUPS code.
+
+### Technical details
+
+The probe defines only the public `PhotoCreate` function-pointer shape
+`int (*)(void *, void *, void **)`. It uses no guessed struct definition.
+Native disassembly proves its null first-argument branch returns `0x0c`; the
+runtime result was decimal 12. `RTLD_LOCAL` prevents the reference framework's
+symbols from being exported globally by the probe process.

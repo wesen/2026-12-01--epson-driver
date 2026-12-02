@@ -36,3 +36,24 @@ def test_framework_evidence_rejects_missing_processor_entrypoint():
         analysis.framework_evidence("\n".join(
             symbol for symbol in analysis.REQUIRED_PHOTO_EXPORTS if symbol != "_PhotoDoEnhance"
         ))
+
+
+def test_photo_abi_evidence_recovers_sampling_and_enhancement_boundary():
+    fragments = []
+    for _role, items in analysis.PHOTO_WRAPPERS.items():
+        fragments.append(f"{items[0]}:\n" + "\n".join(f"callq {item}" for item in items[1:]))
+    result = analysis.photo_abi_evidence("\n".join(fragments) + "\n")
+    assert result["sampling_includes_hdr_analysis"] is True
+    assert result["enhancement_accepts_source_and_destination_bitmaps"] is True
+    assert "struct field layouts" in result["limitation"]
+
+
+def test_photo_abi_evidence_rejects_missing_hdr_sampling():
+    fragments = []
+    for role, items in analysis.PHOTO_WRAPPERS.items():
+        calls = items[1:]
+        if role == "sample":
+            calls = ("CPMDoSamp",)
+        fragments.append(f"{items[0]}:\n" + "\n".join(f"callq {item}" for item in calls))
+    with pytest.raises(ValueError, match="sample"):
+        analysis.photo_abi_evidence("\n".join(fragments) + "\n")

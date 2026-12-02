@@ -650,6 +650,30 @@ Submitted the recovered Advanced B&W image once to the ET-8550 AirPrint queue; j
 
 ## 2026-12-01
 
+Added a standalone bounded C probe that resolves ECXVp's public Photo API and
+verifies the statically recovered `PhotoCreate(NULL, NULL, NULL)` status-12
+contract without constructing APF data or processing an image.
+
+### Related Files
+
+- tools/apf_probe.c — Independent dynamic-link and null-contract probe
+- reference/01-diary.md — Step 85 execution evidence and ABI safety boundary
+
+## 2026-12-01
+
+Recovered ECXVp's public APF photo-processing lifecycle through static wrapper
+analysis: source bitmap input, HDR sampling/analysis, enhancement to a
+destination bitmap, retrieval, and cleanup. Kept private ABI details explicit
+as unresolved.
+
+### Related Files
+
+- scripts/36-analyze-epl-apf.py — Optional static Photo wrapper/ABI verifier
+- tests/test_epl_apf_analysis.py — Wrapper-role evidence tests
+- reference/01-diary.md — Step 84 public lifecycle and limitations
+
+## 2026-12-01
+
 Identified the ET-8550 APF backend as the PPD-selected local
 `ECXVp.framework` photo processor (version 19), with a statically verified
 Photo processing lifecycle and driver-data-generated APF cache boundary.
