@@ -23,6 +23,7 @@ from pathlib import Path
 from PIL import Image, ImageCms, ImageEnhance, ImageOps
 
 sys.path.insert(0, str(Path(__file__).parent))
+from epl_grayscale import grayscale_rgb
 from epsonctl import parse_ppd, parse_setting, tonal_lut
 from escprctl import quality_record, page_quality_records, abwp_records, patch_quality, QUALITY_HEADER
 
@@ -35,8 +36,8 @@ MODE_INFO: dict[str, dict[str, object]] = {
     },
     "grayscale": {
         "portable_status": "available",
-        "implementation": "standard luminance grayscale",
-        "reference": "Print Layout uses UpdateGrayscale; its exact LUT is not recovered",
+        "implementation": "floor((30*R + 59*G + 11*B)/100) per RGB pixel",
+        "reference": "Matches the inspected packed-color helper and one untagged image fixture; profile and print equivalence remain unverified",
     },
     "matching": {
         "portable_status": "available",
@@ -130,7 +131,7 @@ def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dic
     profile_bytes: bytes | None = None
     source_kind = None
     if args.mode == "grayscale":
-        image = ImageOps.grayscale(image).convert("RGB")
+        image = grayscale_rgb(image).convert("RGB")
     elif args.mode == "abwp":
         for name in ("abwp_brightness", "abwp_contrast", "abwp_shadow", "abwp_highlight"):
             bounded(getattr(args, name), name)

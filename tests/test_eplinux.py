@@ -38,7 +38,7 @@ def test_grayscale_render_writes_neutral_rgb_image(tmp_path):
     Image.new("RGB", (1, 1), (200, 80, 20)).save(source)
     result = eplinux.render(source, output, render_args(mode="grayscale"))
     pixel = Image.open(output).getpixel((0, 0))
-    assert pixel[0] == pixel[1] == pixel[2]
+    assert pixel == (109, 109, 109)
     assert result["portable_status"] == "available"
 
 

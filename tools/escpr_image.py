@@ -11,6 +11,7 @@ import json
 import math
 from pathlib import Path
 from PIL import Image, ImageCms, ImageOps
+from epl_grayscale import grayscale_rgb
 
 WIDTH, HEIGHT = 5952, 7752
 MARKER = b"\x01\x00"
@@ -64,7 +65,7 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
     canvas = Image.new("RGB", (width, height), "white")
     canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
     if ink_mode == 'mono':
-        canvas = ImageOps.grayscale(canvas)
+        canvas = grayscale_rgb(canvas)
     if preview is not None:
         preview.parent.mkdir(parents=True, exist_ok=True)
         canvas.save(preview, format='PNG')

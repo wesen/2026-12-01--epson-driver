@@ -58,6 +58,8 @@ RelatedFiles:
       Note: standalone ECXVp public-symbol and null-contract C probe
     - Path: repo://tools/epl_color_render.py
       Note: Step 80 local Epson Print Layout direct, grayscale, matching, film, and vibrant image-handler CLI
+    - Path: repo://tools/epl_grayscale.py
+      Note: Portable recovered grayscale arithmetic
     - Path: repo://tools/eplinux.py
       Note: portable Linux Epson Print Layout-inspired CLI and guarded CUPS plan/submit path
     - Path: repo://tools/epson_job.py
@@ -176,12 +178,17 @@ RelatedFiles:
       Note: trace app gamma through PIC tone table
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/47-analyze-abwp-direct.py
       Note: trace direct B&W control handoff
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/49-analyze-epl-grayscale.py
+      Note: Static and dynamic grayscale evidence
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/50-compare-epl-grayscale-image.py
+      Note: Whole-image grayscale comparison fixture
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -10133,3 +10140,89 @@ CUPS job `EPSON_ET_8550_Series_2-2949` was submitted using
 `12-airprint-image.py --submit`; printer job 2 reported completed successfully.
 The canceled printer job 1 was separately reported by the user as producing
 no sheet despite its impression counter.
+
+## Step 145: Recover Print Layout's grayscale pixel formula
+
+The normal AirPrint control succeeded after the cassette was reloaded. I
+resumed the interrupted portable grayscale investigation and compared the
+installed Print Layout helper with deterministic sample colors and one full
+synthetic image before updating the Linux renderer.
+
+### Prompt Context
+
+The user resumed the goal of a Linux CLI close to Epson Print Layout after
+confirming the ordinary AirPrint page printed with some faint horizontal lines.
+The previous diary entries record the physical printing context.
+
+### What I did
+
+- Inspected the installed x86-64 NativeEngine
+  `ColorChange::GetAppliedGrayScaleImpl`. Its instructions compute
+  `floor((30*R + 59*G + 11*B)/100)` for packed 8-bit RGB.
+- Added script 49 to verify the instruction sequence, the reciprocal-division
+  identity over all 25,501 possible weighted sums, and two deterministic
+  2,048-color NativeEngine oracle batches.
+- Added portable `tools/epl_grayscale.py` using Pillow image arithmetic, and
+  used it for portable Grayscale and native MONO raster preparation. Advanced
+  B&W's separate approximate image transform was not claimed to be recovered.
+- Added held-out oracle digest tests and a whole-image comparison script 50.
+  The first 64×64 PNG failed `DecodeImage` with result 33554432; a 256×256
+  PNG made from the same 4,096-color grid succeeded and matched all pixels.
+- Rebuilt a 4×6 MONO job in the offline Epson Linux filter after the change.
+
+### Why
+
+Pillow's standard grayscale was close but differed from Epson by one level on
+some samples. The installed application's exact arithmetic and a held-out
+oracle allow the portable CLI to reproduce that stage more faithfully.
+
+### What worked
+
+The disassembly check and all 4,096 packed-color oracle samples matched. A
+synthetic untagged 256×256 image with 4,096 distinct input samples produced
+65,536 matching output pixels through `DecodeImage` and `UpdateGrayscale`.
+Fifty-three targeted tests passed, and the Epson Linux MONO filter built the
+updated input successfully offline.
+
+### What didn't work
+
+Epson's local decoder rejected the small 64×64 synthetic PNG and a similarly
+small JPEG with `RESULT_KEY=33554432`; the cause and minimum accepted size
+were not determined. One untagged image cannot establish profile, resize,
+alpha, Advanced B&W or physical-print parity.
+
+### What I learned
+
+The exact observed pixel arithmetic uses weights 30, 59 and 11 with integer
+truncation. Print Layout's grayscale helper and the tested image route agree
+for the tested fixture; the entire color-managed printing pipeline remains a
+separate question.
+
+### What was tricky to build
+
+The compiler uses reciprocal multiplication and a shift instead of an
+obvious division instruction. Script 49 verifies that expression against
+integer division over the full possible 8-bit weighted-sum range. Pillow's
+integer arithmetic must preserve that truncation rather than round to nearest.
+
+### What warrants a second pair of eyes
+
+Review image-profile and alpha behavior, other image dimensions and decoder
+paths, and compare physically printed results before claiming full parity.
+
+### What should be done in the future
+
+Add more real image fixtures and profile-aware comparisons, then continue the
+native control experiment with physical feedback.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epl_grayscale_reference.py tests/test_eplinux.py tests/test_escpr_image.py tests/test_epson_native.py -q`; on this Mac run scripts 49 and 50. The image comparison evidence is `artifacts/epl-grayscale-image/20261202-03/`.
+
+### Technical details
+
+The two 2,048-byte oracle output digests are
+`5deb5a3797f33c5b28168a5260cf1cc76c42a494032db007c800a9c82c1b59df` and
+`3481edde16e0014618a3b4dd3be7664ff2edae2a59b4871008aab763af1060c9`.
+The 65,536-byte grayscale image digest is
+`c4e9774cd4801735750d19bde1d4c4d21a18588f5881f7f3dc982d6dc33d4551`.

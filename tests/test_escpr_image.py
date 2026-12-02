@@ -1,9 +1,11 @@
 import importlib.util
+import sys
 from pathlib import Path
 from PIL import Image, ImageCms
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
 spec = importlib.util.spec_from_file_location("escpr_image", ROOT / "tools" / "escpr_image.py")
 module = importlib.util.module_from_spec(spec)
 assert spec.loader is not None
@@ -33,13 +35,13 @@ def test_native_input_composites_transparency_on_white(tmp_path):
 
 def test_mono_filter_input_is_one_grayscale_byte_per_pixel(tmp_path):
     source, destination = tmp_path / 'color.png', tmp_path / 'mono.raw'
-    image = Image.new('RGB', (2, 1))
-    image.putdata([(255, 0, 0), (0, 255, 0)])
+    image = Image.new('RGB', (3, 1))
+    image.putdata([(255, 0, 0), (0, 255, 0), (0, 0, 255)])
     image.save(source)
-    result = module.render_filter_input(source, destination, 2, 1, ink_mode='mono')
-    assert destination.read_bytes() == b'\x01\x00' + bytes((76, 150))
+    result = module.render_filter_input(source, destination, 3, 1, ink_mode='mono')
+    assert destination.read_bytes() == b'\x01\x00' + bytes((76, 150, 28))
     assert result['format'] == 'epson-linux-filter-gray-v1'
-    assert result['bytes'] == 4
+    assert result['bytes'] == 5
 
 
 def test_inset_preserves_image_and_creates_white_border(tmp_path):

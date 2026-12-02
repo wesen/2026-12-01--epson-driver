@@ -986,3 +986,7 @@ Investigate cassette 2 paper-out prompt and cancel waiting AirPrint job
 ## 2026-12-02
 
 Verify physical Letter AirPrint after reloading cassette 2
+
+## 2026-12-02
+
+Recover Print Layout grayscale arithmetic and validate portable image rendering
