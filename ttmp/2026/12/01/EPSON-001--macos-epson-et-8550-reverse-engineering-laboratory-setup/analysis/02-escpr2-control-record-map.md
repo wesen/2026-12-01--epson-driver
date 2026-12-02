@@ -49,7 +49,7 @@ RelatedFiles:
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/29-analyze-et8550-print-quality.py
       Note: Reproducible selected q-setq setter trace from the installed ARM64 driver
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py
-      Note: Read-only verifier for PIC ticket handoff and PIC3 setup boundary
+      Note: Read-only verifier for PIC handoff, setup, plugin lookup, and database boundary
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/33-probe-pic-instance.sh
       Note: Temporary compiler and runner for bounded common/PIC3 probes
 ExternalSources: []
@@ -364,6 +364,17 @@ uses `PMPrinterCreateFromPrinterID`, reads printer metadata, resolves a plugin
 name, and initializes a printer-plugin accessor. Consequently the next
 reproducible task is driver plugin/database setup, not another queue-name
 trial or an ESC/P-R synthesis attempt.
+
+The plugin route is now constrained one step further. PIC3 derives a
+model-specific plugin name, constructs a candidate local bundle URL relative to
+its own installed framework, and tests the bundle's existence. Its common
+fallback creates the Cacao database context and then builds printer metadata,
+command lists, and plugin settings. The installed ET-8550 PPD independently
+contains a private `EPSON.PrintModule.Setting.PrinterName` value,
+`EPSON_ET-8550_Series`, which is distinct from both configured queue names;
+testing it did not change the common (`17`) or direct PIC3 (`100`) outcomes.
+That makes it a verified identifier-domain difference, not a substitute for
+the remaining database/plugin initialization.
 
 ### Dynamic, non-printing Print Layout capability query
 

@@ -151,3 +151,41 @@ next:
 """
     with pytest.raises(ValueError, match="plugin"):
         analysis.printer_setup_evidence(disassembly)
+
+
+def test_plugin_database_evidence_identifies_lookup_and_common_fallback_setup():
+    disassembly = f"""{analysis.PIC3_GET_PLUGIN_NAME}:
+ bl\t__ZL24CreatePICPluginModelNamePK10__CFStringS1_PS1_S2_P12CPrinterList
+ bl\t__ZL22CreateMachinePluginURLPK10__CFString
+ bl\t__ZN12UFileManager7IsExistEPK7__CFURL
+next:
+{analysis.PIC3_COMMON_BUILD_DATABASE}:
+ bl\t_CFBundleGetBundleWithIdentifier
+ bl\t__ZN28CCommonPrinterPluginAccessor16SetupCacaoOpenerEP20OpaquePMPrintSession
+ bl\t__ZN28CCommonPrinterPluginAccessor16BuildPrinterInfoEP20OpaquePMPrintSession
+ bl\t__ZN28CCommonPrinterPluginAccessor16BuildCommandListEP20OpaquePMPrintSession
+ bl\t__ZN28CCommonPrinterPluginAccessor22BuildPluginSettingListEP20OpaquePMPrintSession
+next:
+"""
+    assert analysis.plugin_database_evidence(disassembly) == {
+        "plugin_name_is_derived_and_checked_as_a_local_bundle": True,
+        "common_accessor_builds_cacao_database_context": True,
+        "common_accessor_builds_printer_commands_and_settings": True,
+    }
+
+
+def test_plugin_database_evidence_rejects_missing_common_database_build_step():
+    disassembly = f"""{analysis.PIC3_GET_PLUGIN_NAME}:
+ bl\t__ZL24CreatePICPluginModelNamePK10__CFStringS1_PS1_S2_P12CPrinterList
+ bl\t__ZL22CreateMachinePluginURLPK10__CFString
+ bl\t__ZN12UFileManager7IsExistEPK7__CFURL
+next:
+{analysis.PIC3_COMMON_BUILD_DATABASE}:
+ bl\t_CFBundleGetBundleWithIdentifier
+ bl\t__ZN28CCommonPrinterPluginAccessor16SetupCacaoOpenerEP20OpaquePMPrintSession
+ bl\t__ZN28CCommonPrinterPluginAccessor16BuildPrinterInfoEP20OpaquePMPrintSession
+ bl\t__ZN28CCommonPrinterPluginAccessor16BuildCommandListEP20OpaquePMPrintSession
+next:
+"""
+    with pytest.raises(ValueError, match="database"):
+        analysis.plugin_database_evidence(disassembly)

@@ -31,6 +31,8 @@ CACAO_PRINT_SETTING_SYNC = "__ZN18CCacaoPrintSetting21SetToPrintSessionDataER12C
 PIC3_PRINTER_SPECIFIES = "__ZN4CPic20PIC_PrinterSpecifiesER15PIC_PRINTERTYPERA512_Kh"
 PIC3_SETUP_PRINTER = "__ZN11CPICSetting12SetupPrinterEPKhi"
 PIC3_SETUP_PRINTER_PLUGIN = "__ZN11CPICSetting18SetupPrinterPluginEPK10__CFStringS2_PiP12CPrinterList"
+PIC3_GET_PLUGIN_NAME = "__Z13GetPluginNamePK10__CFStringS1_PS1_P12CPrinterList"
+PIC3_COMMON_BUILD_DATABASE = "__ZN28CCommonPrinterPluginAccessor13BuildDatabaseEv"
 
 
 def function_body(disassembly: str, symbol: str) -> str:
@@ -154,6 +156,39 @@ def printer_setup_evidence(disassembly: str) -> dict[str, bool]:
     }
 
 
+def plugin_database_evidence(disassembly: str) -> dict[str, bool]:
+    """Verify PIC3's plugin lookup and common-accessor database boundary."""
+    lookup = function_body(disassembly, PIC3_GET_PLUGIN_NAME)
+    database = function_body(disassembly, PIC3_COMMON_BUILD_DATABASE)
+    required = {
+        "lookup": (
+            "__ZL24CreatePICPluginModelNamePK10__CFStringS1_PS1_S2_P12CPrinterList",
+            "__ZL22CreateMachinePluginURLPK10__CFString",
+            "__ZN12UFileManager7IsExistEPK7__CFURL",
+        ),
+        "database": (
+            "_CFBundleGetBundleWithIdentifier",
+            "__ZN28CCommonPrinterPluginAccessor16SetupCacaoOpenerEP20OpaquePMPrintSession",
+            "__ZN28CCommonPrinterPluginAccessor16BuildPrinterInfoEP20OpaquePMPrintSession",
+            "__ZN28CCommonPrinterPluginAccessor16BuildCommandListEP20OpaquePMPrintSession",
+            "__ZN28CCommonPrinterPluginAccessor22BuildPluginSettingListEP20OpaquePMPrintSession",
+        ),
+    }
+    bodies = {"lookup": lookup, "database": database}
+    missing = {
+        name: [item for item in items if item not in bodies[name]]
+        for name, items in required.items()
+    }
+    missing = {name: values for name, values in missing.items() if values}
+    if missing:
+        raise ValueError(f"incomplete PIC3 plugin/database evidence: {missing!r}")
+    return {
+        "plugin_name_is_derived_and_checked_as_a_local_bundle": True,
+        "common_accessor_builds_cacao_database_context": True,
+        "common_accessor_builds_printer_commands_and_settings": True,
+    }
+
+
 def disassemble_arm64(binary: Path, otool: str) -> str:
     if not binary.is_file():
         raise ValueError(f"installed PIC binary is unavailable: {binary}")
@@ -184,6 +219,7 @@ def main() -> int:
         pic3 = pic3_evidence(pic3_disassembly)
         ticket_sync = ticket_sync_evidence(pic3_disassembly)
         printer_setup = printer_setup_evidence(pic3_disassembly)
+        plugin_database = plugin_database_evidence(pic3_disassembly)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
@@ -194,6 +230,7 @@ def main() -> int:
         "pic3_driver_bridge": pic3,
         "pic3_per_setting_ticket_contract": ticket_sync,
         "pic3_printer_setup_contract": printer_setup,
+        "pic3_plugin_database_contract": plugin_database,
         "evidence_level": "static installed Epson PIC framework analysis",
         "limitation": (
             "This establishes PIC-to-macOS print-session synchronization, not a "

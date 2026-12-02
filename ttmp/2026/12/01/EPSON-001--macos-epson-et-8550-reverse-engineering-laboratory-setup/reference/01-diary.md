@@ -4563,3 +4563,112 @@ print command.
   common plugin accessor, and invokes that accessor through its virtual table.
 - The probe did not submit a job, execute Epson raster conversion, mutate a
   ticket, or contact the physical printer.
+
+## Step 73: Constrain PIC3's plugin and database fallback
+
+Investigated the direct PIC3 setup path after it returned generic status 100.
+The next static layer is now clear: PIC3 first derives and checks a
+model-specific plugin bundle; if that is not the route it takes, its common
+accessor creates the EPIJ/Cacao database context and produces the printer
+information, command list, and setting list used by subsequent ticket code.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1; the user requested a CLI equivalent
+to Epson Print Layout’s color/settings controls, backed by a detailed diary.
+**Assistant interpretation:** Identify the exact installed-driver setup
+boundary that must be understood before using PIC data or ticket APIs.
+**Inferred user intent:** Replace vague “maybe a plugin” speculation with a
+reproducible evidence trail for the actual fallback path.
+
+### What I did
+
+- Traced PIC3's `GetPluginName` and
+  `CCommonPrinterPluginAccessor::BuildDatabase` in the installed arm64 binary.
+- Extended `scripts/32-analyze-pic-driver-bridge.py` and its fixture tests to
+  verify the model-plugin lookup and common-database setup signatures.
+- Decompressed the installed ET-8550 support PPD resources and recovered the
+  private `EPSON.PrintModule.Setting.PrinterName` value
+  `EPSON_ET-8550_Series`.
+- Re-ran the contained common and direct resolver modes with that exact
+  private identifier.
+
+### Why
+
+The previous direct result had only a generic public error. Resolving the
+plugin/database control flow identifies what can be inspected next without
+blindly calling an undocumented database ABI or attempting a physical print.
+
+### What worked
+
+- Static evidence proves `GetPluginName` derives a PIC plugin model name,
+  builds a local machine-plugin URL, and checks it with `UFileManager::IsExist`.
+- Static evidence proves the common accessor obtains an Epson bundle, sets up
+  a Cacao opener/database context, then builds printer info, command lists,
+  and plugin setting lists.
+- `uv run pytest tests/test_pic_driver_bridge_analysis.py` passed with
+  `10 passed`; the installed-binary verifier reported all plugin/database
+  contract fields true.
+
+### What didn't work
+
+The private PPD identifier is real but did not resolve PIC by itself. The
+contained calls produced the established exact outcomes:
+
+```text
+PICCommon specify EPSON_ET-8550_Series -> specify_status: 17
+PIC3 direct EPSON_ET-8550_Series       -> specify_status: 100
+```
+
+It follows that the CUPS queue spelling, PPD-private printer-name spelling,
+and PIC setup inputs are distinct domains here. This failure was recorded and
+not retried with arbitrary strings.
+
+### What I learned
+
+- PIC3's model plugin lookup is local and filesystem-backed, not a printer
+  protocol request.
+- The common fallback is where EPIJ/Cacao database state is created before
+  printer commands and PIC settings can be built.
+- The available PPD establishes exact private naming but does not on its own
+  initialize the PIC database path.
+
+### What was tricky to build
+
+The PPD is stored gzip-compressed inside Epson's support-printer bundle, while
+the code constructs the plugin candidate from the PIC3 framework location.
+Treating either string source as a definitive runtime path would overstate the
+evidence, so the verifier reports only the static calls and local-file check.
+
+### What warrants a second pair of eyes
+
+- Verify which module name and fallback branch the ET-8550 actually selects
+  in a successfully initialized Epson application process.
+- Recover the EPIJ database ABI from an existing caller rather than guessing
+  opaque pointer ownership or initialization order.
+
+### What should be done in the future
+
+- Trace `SetupCacaoOpener` to its dynamic EPIJ function lookup and compare
+  that ordering with NativeEngine's non-printing setting-list command.
+- Use a ticket-only capture once database initialization is understood; do not
+  send the result to `rastertoescpII` or the physical device at that stage.
+
+### Code review instructions
+
+- Run `python3 scripts/32-analyze-pic-driver-bridge.py` from the ticket root;
+  review `pic3_plugin_database_contract`.
+- Run `uv run pytest tests/test_pic_driver_bridge_analysis.py` from the
+  repository root.
+- Review the PPD evidence through the installed resource
+  `SupportPrinters/ET-8550 Series.data/Contents/Resources/W/EPSON ET-8550 Series.gz`.
+
+### Technical details
+
+- `GetPluginName` calls `CreatePICPluginModelName`,
+  `CreateMachinePluginURL`, and `UFileManager::IsExist`.
+- `CCommonPrinterPluginAccessor::BuildDatabase` calls
+  `CFBundleGetBundleWithIdentifier`, `SetupCacaoOpener`, `BuildPrinterInfo`,
+  `BuildCommandList`, and `BuildPluginSettingList`.
+- No job, CUPS command, Epson filter, ticket synchronization, setting write,
+  or printer contact occurred in this step.

@@ -586,3 +586,12 @@ Probed PIC3 directly, proved its local PrintCore/plugin setup boundary, and pres
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/picctl.c — Explicit PIC3 direct-resolution mode
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Detailed Step 72 result
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — PIC3 setup-path static verifier
+
+## 2026-12-01
+
+Verified PIC3’s local plugin lookup and EPIJ/Cacao database fallback; recorded the ET-8550 PPD-private identifier as a distinct unresolved name domain.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Detailed Step 73 evidence
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — Static plugin/database fallback verifier
