@@ -419,3 +419,12 @@ Record loopback native capture failure
 ### Related Files
 
 - reference/01-diary.md — Step 51 loopback-only capture evidence
+
+## 2026-12-01
+
+Repair native loopback capture harness
+
+### Related Files
+
+- tests/test_vendor_capture_harness.py — Capture safety semantics
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Bounded local-only native capture

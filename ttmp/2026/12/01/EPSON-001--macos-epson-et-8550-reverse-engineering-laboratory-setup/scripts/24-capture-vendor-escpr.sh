@@ -6,9 +6,15 @@ set -euo pipefail
 
 QUEUE="ET8550_ESCPR_Capture_Probe"
 PORT=19102
-URI="socket://127.0.0.1:$PORT"
+# CUPS' AppSocket backend needs waiteof to treat the listener's EOF as a
+# completed device write. Without it the locally captured job can remain in
+# printing state even though the sink has no physical destination.
+URI="socket://127.0.0.1:$PORT/?waiteof=true"
 PPD="/etc/cups/ppd/EPSON_ET_8550_Series.ppd"
 REPO_ROOT=${0:A:h:h:h:h:h:h:h}
+# Keep the default below the automation execution window so the trap can clean
+# up a local-only queue. Set WAIT_SECONDS for an interactive investigation.
+WAIT_SECONDS=${WAIT_SECONDS:-20}
 
 usage() {
   print -u2 "usage: $0 <input-image-or-document> <new-evidence-directory> [OPTION=VALUE ...]"
@@ -69,12 +75,16 @@ done
 lp_args+=("$INPUT")
 "${lp_args[@]}" > "$EVIDENCE/submission.txt"
 
-for _ in {1..60}; do
-  files=("$TRANSPORT"/*.prn(N))
+integer elapsed=0
+while (( elapsed < WAIT_SECONDS )); do
+  # An empty zsh `(N)` glob has non-zero status. Under `set -e`, normalize
+  # that expected pre-capture state so the poll reaches its diagnostics.
+  files=("$TRANSPORT"/*.prn(N)) || files=()
   if (( ${#files[@]} )); then
     break
   fi
   sleep 1
+  (( elapsed += 1 ))
 done
 find "$TRANSPORT" -maxdepth 1 -type f -name '*.prn' -print > "$EVIDENCE/captures.txt"
 lpstat -W all -o "$QUEUE" > "$EVIDENCE/jobs.txt" || true

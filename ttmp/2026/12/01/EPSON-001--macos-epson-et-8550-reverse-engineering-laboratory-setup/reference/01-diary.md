@@ -3786,3 +3786,36 @@ settings recorded from an Epson Print Layout raster capture.
 - Preserve CUPS scheduler state and job logs before queue cleanup, then
   determine why the job does not start its native pipeline. Do not infer
   protocol bytes from this failed capture.
+
+## Step 52: Repair and bound the native loopback capture harness
+
+Made the native-stream harness report a complete failure deterministically,
+rather than being interrupted by the automation window before its cleanup.
+
+### What changed
+
+- Added `?waiteof=true` to the local AppSocket URI. This is the completion
+  option used by the established capture design.
+- Made an initially empty zsh `*.prn(N)` glob non-fatal under `set -e`; the
+  previous behavior exited during the first poll and skipped diagnostics.
+- Added a `WAIT_SECONDS` setting with a 20-second default, below the execution
+  window, so the trap removes the local-only queue and listener reliably.
+- Added a small harness test that locks in loopback-only, EOF, cleanup, and
+  bounded-wait semantics.
+
+### Verified run
+
+- Submitted the same baseline settings as Step 51. CUPS job 2939 remained
+  `printing` after 20 seconds; no `.prn` file or TCP connection appeared at
+  the capture listener.
+- The recorded queue URI was exactly
+  `socket://127.0.0.1:19102/?waiteof=true`, `physical_destination` remained
+  null, and the harness removed the queue. No related process remained.
+
+### What this means
+
+- The missing stream is not caused by the prior EOF-URI or shell-polling
+  faults. The unresolved failure is inside or before the Epson filter/backend
+  data write. CUPS' current local log level did not supply per-job details.
+- No native frame, protocol claim, or physical printer result is inferred from
+  this failed execution.
