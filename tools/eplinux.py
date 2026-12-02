@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import gzip
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -141,6 +143,22 @@ def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dic
     }
 
 
+def explicit_conflicts(ppd: Path, selected: dict[str, str]) -> list[str]:
+    """Find two-choice PPD conflicts among explicit settings only."""
+    payload = ppd.read_bytes()
+    if payload.startswith(b"\x1f\x8b"):
+        payload = gzip.decompress(payload)
+    pattern = re.compile(r'^\*(?:UIConstraints|NonUIConstraints):\s+\*(\S+)\s+(\S+)\s+\*(\S+)\s+(\S+)\s*$')
+    conflicts = []
+    for line in payload.decode("latin-1").splitlines():
+        match = pattern.match(line)
+        if match:
+            a, av, b, bv = match.groups()
+            if selected.get(a) == av and selected.get(b) == bv:
+                conflicts.append(f"{a}={av} conflicts with {b}={bv}")
+    return conflicts
+
+
 def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) -> dict[str, object]:
     if not input_file.is_file():
         raise ValueError(f"input file not found: {input_file}")
@@ -152,12 +170,17 @@ def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) ->
     if settings and options is None:
         raise ValueError("--set requires --ppd so Epson values can be validated")
     selected = dict(parse_setting(item, options or {}) for item in settings)
+    if ppd is not None:
+        conflicts = explicit_conflicts(ppd, selected)
+        if conflicts:
+            raise ValueError("PPD constraint: " + "; ".join(conflicts))
     lp_args = ["lp", "-d", queue]
     for name, value in selected.items():
         lp_args.extend(["-o", f"{name}={value}"])
     lp_args.append(str(input_file))
     return {"queue": queue, "input": str(input_file), "settings": selected, "lp_args": lp_args,
-            "submission": "not submitted (dry run)", "ppd": str(ppd) if ppd else None}
+            "submission": "not submitted (dry run)", "ppd": str(ppd) if ppd else None,
+            "constraint_check": "explicit settings only; queue defaults are not checked"}
 
 
 def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:

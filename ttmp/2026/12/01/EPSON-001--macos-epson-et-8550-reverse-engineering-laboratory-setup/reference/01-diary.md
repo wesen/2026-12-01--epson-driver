@@ -6047,3 +6047,61 @@ Inspect `capabilities --ppd` against the pinned ET-8550 PPD.
 PPD choices of the form `*MediaType value/label: "..."` are now parsed
 regardless of whether the quoted body is empty. Submodule revision remains
 unchanged.
+
+## Step 89: Reject explicit Linux PPD conflicts
+
+### Prompt Context
+
+The objective is a Linux CLI with Epson print options. Step 88 enabled Linux
+PPD choices; this step checks whether combinations of those choices are valid.
+
+### What I did
+
+- Read the pinned ET-8550 PPD's `UIConstraints` records.
+- Reject plans containing both choices of a two-choice UI or NonUI constraint.
+- Report that only explicitly supplied settings are checked and add a test
+  using the actual Cassette1/VELVET_FINE_HIGH conflict in Epson's PPD.
+
+### Why
+
+Each setting can be individually valid while their combination is rejected
+or changed by the driver, affecting paper handling and photo output.
+
+### What worked
+
+The focused portable CLI suite passed 12 tests, including the real ET-8550
+constraint and the previously valid matte/high plan.
+
+### What didn't work
+
+Queue-specific defaults and PPD constraint forms other than explicit pairs
+are not checked; CUPS remains authoritative when processing a job.
+
+### What I learned
+
+The Linux PPD encodes paper-source restrictions separately from its choice
+lists, so a menu of available choices alone is insufficient.
+
+### What was tricky to build
+
+Only explicit pairs are checked: treating PPD defaults as queue defaults
+would be unsound because installed CUPS queue defaults can differ.
+
+### What warrants a second pair of eyes
+
+Check real CUPS queue defaults and unsupported constraint syntax on Linux.
+
+### What should be done in the future
+
+Query the selected queue's effective defaults and validate constraints against
+the resulting full ticket, then verify a physical print.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`
+and inspect `explicit_conflicts` in `tools/eplinux.py`.
+
+### Technical details
+
+Both compressed and uncompressed PPDs are supported. Matching is exact and
+does not infer equivalences between macOS and Linux option names.

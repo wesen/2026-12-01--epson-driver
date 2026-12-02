@@ -2,6 +2,10 @@
 
 ## 2026-12-01
 
+Reject explicitly selected conflicting Linux PPD options; see diary Step 89.
+
+## 2026-12-01
+
 Enabled discovery and validation of Linux Epson PPD media/quality choices;
 tested against the pinned ET-8550 PPD. See diary Step 88.
 

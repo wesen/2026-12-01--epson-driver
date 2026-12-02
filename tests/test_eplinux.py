@@ -83,6 +83,14 @@ def test_linux_et8550_media_setting_generates_cups_plan(tmp_path):
     assert "MediaType=PMMATT_HIGH" in result["lp_args"]
 
 
+def test_linux_et8550_rejects_explicit_conflicting_media_and_source(tmp_path):
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    image = tmp_path / "image.png"
+    image.write_bytes(b"image")
+    with pytest.raises(ValueError, match="InputSlot=Cassette1 conflicts with MediaType=VELVET_FINE_HIGH"):
+        eplinux.plan("ET8550", image, ["InputSlot=Cassette1", "MediaType=VELVET_FINE_HIGH"], ppd)
+
+
 def test_matching_uses_embedded_profile_and_explicit_override(tmp_path):
     from PIL import ImageCms
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

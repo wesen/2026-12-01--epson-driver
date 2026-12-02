@@ -163,6 +163,8 @@ the JSON result. Film and Vibrant remain deliberately unavailable: Print
 Layout's shared handler requires a proprietary APF cache/transform whose
 schema and algorithm have not yet been recovered. `modes` reports that fact so
 a Linux rendering result is never misrepresented as a Print Layout match.
+Plans reject two-choice PPD constraints when both conflicting choices are
+explicitly supplied. Queue defaults and other constraint forms are not checked.
 
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
