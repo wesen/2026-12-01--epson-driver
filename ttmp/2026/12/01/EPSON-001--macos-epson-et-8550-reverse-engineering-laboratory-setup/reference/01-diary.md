@@ -3974,3 +3974,64 @@ Added a non-interactive privileged-sampling mode to the loopback harness.
 - Added fixture coverage for the x86_64 signature parser; focused validation
   passed: `2 passed`. No app print dialog was opened and no printer was
   contacted.
+
+## Step 61: Query the live Print Layout capability resolver without printing
+
+Turned the NativeEngine bridge into a reproducible, strictly non-printing
+capability query and verified its output against the installed ET-8550 queue.
+
+### What I did
+
+- Disassembled `PrintSetting::CreatePrintSettingList` narrowly, rather than
+  treating an initial `RESULT_KEY: 0` reply as sufficient evidence. The
+  selected function reads `JKEY_PRINTER_PIC_FOLDER`, configures printer
+  settings, requires a nonzero `JKEY_PRINTER_TARGETRESOLUTION`, then writes a
+  `JsonParameter` to `JKEY_PRINTER_JSON_PATH`.
+- Disassembled `ParameterConditioner::ParsePrintSetting` to establish the
+  request shape: `JKEY_PRINTER_CHANGED_PARAM` plus a nested
+  `JKEY_PRINTER_CURRENTSET` containing the queue, media, paper, source,
+  quality, ink/color, and page settings.
+- Read `picInfo.json` from Print Layout's persisted `picStrage` cache and used
+  its current-setting object as the query input. This file was read only.
+- Added `scripts/31-query-epl-settings.py`. It hard codes
+  `CreatePrintSettingList`, URL-encodes the JSON request, writes only
+  caller-selected evidence files, and rejects any nonzero result or missing
+  output JSON. There is no alternate command flag and no `PrintPage` path.
+- Ran the helper at 360 dpi, writing ignored evidence under
+  `artifacts/epl-capability-query/20261201-02`.
+
+### What worked
+
+- NativeEngine returned `{"RESULT_KEY": 0}` and wrote the 5,671-byte settings
+  JSON. This is a dynamic successful execution of the app-to-PIC capability
+  resolver, not merely static disassembly.
+- The resolved object enumerates media, paper size, source, quality, ink-mode,
+  ICC-profile, and support choices. For the plain-paper result, quality IDs are
+  `Standard=2`, `High=1`, and `Best Quality=0`; it selected media 0, paper ID
+  1 (A4), and source ID 131083 (Auto Select - Standard).
+- The same output marks CMM, Direct, and Gray ink modes available. Its
+  `JKEY_PRINTER_CURRENTSET` differs from the cache's prior Matte/Letter
+  selection, which proves the handler is resolving normalized current settings
+  rather than copying the request object unchanged.
+- Six focused unit tests passed: two static bridge tests and four helper tests.
+
+### Safety boundary and remaining mapping work
+
+- The engine command is a local capability resolver. It did not call
+  `PrintPage`, did not open a print dialog, did not render an image, and did
+  not submit a CUPS or physical-printer job. The handler may read local CUPS
+  queue configuration while enumerating installed printers.
+- This gives the CLI a real Print Layout-compatible vocabulary and valid-choice
+  resolver. It still does not reveal how PIC data becomes Epson's ticket or
+  ESC/P-R command bytes. The next evidence must be a bounded capture or an
+  additional non-printing PIC getter that exposes the post-resolution data.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_native_bridge_analysis.py
+  tests/test_epl_capability_query.py`.
+- From the repository root, run `python3
+  ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/31-query-epl-settings.py
+  --output-dir artifacts/epl-capability-query/review --resolution 360`, then
+  inspect its `request.json`, `result.json`, and `printer-settings.json`.
+  Confirm the script's command constant is only `CreatePrintSettingList`.

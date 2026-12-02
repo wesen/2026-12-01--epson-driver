@@ -478,3 +478,12 @@ Inspect Epson Print Layout capability cache
 ## 2026-12-01
 
 Trace Epson Print Layout PIC settings bridge
+
+## 2026-12-01
+
+Query Epson Print Layout capability resolver without printing
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — Dynamic PIC capability evidence boundary
+- scripts/31-query-epl-settings.py — Guarded NativeEngine CreatePrintSettingList capability query

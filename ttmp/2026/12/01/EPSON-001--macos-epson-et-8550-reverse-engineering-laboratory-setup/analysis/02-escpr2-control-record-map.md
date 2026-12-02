@@ -301,6 +301,27 @@ into PIC data. `scripts/30-analyze-epl-native-bridge.py` reproducibly checks
 those calls and assignments. PIC data is still an intermediate interface, not
 an ESC/P-R record, so a dynamic trace is required to recover numeric mappings.
 
+### Dynamic, non-printing Print Layout capability query
+
+`NativeEngine`'s `CreatePrintSettingList` handler resolves the installed
+ET-8550's actual PIC cache into a JSON capability object without using its
+`PrintPage` handler. Static analysis establishes its required input: a
+`JKEY_PRINTER_CURRENTSET` object, PIC-cache folder, positive target
+resolution, and caller-owned `JKEY_PRINTER_JSON_PATH`. The handler writes the
+result through `JsonParameter::WriteToFile` after
+`PrintSettingConditioner::SetupPrinterSettings` and
+`ParameterSetter::SetPrinterParameter`.
+
+`scripts/31-query-epl-settings.py` makes that call reproducible while hard
+coding the sole non-printing command name. A live 360-dpi query returned
+`RESULT_KEY: 0` and wrote a resolved setting object. For plain paper it reports
+the application-side choices `Standard=2`, `High=1`, and `Best Quality=0`,
+with media 0, A4 ID 1, and Auto Select standard ID 131083. It also reports
+the currently supported ink modes (CMM, Direct, and Gray). These are stronger
+dynamic application/PIC capability facts, but remain a separate value domain:
+they do not by themselves establish corresponding PPD values or ESC/P-R
+payload bytes.
+
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 
 ```text
