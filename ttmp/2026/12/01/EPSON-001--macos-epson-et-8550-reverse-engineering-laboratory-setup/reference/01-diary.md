@@ -12060,3 +12060,62 @@ See `artifacts/density-chart/sliders/print-*/job-status.txt`.
 ### Technical details
 
 Sheets 7-9 are being printed as this is written. Their results are not in this entry.
+
+## Step 172: Tint and Highlight Point Shift match Epson by eye
+
+### Prompt Context
+
+**User prompt (verbatim):** "all 3 match. tint vertical + 50 -> yello greenish. tint horizontal -> reddish/ocre"
+
+**Assistant interpretation:** Sheets 7-9 match Epson's.
+
+**Inferred user intent:** Finish the B&W settings.
+
+### What I did
+
+- Printed sheets 7-9 (jobs 29-31). The printer reported one page each.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+These were the last mapped settings.
+
+### What worked
+
+| Sheet | Setting | Seen on paper |
+|---|---|---|
+| 7 | Horizontal +50 | reddish / ochre, matches Epson |
+| 8 | Vertical +50 | yellow-greenish, matches Epson |
+| 9 | Highlight Point Shift On (Full Page) | matches Epson |
+
+### What didn't work
+
+Nothing seen.
+
+### What I learned
+
+- The two tint numbers reach the printer and change the color.
+- Leaving out some blank rows made no difference the user could see on sheet 9.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- All three were compared by eye. Nothing was measured.
+- Only one value of each was tested. Negative tint was not tested.
+- The toning choice shown in Print Layout was not noted.
+
+### What should be done in the future
+
+Build one print command. Trace `ClrToning` and "On" for Highlight Point Shift.
+
+### Code review instructions
+
+See `artifacts/density-chart/sliders-2/print-*/job-status.txt`.
+
+### Technical details
+
+None.
