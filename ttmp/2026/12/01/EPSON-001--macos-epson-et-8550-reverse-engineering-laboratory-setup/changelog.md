@@ -994,3 +994,7 @@ Recover Print Layout grayscale arithmetic and validate portable image rendering
 ## 2026-12-02
 
 Recorded the resumed native Letter comparison and slow physical progress after the AirPrint control.
+
+## 2026-12-02
+
+Canceled the slow native job at user request and compared RLE and advertised compression offline.

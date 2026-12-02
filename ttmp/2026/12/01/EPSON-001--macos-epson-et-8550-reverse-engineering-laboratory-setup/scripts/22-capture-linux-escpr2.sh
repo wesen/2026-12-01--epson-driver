@@ -37,6 +37,9 @@ MEDIA_TYPE=${EPS_MEDIA_TYPE:-PMMATT_HIGH}
 INPUT_SLOT=${EPS_INPUT_SLOT:-RearPaperFeed}
 PAGE_SIZE=${EPS_PAGE_SIZE:-Letter}
 INK=${EPS_INK:-COLOR}
+# Research override: the ET-8550 PPD advertises 3 (RLE and RHV2), 16 lines.
+COMPRESSION=${EPS_COMPRESSION:-3}
+[[ "$COMPRESSION" == 1 || "$COMPRESSION" == 3 ]] || { printf '%s\n' "compression must be 1 (RLE) or 3 (PPD default)" >&2; exit 64; }
 case "$INK" in
   COLOR) BYTES_PER_PIXEL=3; FILTER_INPUT_NAME=filter-input.rgb ;;
   MONO) BYTES_PER_PIXEL=1; FILTER_INPUT_NAME=filter-input.gray ;;
@@ -74,6 +77,7 @@ mkdir -p "$EVIDENCE"
   --env INPUT_SLOT="$INPUT_SLOT" \
   --env PAGE_SIZE="$PAGE_SIZE" \
   --env INK="$INK" \
+  --env COMPRESSION="$COMPRESSION" \
   --env BYTES_PER_PIXEL="$BYTES_PER_PIXEL" \
   --env FILTER_INPUT_NAME="$FILTER_INPUT_NAME" \
   --env WIDTH="$WIDTH" \
@@ -99,7 +103,7 @@ mkdir -p "$EVIDENCE"
     fi
     src/epson-escpr2 "EPSON ET-8550 Series" "$WIDTH" "$HEIGHT" 720 "$INK" "$PAGE_SIZE" "$MEDIA_TYPE" None "$INPUT_SLOT" \
       "$BRIGHTNESS" "$CONTRAST" "$SATURATION" Off \
-      3 16 0 \
+      "$COMPRESSION" 16 0 \
       < "$EVIDENCE/$FILTER_INPUT_NAME" > "$EVIDENCE/output.escpr"
     sha256sum "$EVIDENCE/$FILTER_INPUT_NAME" "$EVIDENCE/output.escpr" > "$EVIDENCE/hashes.txt"
     file src/epson-escpr2 "$EVIDENCE/output.escpr" > "$EVIDENCE/metadata.txt"

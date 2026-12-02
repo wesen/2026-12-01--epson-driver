@@ -10303,3 +10303,92 @@ The 32,693,629-byte streams differ at `q-setq` contrast byte offset 130:
 neutral `00`, variant `19` (+25). Their SHA-256 digests are respectively
 `be4426e1a87ff4f0b90cd618208e1b93ea2ba4343237c36856e456993b10c3fc`
 and `4d1492dcdffeabe9d1ff43f93839c284402cb06c52c4b2577b76a68dbbe3746c`.
+
+## Step 147: Cancel the slow job and compare compression offline
+
+The native page had advanced extremely slowly after printing a significant
+portion. The user chose “Cancel and investigate”; I canceled the specific
+job and compared the Linux filter's compression settings without printing.
+
+### Prompt Context
+
+The user reported that the paper advanced roughly one scan line every couple
+of minutes and chose cancellation. They also supplied a photograph of the
+partial page, showing a substantial printed image grid, the right side of
+which appears cut off; the remaining chart is absent. The cancellation limits
+what that sheet can establish about the intended complete output.
+
+### What I did
+
+- Sent Cancel-Job for `ipps://EPSON5ADBED.local.:631/jobs/3` using
+  `tools/epson_job.py`; the printer reported `canceled` and
+  `job-canceled-by-user`. The upload process ended with the corresponding
+  `server-error-job-canceled` response.
+- Inspected the running TCP connection before cancellation. Its send queue
+  remained at 32,849 bytes across two observations; the connection was still
+  established. This does not establish which component caused the delay.
+- Examined Epson's Linux wrapper and ET-8550 PPD: the PPD advertises
+  `ESCPRCompression: 3, 16`, and the header identifies bit 1 as RLE and bit 2
+  as RHV2. Our original capture passed those PPD values.
+- Added an offline research override `EPS_COMPRESSION=1` or `3` to capture
+  script 22, defaulting to the original 3. Ran both modes on the identical
+  Letter RGB input, `PLAIN_NORMAL`, `Lower`, neutral settings, in Docker with
+  networking disabled.
+
+### Why
+
+The large native stream and slow progress made compression a plausible factor
+to investigate. Comparing filter output sizes isolates compression without
+consuming another sheet or assuming that stream size explains printer speed.
+
+### What worked
+
+The default-mode capture was byte-for-byte identical to the originally sent
+neutral stream (32,693,629 bytes). RLE-only produced 52,065,200 bytes, about
+59% larger. Script syntax passed `bash -n`; unsupported compression `2` was
+rejected with exit 64 and `compression must be 1 (RLE) or 3 (PPD default)`.
+
+### What didn't work
+
+RLE-only did not reduce this stream. It was not physically printed, and this
+comparison does not establish the cause of the printer's slow progress.
+Cancellation prevents a neutral-versus-contrast physical comparison.
+
+### What I learned
+
+For this image and filter configuration, the driver's advertised mode 3 is
+substantially more compact than mode 1. Slow printer-side consumption, network
+flow control, firmware, transport, and the native stream remain possible
+factors; the evidence does not distinguish them.
+
+### What was tricky to build
+
+The original job's exact settings mattered. Rebuilding the default mode and
+matching its complete SHA-256 confirmed that the offline pair used the same
+input and settings apart from the explicit compression override.
+
+### What warrants a second pair of eyes
+
+Inspect the partially printed sheet and the source chart when diagnosing the
+apparent right-side cutoff. Determine the printer's current idle state before
+any subsequent test and avoid treating a canceled sheet as complete output.
+
+### What should be done in the future
+
+Investigate transfer and decoding behavior with a controlled, smaller native
+job and comparable transport measurements before resuming the contrast pair.
+No new physical job was submitted in this step.
+
+### Code review instructions
+
+Review `scripts/22-capture-linux-escpr2.sh` and the two offline evidence
+directories under `artifacts/escpr-contrast-test/20261202-letter/`; compare
+their `output.escpr` sizes and verify the default digest against the baseline.
+
+### Technical details
+
+The RLE-only output SHA-256 was
+`4b65afa594611f2d7bd9b5f58856612befe4e712f9033e634dd71553a33e6754`.
+The default output SHA-256 was
+`be4426e1a87ff4f0b90cd618208e1b93ea2ba4343237c36856e456993b10c3fc`.
+Both runs used the same 132 MiB filter-input file and `--network none`.
