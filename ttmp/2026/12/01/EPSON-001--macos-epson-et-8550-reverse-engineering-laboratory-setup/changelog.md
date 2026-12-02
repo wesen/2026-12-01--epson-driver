@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Added alpha compositing and profile-aware sRGB preparation to native Linux
+filter input; see diary Step 104 for the unverified color-space assumption.
+
+## 2026-12-01
+
 Corrected portable alpha compositing and prevented tagged non-RGB inputs from
 being relabelled as RGB; see diary Step 103.
 

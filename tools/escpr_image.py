@@ -6,9 +6,10 @@ uncompressed row-major RGB byte triplet per pixel. This command never prints.
 """
 from __future__ import annotations
 import argparse
+import io
 import json
 from pathlib import Path
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 WIDTH, HEIGHT = 5952, 7752
 MARKER = b"\x01\x00"
@@ -18,7 +19,18 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
     if width <= 0 or height <= 0:
         raise ValueError("width and height must be positive")
     with Image.open(source) as opened:
-        image = ImageOps.exif_transpose(opened).convert("RGB")
+        profile = opened.info.get("icc_profile")
+        image = ImageOps.exif_transpose(opened)
+        if profile and image.mode not in {"RGB", "RGBA", "P"}:
+            raise ValueError(f"tagged {image.mode} images require an explicit conversion to RGB before use")
+        if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
+            rgba = image.convert("RGBA")
+            image = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB")
+        else:
+            image = image.convert("RGB")
+        if profile:
+            image = ImageCms.profileToProfile(image, ImageCms.getOpenProfile(io.BytesIO(profile)),
+                                               ImageCms.createProfile("sRGB"), outputMode="RGB")
         scale = min(width / image.width, height / image.height)
         target = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
         image = image.resize(target, Image.Resampling.LANCZOS)
@@ -29,7 +41,9 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
             output.write(MARKER)
             output.write(canvas.tobytes())
     return {"input": str(source), "output": str(destination), "width": width, "height": height,
-            "bytes": destination.stat().st_size, "format": "epson-linux-filter-rgb-v1"}
+            "bytes": destination.stat().st_size, "format": "epson-linux-filter-rgb-v1",
+            "color_space": "sRGB (embedded ICC converted)" if profile else "assumed sRGB (untagged)",
+            "limitation": "filter input color-space assumption is not verified against Print Layout"}
 
 
 def main() -> int:

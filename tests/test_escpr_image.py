@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageCms
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("escpr_image", ROOT / "tools" / "escpr_image.py")
@@ -21,3 +22,26 @@ def test_filter_input_centers_image_and_writes_observed_marker(tmp_path):
     assert pixels.getpixel((1, 1)) == (255, 0, 0)
     assert pixels.getpixel((3, 1)) == (255, 0, 0)
     assert pixels.getpixel((0, 0)) == (255, 255, 255)
+
+
+def test_native_input_composites_transparency_on_white(tmp_path):
+    source, destination = tmp_path / "alpha.png", tmp_path / "filter.rgb"
+    Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(source)
+    module.render_filter_input(source, destination, 2, 2)
+    assert destination.read_bytes()[2:] == b"\xff" * 12
+
+
+def test_native_input_converts_embedded_rgb_profile_to_srgb(tmp_path):
+    source, destination = tmp_path / "tagged.png", tmp_path / "filter.rgb"
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    Image.new("RGB", (1, 1), (120, 60, 30)).save(source, icc_profile=profile)
+    result = module.render_filter_input(source, destination, 1, 1)
+    assert result["color_space"] == "sRGB (embedded ICC converted)"
+    assert destination.read_bytes()[2:] == bytes([120, 60, 30])
+
+
+def test_native_input_rejects_tagged_cmyk(tmp_path):
+    source = tmp_path / "cmyk.tif"
+    Image.new("CMYK", (1, 1)).save(source, icc_profile=b"profile")
+    with pytest.raises(ValueError, match="tagged CMYK"):
+        module.render_filter_input(source, tmp_path / "filter.rgb", 1, 1)

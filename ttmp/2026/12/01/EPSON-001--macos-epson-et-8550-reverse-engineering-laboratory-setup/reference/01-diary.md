@@ -6946,3 +6946,64 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
 
 Pillow alpha-composites onto opaque RGB white; source profiles are retained
 only for image modes treated as RGB-compatible by this preparation path.
+
+## Step 104: Preserve color semantics in native raster input
+
+### Prompt Context
+
+The Linux CLI should prepare images consistently for native printing. Step
+103 fixed the portable renderer; this step inspects the raw filter path.
+
+### What I did
+
+- Updated native raster preparation to composite transparency over white.
+- Converted embedded RGB ICC profiles to sRGB before writing raw RGB bytes,
+  which cannot themselves carry ICC metadata.
+- Rejected tagged non-RGB input instead of silently discarding its profile.
+- Added tests for alpha, tagged RGB conversion and tagged CMYK rejection.
+
+### Why
+
+The prior raw path discarded alpha and ICC metadata, so the same photo could
+produce different color or hidden dark pixels in native and preview workflows.
+
+### What worked
+
+Six native image and CLI tests passed. Transparent black becomes white, and a
+tagged sRGB sample is converted through LittleCMS before raw output.
+
+### What didn't work
+
+The filter's exact expected RGB color space and Print Layout equivalence are
+not established. Tagged CMYK conversion and local-adjustment profile handling
+remain incomplete; no physical job was submitted.
+
+### What I learned
+
+The raw filter input has no field for an embedded image ICC profile, so any
+profile conversion must occur before serialization.
+
+### What was tricky to build
+
+The selected working space is explicitly reported as sRGB or assumed sRGB;
+it is a documented working assumption, not a recovered Epson profile rule.
+
+### What warrants a second pair of eyes
+
+Verify the Linux filter's actual color input expectations and compare a tagged
+Adobe RGB photo against Print Layout and a physical output.
+
+### What should be done in the future
+
+Unify profile-aware adjustments across both render paths, support CMYK, and
+test color-managed output through the real Linux print pipeline.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tests/test_epson_native.py -q`.
+
+### Technical details
+
+Pillow ImageCms converts embedded RGB profiles to an sRGB working profile;
+untagged pixels are assumed sRGB. The output remains the observed raw RGB
+marker plus rows, without any embedded ICC profile.
