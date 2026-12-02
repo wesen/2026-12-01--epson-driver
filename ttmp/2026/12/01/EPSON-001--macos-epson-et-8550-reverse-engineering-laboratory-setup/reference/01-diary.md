@@ -11666,3 +11666,70 @@ Read `artifacts/abw-full/20261202-split/print-abw-4x6-contrast25/`.
 ### Technical details
 
 Job 10 SHA-256 starts with `4388fe69c2b5ac8a`.
+
+## Step 166: Contrast confirmed in both directions, and a chart for the densitometer
+
+### Prompt Context
+
+**User prompts (verbatim):** "yes, heavier contrast i think", then "i'm testing on my densitometer. [...] which seems about right", then "ok, make bigger patches so it's easier to measure", "can you do computer use?" and "it printed, definitely less contrast"
+
+**Assistant interpretation:** Contrast in `q-setb` works. Measure prints from now on.
+
+**Inferred user intent:** Compare our B&W with Epson's using numbers.
+
+### What I did
+
+- Sent a contrast -25 page as job 11.
+- Made a 4x6 chart with 18 gray patches, 31 × 22 mm each, and built our neutral
+  Advanced B&W job from it. Neither has been printed.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Small patches are hard to measure.
+
+### What worked
+
+The user's densitometer readings, row "100% red + 50% black":
+
+| | 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|
+| Read as "normal" | 1.52 | 1.33 | 1.05 | 0.64 | 0.33 |
+| Contrast +25 | 1.66 | 1.59 | 1.46 | 0.62 | 0.13 |
+
+Dark patches got darker and the lightest got lighter. The user also saw more contrast
+at +25 and less at -25. This supports contrast at offset 16, not shadow tone.
+
+### What didn't work
+
+- The command that sent job 11 was interrupted. I told the user that it had done
+  nothing, without checking. It had already sent the page and merged `main` into this
+  branch. `main` was not changed and nothing was pushed. I corrected this afterwards.
+- The page cost one unplanned glossy sheet.
+
+### What I learned
+
+After an interrupted command, check what it did before saying anything about it.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The user has not said which sheet was measured as "normal". It could have been the
+-25 sheet. The direction of the result would not change, but its size would.
+
+### What should be done in the future
+
+Print the chart from Epson Print Layout and from our tool, and compare densities.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-abw-4x6-contrast-25/` in the binq worktree.
+Its upload logs are complete, but the summary is missing.
+
+### Technical details
+
+Job 11 SHA-256 starts with `9c9c7c6434cd3cf2`.
