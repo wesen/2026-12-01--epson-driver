@@ -162,3 +162,17 @@ def test_abwp_gamma_rejects_unknown_and_duplicate_choices():
         escprctl.patch_abwp(source, gamma=221)
     with pytest.raises(ValueError, match='either'):
         escprctl.patch_abwp(source, tone=1, gamma=220)
+
+
+def test_abwp_brightness_contrast_keep_other_fields_and_validate_range():
+    source = b'pre' + escprctl.ABWP_HEADER + bytes(range(36)) + b'post'
+    result = escprctl.patch_abwp(source, brightness=-25, contrast=25)
+    record = escprctl.abwp_records(result)[0]
+    assert (record.brightness, record.contrast) == (-25, 25)
+    expected = bytearray(source)
+    start = 3 + len(escprctl.ABWP_HEADER)
+    expected[start + 12:start + 16] = (-25).to_bytes(4, 'big', signed=True)
+    expected[start + 16:start + 20] = (25).to_bytes(4, 'big', signed=True)
+    assert result == bytes(expected)
+    with pytest.raises(ValueError, match='between -25 and 25'):
+        escprctl.patch_abwp(source, brightness=26)

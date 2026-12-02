@@ -212,6 +212,8 @@ field in each existing frame; it does not create an Advanced B&W job. The
 `--abw-gamma` alternative accepts Print Layout's recovered values 160, 180,
 200, 220, or 240. The static app-to-PIC-to-PPD mapping agrees with the driver
 gamma conversion; a complete live job remains unverified.
+`--abw-brightness` and `--abw-contrast` accept values from -25 to 25 and
+patch their signed fields in existing B&W frames.
 
 For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
 `--driver-contrast`, and `--driver-saturation` from -25 to 25. These select

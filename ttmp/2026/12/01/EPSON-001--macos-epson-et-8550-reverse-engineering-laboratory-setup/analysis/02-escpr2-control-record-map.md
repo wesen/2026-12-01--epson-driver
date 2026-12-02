@@ -597,6 +597,16 @@ The exported frontend takes the selected Tone item's gamma into `AbwpVO`, but
 the actual plugin selection, ticket contents and end-to-end job are still
 unobserved. `escprctl.py --abw-gamma` patches the corresponding existing frame.
 
+Script `47-analyze-abwp-direct.py` traces the app's B&W brightness,
+contrast, shadow, highlight, and maximum optical density fields to PIC3
+direct-value classes, their `EPIJ_` identifiers and the ARM64 serializer
+setters. PIC3 checks the runtime range before passing the value to its
+opener; the filter table maps those vendor keys to `ABWP...` keys without
+the gamma-specific conversion. This supports direct signed values on that
+static path, conditional on option availability and runtime selection.
+`escprctl.py` can patch brightness and contrast, as well as the previously
+supported raw tonal fields, only in existing `q-setb` frames.
+
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
 `CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,

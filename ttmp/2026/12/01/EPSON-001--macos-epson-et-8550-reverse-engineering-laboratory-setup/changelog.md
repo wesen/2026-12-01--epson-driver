@@ -902,3 +902,7 @@ Recover Epson B&W Tone choice gamma mapping and patch existing q-setb frames
 ## 2026-12-02
 
 Trace Print Layout gamma through PIC Tone and support app gamma in existing-frame patcher
+
+## 2026-12-02
+
+Trace direct B&W adjustments and patch brightness and contrast in existing q-setb frames

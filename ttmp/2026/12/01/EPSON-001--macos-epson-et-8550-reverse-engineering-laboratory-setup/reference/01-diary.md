@@ -160,12 +160,15 @@ RelatedFiles:
       Note: recover B&W tone gamma conversion
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/46-analyze-epl-tone-handoff.py
       Note: trace app gamma through PIC tone table
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/47-analyze-abwp-direct.py
+      Note: trace direct B&W control handoff
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8335,3 +8338,77 @@ Run script 46 on this Mac to analyze its installed x86_64 app and PIC3 slice.
 The `_kToneTable` entries are 16-byte records: a 64-bit Cacao/PPD value,
 32-bit PIC value, padding; the PIC value -1 terminates the table. The analyzer
 checks this layout and the generic converter's table lookup instructions.
+
+## Step 123: Trace direct Advanced B&W adjustments
+
+I followed five B&W adjustments from the app's `AbwpColorInfo` through PIC3
+direct-value classes to the driver serializer. The existing-frame patcher now
+also accepts B&W brightness and contrast.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI objective and Step 122 for the Tone trace.
+This step concerns brightness, contrast, shadow and highlight tonality, and
+maximum optical density.
+
+### What I did
+
+- Inspected `EPPI::Printer::SetABWPSetting`, PIC3's direct-value setting
+  factory, five constructors, their vtables and `SetPICData` range checks.
+- Checked the five ARM64 `CESCPRABWPSetting` serializer methods against their
+  named settings and command parameter IDs.
+- Added script 47 to re-run these checks and added B&W brightness/contrast
+  options and byte-preservation tests to the existing-frame patcher.
+
+### Why
+
+Print Layout's adjustments need to reach the same fields and numeric values
+as the Mac driver for a Linux-native job to approach the intended behavior.
+
+### What worked
+
+The app uses PIC IDs 53 through 57 for brightness, contrast, shadow,
+highlight and density. PIC3's direct-value classes use vendor keys
+`EPIJ_Mobr`, `EPIJ_MoCo`, `EPIJ_ShTo`, `EPIJ_HiTo`, `EPIJ_MxOD`; the
+inspected serializer reads the corresponding ABWP settings. Script 47 ran
+against the installed binaries. Twenty-six focused tests passed.
+
+### What didn't work
+
+No complete B&W stream, runtime plugin selection, actual range acceptance or
+physical print was verified. The static chain crosses x86_64 app/PIC3 and
+ARM64 filter/serializer slices, so cross-architecture equivalence in a live
+job remains an assumption to check.
+
+### What I learned
+
+PIC3 checks its advertised range and then passes the original direct value
+to the opener. Unlike gamma, these five filter keys are not among the four
+special value-conversion cases found in Step 120's base converter.
+
+### What was tricky to build
+
+The PIC setting IDs and vendor option identifiers are different numeric
+domains. The analyzer checks factory IDs, constructors, vtable target,
+direct setter and serializer independently before relating them.
+
+### What warrants a second pair of eyes
+
+Verify exact runtime range handling and later driver transformations, and
+compare the recovered signed values against a complete captured Mac job.
+
+### What should be done in the future
+
+Complete B&W job generation and compare the resulting image and printer
+output with Epson Print Layout; trace remaining circle and highlight controls.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escprctl.py tests/test_epl_tone_handoff.py tests/test_ui_filter_table.py -q`.
+Run script 47 on this Mac with the installed Epson frameworks.
+
+### Technical details
+
+The serializer passes signed parameters 22, 26, 30, 34 and 38 for the five
+fields. The patcher uses the previously recovered four-byte big-endian field
+layout and bounds brightness and contrast to the installed PPD's -25..25.

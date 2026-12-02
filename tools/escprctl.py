@@ -266,7 +266,8 @@ def bounded_i8(value: int, name: str) -> int:
 def patch_abwp(data: bytes, *, shadow_tonality: int | None = None,
                highlight_tonality: int | None = None,
                max_optical_density: int | None = None,
-               tone: int | None = None, gamma: int | None = None) -> bytes:
+               tone: int | None = None, gamma: int | None = None,
+               brightness: int | None = None, contrast: int | None = None) -> bytes:
     """Patch raw signed ABW tonal fields in every complete `q-setb` record.
 
     The tonal fields are raw signed values. `tone` is the macOS PPD's
@@ -274,10 +275,15 @@ def patch_abwp(data: bytes, *, shadow_tonality: int | None = None,
     The app's slider-to-choice conversion and a complete job remain unverified.
     """
     requested = {
+        "brightness": brightness,
+        "contrast": contrast,
         "shadow_tonality": shadow_tonality,
         "highlight_tonality": highlight_tonality,
         "max_optical_density": max_optical_density,
     }
+    for name, value in (("brightness", brightness), ("contrast", contrast)):
+        if value is not None:
+            bounded_page_adjustment(value, f"B&W {name}")
     if tone is not None and gamma is not None:
         raise ValueError('choose either B&W Tone or app gamma')
     if gamma is not None:
@@ -320,6 +326,8 @@ def main() -> int:
     parser.add_argument("--magenta", type=int, help="macOS p-setq magenta slider (-25..25)")
     parser.add_argument("--yellow", type=int, help="macOS p-setq yellow slider (-25..25)")
     parser.add_argument("--abw-shadow-tonality", type=int, help="raw signed q-setb shadow-tonality field")
+    parser.add_argument("--abw-brightness", type=int, help="B&W brightness (-25..25)")
+    parser.add_argument("--abw-contrast", type=int, help="B&W contrast (-25..25)")
     parser.add_argument("--abw-highlight-tonality", type=int, help="raw signed q-setb highlight-tonality field")
     parser.add_argument("--abw-max-optical-density", type=int, help="raw signed q-setb max-optical-density field")
     tone_group = parser.add_mutually_exclusive_group()
@@ -349,6 +357,7 @@ def main() -> int:
         has_abwp = any(value is not None for value in (
             args.abw_shadow_tonality, args.abw_highlight_tonality,
             args.abw_max_optical_density, args.abw_tone, args.abw_gamma,
+            args.abw_brightness, args.abw_contrast,
         ))
         if not has_quality and not has_page_quality and not has_abwp:
             raise ValueError("at least one q-setq, p-setq, or q-setb adjustment is required")
@@ -369,6 +378,7 @@ def main() -> int:
                 max_optical_density=args.abw_max_optical_density,
                 tone=args.abw_tone,
                 gamma=args.abw_gamma,
+                brightness=args.abw_brightness, contrast=args.abw_contrast,
             )
     except ValueError as exc:
         parser.error(str(exc))
