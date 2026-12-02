@@ -182,6 +182,28 @@ color management and physical borderless expansion remain unverified.
 Both `layout` and `page` accept `--sizing fill` to crop the centered image to
 the imageable area; the default `fit` keeps the whole image visible.
 
+For the experimental native ESC/P-R2 path, build a Letter stream offline and
+validate the printer's job attributes using an explicit IPP URI:
+
+```sh
+uv run python tools/epson_native.py --input photo.jpg \
+  --evidence artifacts/my-job --printer-uri ipp://printer.local:631/ipp/print \
+  --validate-printer
+```
+
+This path needs Docker, the initialized Epson source submodule, the local
+`epson-escpr2-capture:local` image, and CUPS `ipptool`; see
+`containers/escpr2-capture/README.md`. Use `--confirm-submit` in place of
+`--validate-printer` to submit. Alternatively, validate an existing stream
+with `uv run python tools/epson_submit.py job.escpr artifacts/ipp-check
+--printer-uri ipp://printer.local:631/ipp/print`; add `--confirm-submit` to
+submit. `EPS_PRINTER_URI` can provide the URI. IPP Validate-Job checks job
+attributes only and does not validate the stream. A successful Print-Job
+response confirms acceptance, not physical output. If a submission fails or
+times out, inspect its saved log and printer job state before retrying.
+The native generator and IPP print request currently assume Letter paper;
+they are not yet equivalent to Print Layout's full media and layout support.
+
 For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
 `--driver-contrast`, and `--driver-saturation` from -25 to 25. These select
 driver options and are separate from the local `render` adjustments. The

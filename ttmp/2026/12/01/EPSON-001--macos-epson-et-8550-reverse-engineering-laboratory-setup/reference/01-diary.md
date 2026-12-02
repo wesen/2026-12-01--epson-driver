@@ -63,6 +63,8 @@ RelatedFiles:
         Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
         Step 39 media/source CLI choices (commit 1fd5b16).
         Step 44 explicit native p-setq CMY mode.
+    - Path: repo://tools/epson_submit.py
+      Note: portable native IPP validation and submission
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -152,6 +154,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7780,3 +7783,86 @@ target is `0x2aabc`, which stores value 3 for identifier `0x496e6b5f`.
 These addresses are build-specific and derive from static disassembly, not a
 live print session. The nine 32-bit `q-setb` fields total 36 bytes; the old
 summary accidentally omitted contrast.
+
+## Step 116: Make native IPP submission portable
+
+The native image path could build an offline Linux filter stream, but its IPP
+script had a hardcoded printer address, macOS shell, and system-specific test
+file paths. I added a Python submission helper and repo-owned IPP operation
+definitions, and connected them to the native CLI with an explicit URI.
+
+### Prompt Context
+
+See Step 114 for the goal: a Linux CLI as close to Print Layout as the
+recovered information supports. This step addresses portable delivery of an
+already generated native stream; it does not establish image quality parity.
+
+### What I did
+
+- Added `tools/epson_submit.py` with separate Validate-Job and Print-Job
+  operations, explicit `ipp`/`ipps` URI validation, SHA-256 receipts and logs.
+- Added `tools/ipp-tests/validate-escpr.test` and `print-escpr-letter.test`,
+  replacing dependence on `/usr/share/cups/ipptool` test definitions.
+- Added `--printer-uri` and `--validate-printer` to `tools/epson_native.py`;
+  `--confirm-submit` uses the same helper. `EPS_PRINTER_URI` is also supported.
+- Converted the historical script 23 to a portable wrapper for the helper.
+- Exercised the real `ipptool` against a synthetic loopback HTTP/IPP server,
+  checking operation codes, Epson MIME type and actual document attachment.
+
+### Why
+
+The printer URI and installed CUPS test-file layout vary across Linux systems.
+Successful Validate-Job checks attributes, not the ESC/P-R2 payload, and an
+interrupted Print-Job can have an unknown outcome; the receipt states both.
+
+### What worked
+
+Ten focused tests passed. Real CUPS `ipptool` sent operation 4 without file
+bytes followed by operation 2 with the synthetic document to the loopback
+server. The receipt distinguishes attribute acceptance, possible substitution,
+and an accepted job from actual physical output. No printer was contacted.
+
+### What didn't work
+
+The initial loopback integration test stalled while the simple HTTP handler
+expected a Content-Length request; `ipptool` was using a different transfer
+mode. The helper now passes `-L` for Content-Length and `-T 30` for the IPP
+timeout. The next test failed with `Bad HTTP version (1.0)` because Python's
+test server defaulted to HTTP/1.0; setting its protocol to HTTP/1.1 fixed it.
+
+### What I learned
+
+The working offline runner emits a Letter-sized stream, so the repo-owned
+Print-Job template explicitly requests Letter as the earlier CUPS template did.
+An IPP job accepted with substituted attributes is still potentially different
+from what was requested; the verbose response is retained for inspection.
+
+### What was tricky to build
+
+An IPP timeout or failed Print-Job response does not prove that the printer
+rejected the job. The helper records `failed or outcome unknown` instead of
+automatically retrying, and preserves the verbose response in a file.
+
+### What warrants a second pair of eyes
+
+Check the two test templates and the URI of the actual printer on Linux.
+The loopback server verifies request framing and operations, not ET-8550
+behavior, accepted media, output fidelity, or CUPS version differences.
+
+### What should be done in the future
+
+Test with a real Linux host and printer after checking existing job state;
+support other media sizes and verify complete macOS Advanced B&W jobs.
+
+### Code review instructions
+
+Read `tools/epson_submit.py`, `tools/ipp-tests`, and `tests/test_epson_submit.py`.
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_submit.py tests/test_epson_native.py tests/test_capture_linux_portability.py -q`;
+the real-ipptool test binds only `127.0.0.1` and may need loopback permission.
+
+### Technical details
+
+The command is `ipptool -tv -L -T 30`, with `-f` only on Print-Job. Evidence
+contains `submission.json`, `validate-job.txt`, and, if attempted,
+`print-job.txt`. An exception after starting Print-Job is deliberately not
+classified as proof that no job exists on the destination.

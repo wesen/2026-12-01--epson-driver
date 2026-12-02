@@ -874,3 +874,7 @@ Recovered and ran Epson Print Layout's complete-image Direct, Grayscale, and ICC
 ## 2026-12-01
 
 Make offline filter runner portable across Docker hosts and record PIC3 ink mapping evidence
+
+## 2026-12-01
+
+Add portable native IPP validation and submission with loopback integration coverage

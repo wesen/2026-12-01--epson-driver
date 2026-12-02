@@ -15,5 +15,6 @@ container and writes a deterministic ESC/P-R2 stream to `artifacts/`. It
 always passes `--network none`; the container has no route to the ET-8550.
 The capture script finds `docker` on PATH (or uses `EPS_DOCKER`) and stages
 all bundled Epson architecture archives for `configure` to select. The
-ARM64 container has been exercised; x86-64 Linux is not yet verified. The
-separate direct-submission script still assumes macOS and a particular printer.
+ARM64 container has been exercised; x86-64 Linux is not yet verified. Native
+IPP submission is available through `tools/epson_submit.py` or `tools/epson_native.py`
+with an explicit printer URI and an installed `ipptool`.

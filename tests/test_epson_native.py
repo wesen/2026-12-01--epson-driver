@@ -33,3 +33,12 @@ def test_local_adjustment_composites_before_rendering(tmp_path, monkeypatch):
         assert normalized.getpixel((0, 0)) == (255, 255, 255)
     with Image.open(tmp_path / "evidence/local-adjusted.png") as adjusted:
         assert adjusted.getpixel((0, 0)) == (252, 255, 255)
+
+
+def test_printer_operation_requires_uri_before_build(tmp_path, monkeypatch):
+    monkeypatch.delenv("EPS_PRINTER_URI", raising=False)
+    monkeypatch.setattr(sys, "argv", ["epson_native", "--input", "photo.jpg", "--evidence", str(tmp_path), "--confirm-submit"])
+    monkeypatch.setattr(module, "build", lambda *args, **kwargs: pytest.fail("must validate URI before building"))
+    with pytest.raises(SystemExit) as exc:
+        module.main()
+    assert exc.value.code == 2

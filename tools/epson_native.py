@@ -10,11 +10,11 @@ from pathlib import Path
 from epsonctl import render_image
 from escprctl import patch_page_quality
 from escpr_image import prepare_rgb
+from epson_submit import send
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "tools" / "escpr_image.py"
 CAPTURE = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" / "scripts" / "22-capture-linux-escpr2.sh"
-SUBMIT = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup" / "scripts" / "23-submit-native-escpr.sh"
 MEDIA_TYPES = ("PLAIN_DRAFT", "PLAIN_NORMAL", "PLAIN_HIGH", "SFINE_HIGH", "PMMATT_NORMAL", "PMMATT_HIGH", "PLATINA_NORMAL", "PLATINA_HIGH", "PMPHOTO_HIGH", "PSGLOS_HIGH", "LCPP_HIGH", "VELVET_FINE_HIGH")
 INPUT_SLOTS = ("RearPaperFeed", "Upper", "Lower", "Rear", "DiskTray", "Auto")
 
@@ -79,8 +79,13 @@ def main() -> int:
     parser.add_argument("--native-cyan", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
     parser.add_argument("--native-magenta", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
     parser.add_argument("--native-yellow", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
-    parser.add_argument("--confirm-submit", action="store_true")
+    printer_action = parser.add_mutually_exclusive_group()
+    printer_action.add_argument("--validate-printer", action="store_true", help="validate IPP job attributes without printing")
+    printer_action.add_argument("--confirm-submit", action="store_true", help="validate and submit the native stream")
+    parser.add_argument("--printer-uri", default=os.environ.get("EPS_PRINTER_URI"), help="explicit ipp:// or ipps:// printer URI")
     args = parser.parse_args()
+    if (args.validate_printer or args.confirm_submit) and not args.printer_uri:
+        parser.error("--printer-uri (or EPS_PRINTER_URI) is required for printer operations")
     try:
         os.environ["EPS_MEDIA_TYPE"] = args.media_type
         os.environ["EPS_INPUT_SLOT"] = args.input_slot
@@ -92,10 +97,12 @@ def main() -> int:
     result = {"stream": str(stream), "submission": "not submitted",
               "cmy_mode": resolve_cmy_mode((args.cyan, args.magenta, args.yellow),
                                            (args.native_cyan, args.native_magenta, args.native_yellow))}
-    if args.confirm_submit:
-        submission = args.evidence / "submission"
-        subprocess.run([str(SUBMIT), str(stream), str(submission), "--confirm-submit"], check=True)
-        result["submission"] = "submitted"
+    if args.validate_printer or args.confirm_submit:
+        try:
+            result["ipp"] = send(stream, args.evidence / "submission", args.printer_uri, submit=args.confirm_submit)
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            parser.exit(1, f"IPP operation failed: {exc}; inspect {args.evidence / 'submission'} for details\n")
+        result["submission"] = result["ipp"]["submission"]
     print(json.dumps(result, sort_keys=True))
     return 0
 
