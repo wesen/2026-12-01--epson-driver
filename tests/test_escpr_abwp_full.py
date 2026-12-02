@@ -33,4 +33,17 @@ def test_adds_all_five_commands_in_order_and_keeps_the_rest():
 
 def test_unknown_paper_size_is_rejected():
     with pytest.raises(ValueError, match='paper-size'):
-        full.build(stream(width=1440, height=2160))
+        full.build(stream(width=1000, height=1000))
+
+
+def test_4x6_paper_is_number_10():
+    result = full.build(stream(width=1440, height=2160))
+    assert b'setm' + bytes((10, 0, 0, 0x63, 0, 0, 0)) in result
+
+
+def test_color_job_has_no_bw_command_and_uses_lut_6():
+    result = full.build(stream(), bw=False)
+    page = result.index(b'\x1bp\x0c\x00\x00\x00setq')
+    assert escprctl.abwp_records(result) == [] and result[page + 12] == 6
+    with pytest.raises(ValueError, match='B&W job'):
+        full.build(stream(), bw=False, contrast=1)

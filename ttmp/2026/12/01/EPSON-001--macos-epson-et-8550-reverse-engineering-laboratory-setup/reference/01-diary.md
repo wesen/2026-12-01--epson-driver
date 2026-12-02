@@ -12119,3 +12119,65 @@ See `artifacts/density-chart/sliders-2/print-*/job-status.txt`.
 ### Technical details
 
 None.
+
+## Step 173: One command to print a photo
+
+### Prompt Context
+
+**User prompts (verbatim):** "assuming the 3 match, what's next? and is binq finished?", "ok, start background agent for binq."
+
+**Assistant interpretation:** The three match, so build the print command. A background agent fixes binq in its own worktree.
+
+**Inferred user intent:** Print from the command line without a chain of scripts.
+
+### What I did
+
+- Wrote `tools/epson_print.py` and its tests.
+- Added 4x6 paper and color jobs to `tools/escpr_abwp_full.py`.
+- Added a printer status request, `tools/ipp-tests/get-printer.test`.
+- Started the binq agent.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Printing needed several scripts run in the right order.
+
+### What worked
+
+- Rebuilding jobs 7 and 8 and five of the slider sheets gave byte-identical files.
+- A full dry run gave a file identical to printed sheet 1.
+- A landscape JPEG from outside the project built in color, and in B&W with `--fill`.
+
+### What didn't work
+
+- A dry run with its folder outside the repository failed: "input and evidence must be
+  inside the repository". The command now checks this first.
+- The full tests failed once: `js/55` (Step 170) has no Python version. I had not run
+  the full tests before that commit. The test now lists 55 as JavaScript-only, like 53.
+
+### What I learned
+
+The driver's compiler output hides the useful lines. It now goes to `build.log`.
+
+### What was tricky to build
+
+"Completed" is not enough. The command only says "Printed" if the printer reports 1 page.
+
+### What warrants a second pair of eyes
+
+- The command has not printed a page yet. Only dry runs and a status request were done.
+- The line added to `tests/test_binq_ports.py` may touch the binq agent's work.
+- The driver is built again for every print.
+
+### What should be done in the future
+
+Print one photo with it. Then try it on a real Linux computer.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+Only `4x6-glossy` is offered, because it is the only paper where these jobs printed.

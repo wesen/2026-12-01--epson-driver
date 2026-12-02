@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Add the full Advanced B&W command set to a color job from Epson's Linux filter.
+"""Add the full Advanced B&W or color command set to a color job from Epson's Linux filter.
 
 Adds q-setb (our field layout, from the Mac driver) plus the companion commands
-that upstream/escpr2-tools sends: m-seti, m-setm, u-chku and p-setq with LUT 7.
+that upstream/escpr2-tools sends: m-seti, m-setm, u-chku and p-setq (LUT 7 for B&W,
+6 for color). Color jobs get the companions only, without q-setb.
 The companions come from that third-party project, not from an Epson capture.
 The picture data is not changed. This never prints.
 """
@@ -15,25 +16,28 @@ from pathlib import Path
 from escpr_abwp_candidate import JOB_START, MAX_HEADER, candidate as add_setb
 from escpr_page_quality_candidate import candidate as add_page_quality
 
-ABW_LUT = 7
+ABW_LUT, COLOR_LUT = 7, 6
 PAGE_GAMMA = 220
 # Paper-size IDs, keyed by setj paper width and height in pixels at 360 dpi.
-MEDIA_SIZE_IDS = {(3060, 3960): 1, (2976, 4209): 0}  # Letter, A4
+MEDIA_SIZE_IDS = {(3060, 3960): 1, (2976, 4209): 0, (1440, 2160): 10}  # Letter, A4, 4x6 inches
 
 
-def build(data: bytes, **abw: int) -> bytes:
+def build(data: bytes, *, bw: bool = True, **abw: int) -> bytes:
+    if abw and not bw:
+        raise ValueError('B&W settings need a B&W job')
     job = data[:MAX_HEADER].find(JOB_START)
     if job < 0:
         raise ValueError('job has no setj command')
     body = job + len(JOB_START)
     size = tuple(int.from_bytes(data[body + i:body + i + 4], 'big') for i in (0, 4))
     if size not in MEDIA_SIZE_IDS:
-        raise ValueError(f'no paper-size ID known for {size}; build Letter or A4 at 360 dpi')
+        raise ValueError(f'no paper-size ID known for {size}; build Letter, A4 or 4x6 at 360 dpi')
     companions = (b'\x1bm\x04\x00\x00\x00seti' + bytes(4)
                   + b'\x1bm\x07\x00\x00\x00setm' + bytes((MEDIA_SIZE_IDS[size], 0, 0, 0x63, 0, 0, 0))
                   + b'\x1bu\x02\x00\x00\x00chku' + b'\x01\x00')
-    data, _ = add_page_quality(data, lut=ABW_LUT, gamma=PAGE_GAMMA, duty=0)
-    data, _ = add_setb(data, **abw)
+    data, _ = add_page_quality(data, lut=ABW_LUT if bw else COLOR_LUT, gamma=PAGE_GAMMA, duty=0)
+    if bw:
+        data, _ = add_setb(data, **abw)
     job = data[:MAX_HEADER].find(JOB_START)
     return data[:job] + companions + data[job:]
 

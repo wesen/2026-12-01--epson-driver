@@ -1,0 +1,12 @@
+# Read the printer's state. Does not print.
+{
+  NAME "Get printer state"
+  OPERATION Get-Printer-Attributes
+  GROUP operation-attributes-tag
+  ATTR charset attributes-charset utf-8
+  ATTR language attributes-natural-language en
+  ATTR uri printer-uri $uri
+  ATTR keyword requested-attributes printer-state,printer-state-reasons,queued-job-count
+  STATUS successful-ok
+  EXPECT printer-state
+}

@@ -354,5 +354,5 @@ def test_an_undamaged_copy_gives_the_same_answer(tmp_path):
 def test_every_port_has_a_python_original():
     numbers = {p.name.split('-')[0] for p in (SCRIPTS / 'js').glob('*.js')}
     originals = {p.name.split('-')[0] for p in SCRIPTS.glob('*.py')}
-    assert numbers - {'53'} <= originals
+    assert numbers - {'53', '55'} <= originals      # written in JavaScript first, so not ports
     assert {'11', '16', '17', *map(str, range(25, 33)), *map(str, range(34, 53))} - {'33'} <= numbers
