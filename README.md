@@ -6,6 +6,24 @@ Start with the ticket diary and setup analysis. Investigation scripts live in th
 
 Source context: https://chatgpt.com/c/6b0b2be4-46e4-83e9-a20d-aaffcfc53a40 (planning context; protocol claims require independent verification).
 
+## Portability target
+
+The deliverable is intended to run on Linux. The installed macOS driver and
+Epson Print Layout are a reference oracle used to observe behavior, recover
+settings, and make controlled comparison images; they are not a runtime
+dependency of the eventual tool. Keep the project split accordingly:
+
+- portable code should accept ordinary images, explicit ICC profiles, and
+  documented Epson ticket/protocol data without loading macOS frameworks;
+- macOS-only scripts belong to the investigation harness and must clearly say
+  when they call `NativeEngine`, PIC3, CUPS, or installed Epson applications;
+- each recovered transform needs fixtures and a standalone implementation
+  before it can be called Linux support.
+
+The currently verified `epl_*` renderers intentionally remain macOS oracle
+wrappers. Their saved inputs, outputs, parameter schemas, and test fixtures
+are the evidence base for reproducing the corresponding algorithms portably.
+
 `python3 tools/epsonctl.py ticket --pretty` cross-references the installed
 Epson ticket schema with public PPD options. It reports item IDs, byte lengths,
 and declared value maps without generating a job or touching the printer.

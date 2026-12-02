@@ -650,6 +650,18 @@ Submitted the recovered Advanced B&W image once to the ET-8550 AirPrint queue; j
 
 ## 2026-12-01
 
+Set Linux as the product implementation target; documented macOS Epson
+components as a conformance and reverse-engineering harness rather than a
+runtime dependency.
+
+### Related Files
+
+- README.md — Portability target and macOS-oracle boundary
+- reference/01-diary.md — Step 81 decision, migration layers, and evidence
+  requirements
+
+## 2026-12-01
+
 Recovered and ran Epson Print Layout's complete-image Direct, Grayscale, and ICC Matching handlers locally; added a CLI renderer and isolated the remaining Film/Vibrant APF-runtime dependency.
 
 ### Related Files

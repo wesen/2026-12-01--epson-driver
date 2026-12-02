@@ -5346,3 +5346,92 @@ EXIF JSON, dimensions, sRGB state, and queue context. Direct adds
 `JKEY_DIRECT_INTENT`; matching adds `JKEY_CM_OUT_PROFILE_PATH`,
 `JKEY_CM_RENDERING_INTENT`, and `JKEY_CM_BLACKPOINTREVISION`. Film and Vibrant
 share `UpdateVibrant` and differ only by `JKEY_PAGE_COLOR_TYPE` 4 or 5.
+
+## Step 81: Set Linux as the implementation target
+
+### Prompt Context
+
+**User objective (verbatim):** i want it under linux later. **Assistant
+interpretation:** treat macOS and the installed Epson applications as
+evidence-generating reference systems only; the planned CLI must reproduce
+their useful capabilities without requiring Apple frameworks at runtime.
+
+### What I did
+
+- Added a portability-target section to the repository README.
+- Classified the existing `epl_*` programs as macOS oracle wrappers rather
+  than portable product code.
+- Established the acceptance boundary: a capability counts as Linux support
+  only when it has a standalone implementation and fixtures, not merely when
+  a macOS framework call has been wrapped successfully.
+
+### Why
+
+PIC3, PrintCore, the installed PPD/filter stack, and Print Layout's
+`NativeEngine` are macOS/vendor-specific. They are useful for discovering
+inputs and validating outputs, but embedding them in the tool would make the
+work non-portable and leave Linux unable to perform the central task.
+
+### What worked
+
+The project already separates local image generation from guarded CUPS
+submission. That creates a usable migration seam: replace each macOS renderer
+with a portable renderer while retaining the same CLI-shaped inputs, output
+fixtures, and independent transport layer.
+
+### What didn't work
+
+No Linux equivalent of the proprietary Print Layout transforms exists in this
+repository yet. Direct Color, Grayscale, ICC Matching, and Advanced B&W are
+currently *observed* through the installed macOS app, not reimplemented.
+
+### What I learned
+
+The intended end state has three layers:
+
+1. A portable image-preparation layer with ICC management and recovered Epson
+   adjustment algorithms.
+2. A portable ESC/P-R/ESC/P-Raster or IPP transport layer, selected by the
+   printer's advertised capability and the desired fidelity.
+3. A macOS-only conformance harness that produces comparison images and
+   captures tickets while reverse engineering remains in progress.
+
+The latter is a laboratory instrument, not a product dependency.
+
+### What was tricky to build
+
+The existing successful wrappers can look like progress toward a CLI while
+still calling private binary APIs. Naming that distinction explicitly avoids
+mistaking a compatible macOS probe for a Linux implementation.
+
+### What warrants a second pair of eyes
+
+- Choose the first portable capability deliberately: ICC-managed rendering
+  and ordinary IPP are the least vendor-bound, while exact Epson Direct/ABW
+  appearance requires parameter and output-differential work.
+- Confirm whether the desired Linux output should initially use CUPS/IPP or
+  target the recovered Epson raster protocol directly; both can coexist behind
+  the same CLI.
+
+### What should be done in the future
+
+- Preserve golden input/output fixtures for every working macOS path.
+- Implement the portable color pipeline against those fixtures, beginning with
+  ICC matching and the documented adjustment controls.
+- Continue recovering the wire protocol and ticket vocabulary so Linux can
+  offer Epson-specific media, quality, and color controls where the printer
+  supports them.
+
+### Code review instructions
+
+- Read the README portability section and confirm it distinguishes reference
+  tooling from production dependencies.
+- Confirm no source file claims that `epl_*` runs on Linux.
+
+### Technical details
+
+PIC3 is a macOS framework API, and Print Layout's `NativeEngine` is packaged
+inside the installed macOS application. Neither defines the portable printer
+wire format. The stable artifacts to carry forward are documented request
+schemas, decoded/raw image fixtures, resulting PNGs, ICC-profile identifiers,
+and captured protocol/ticket evidence.
