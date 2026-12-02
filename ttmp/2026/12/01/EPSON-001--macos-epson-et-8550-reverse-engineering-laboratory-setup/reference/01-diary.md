@@ -11393,7 +11393,11 @@ No Advanced B&W page had been sent before.
 
 ### What didn't work
 
-Probably no page was printed. The user has not confirmed this yet.
+No page was printed. The user confirmed it (verbatim): "no sheet came out".
+
+A color test page with four of the five commands (`m-seti`, `m-setm`, `u-chku`,
+`p-setq` with LUT 13) was then built in `artifacts/abw-full/20261202-split/`.
+It has not been sent.
 
 ### What I learned
 
