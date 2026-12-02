@@ -291,6 +291,16 @@ read-only `tools/epsonctl.py layout-cache` command prints the defaults,
 media-to-ICC associations, and support matrix with this limitation in its
 output.
 
+The installed app's `NativeEngine` supplies the missing structural explanation.
+It is an x86_64 bridge running through Rosetta on this host, with Epson PIC
+APIs and the public `EPIJ_*` option names. Its media and ink setters convert
+the app-side values into PIC data fields. Its quality setter calls
+`PrintSettingCacheAccessor::PrintQualityID`, which resolves the current app
+quality against the current printer's range before putting the selected result
+into PIC data. `scripts/30-analyze-epl-native-bridge.py` reproducibly checks
+those calls and assignments. PIC data is still an intermediate interface, not
+an ESC/P-R record, so a dynamic trace is required to recover numeric mappings.
+
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 
 ```text

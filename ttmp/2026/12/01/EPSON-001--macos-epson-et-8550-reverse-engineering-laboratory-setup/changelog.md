@@ -474,3 +474,7 @@ Map selected product media and quality rules
 ## 2026-12-01
 
 Inspect Epson Print Layout capability cache
+
+## 2026-12-01
+
+Trace Epson Print Layout PIC settings bridge

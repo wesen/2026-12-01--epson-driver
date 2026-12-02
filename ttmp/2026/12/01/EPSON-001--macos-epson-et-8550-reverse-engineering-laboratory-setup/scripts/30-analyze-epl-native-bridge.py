@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Verify Epson Print Layout's selected app-to-PIC print-setting bridge.
+
+The installed Print Layout bundle contains an x86_64 ``NativeEngine`` that
+runs through Rosetta on this host.  This read-only verifier checks the code
+path that converts the app's media, ink, and quality settings into Epson PIC
+data before print submission.  It does not launch Print Layout, create a
+print session, modify a setting, or contact a printer.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+
+DEFAULT_ENGINE = Path(
+    "/Applications/Epson Software/Epson Print Layout.app/Contents/Resources/"
+    "NativeApps/Mac/NativeEngine.app/Contents/MacOS/NativeEngine"
+)
+QUALITY_SETTER = "__ZN25CPICPrinterSettingWrapper27SetQualityParamToPICDataInfERKN4EPPI25CurrentPrinterSettingInfoEP11PIC_DATAINF"
+QUALITY_SELECTOR = "__ZN25PrintSettingCacheAccessor14PrintQualityIDEv"
+MEDIA_SETTER = "__ZN25CPICPrinterSettingWrapper25SetMediaParamToPICDataInfERKN4EPPI25CurrentPrinterSettingInfoEP11PIC_DATAINF"
+INK_SETTER = "__ZN25CPICPrinterSettingWrapper23SetInkParamToPICDataInfERKN4EPPI25CurrentPrinterSettingInfoEP11PIC_DATAINF"
+
+
+def function_body(disassembly: str, symbol: str) -> str:
+    match = re.search(
+        rf"^{re.escape(symbol)}:\n(.*?)(?=^__[A-Za-z0-9_].*:\n|\Z)",
+        disassembly,
+        re.MULTILINE | re.DOTALL,
+    )
+    if match is None:
+        raise ValueError(f"symbol not found in NativeEngine disassembly: {symbol}")
+    return match.group(0)
+
+
+def bridge_evidence(disassembly: str) -> dict[str, object]:
+    """Return only facts established by the x86_64 setter signatures."""
+    quality = function_body(disassembly, QUALITY_SETTER)
+    selector = function_body(disassembly, QUALITY_SELECTOR)
+    media = function_body(disassembly, MEDIA_SETTER)
+    ink = function_body(disassembly, INK_SETTER)
+    quality_required = (
+        "__ZN25PrintSettingCacheAccessor14PrintQualityIDEv",
+        "movq\t%rax, 0x3c0(%rbx)",
+        "movb\t$0x1, 0x3c8(%rbx)",
+    )
+    selector_required = (
+        "__ZN4EPPI23PrinterSettingRangeInfoC2ERKS0_",
+        "floor",
+        "movl\t$0x1, %r13d",
+    )
+    media_required = ("cvttsd2si", "movq\t%rax, 0x348(%rdx)", "movb\t$0x1, 0x350(%rdx)")
+    ink_required = ("cvttsd2si", "movq\t%rax, 0x2d0(%rdx)", "movb\t$0x1, 0x2d8(%rdx)")
+    missing = {
+        "quality_setter": [item for item in quality_required if item not in quality],
+        "quality_selector": [item for item in selector_required if item not in selector],
+        "media_setter": [item for item in media_required if item not in media],
+        "ink_setter": [item for item in ink_required if item not in ink],
+    }
+    missing = {name: items for name, items in missing.items() if items}
+    if missing:
+        raise ValueError(f"incomplete NativeEngine bridge evidence: {missing!r}")
+    return {
+        "media": {"app_value_converted_to_pic_data": True},
+        "ink": {"app_value_converted_to_pic_data": True},
+        "quality": {
+            "resolved_through_current_printer_range": True,
+            "selected_value_passed_to_pic_data": True,
+        },
+    }
+
+
+def disassemble_x86_64(engine: Path, objdump: str) -> str:
+    if not engine.is_file():
+        raise ValueError(f"Epson Print Layout NativeEngine is unavailable: {engine}")
+    if not Path(objdump).is_file() and shutil.which(objdump) is None:
+        raise ValueError("llvm-objdump is unavailable; pass --llvm-objdump PATH")
+    architecture = subprocess.run(["file", "-b", str(engine)], check=True, text=True, stdout=subprocess.PIPE).stdout
+    if "x86_64" not in architecture:
+        raise ValueError(f"expected an x86_64 NativeEngine, found: {architecture.strip()}")
+    return subprocess.run(
+        [objdump, "--macho", "--arch=x86_64", "--disassemble", str(engine)],
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE,
+    ).stdout
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native-engine", type=Path, default=DEFAULT_ENGINE)
+    parser.add_argument("--llvm-objdump", default="/opt/homebrew/opt/llvm/bin/llvm-objdump")
+    args = parser.parse_args()
+    try:
+        fields = bridge_evidence(disassemble_x86_64(args.native_engine, args.llvm_objdump))
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps({
+        "native_engine": str(args.native_engine),
+        "architecture": "x86_64",
+        "bridge": fields,
+        "evidence_level": "static Epson Print Layout NativeEngine analysis",
+        "limitation": "PIC data fields are not ESC/P-R records; numeric value mapping still requires a trace or capture.",
+    }, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

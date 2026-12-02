@@ -3952,3 +3952,25 @@ Added a non-interactive privileged-sampling mode to the loopback harness.
   it explicitly says it makes no PPD/ticket/ESC-P-R conversion claim.
 - Added a synthetic-cache unit test and ran the command against the installed
   cache. The focused `epsonctl` test set passed: `13 passed`.
+
+## Step 60: Trace Print Layout's app-to-PIC settings bridge
+
+- Located Print Layout's installed `NativeEngine` bridge under the app bundle.
+  It is x86_64-only and runs through Rosetta on this ARM64 host; it is separate
+  from the ARM64 Epson ESC/P-R library analyzed earlier.
+- Its symbols expose Epson PIC integration (`PIC_SetData`, `PIC_SetToDriver`,
+  and `PIC_PrintDialogOSX`) and the public `EPIJ_*` names. The app therefore
+  uses a driver-facing PIC layer rather than serializing app-cache values
+  directly as ESC/P-R commands.
+- Added `scripts/30-analyze-epl-native-bridge.py`. Its read-only x86_64 trace
+  verifies that media and ink app values are converted into PIC data; the
+  quality path calls `PrintSettingCacheAccessor::PrintQualityID`, resolves an
+  entry from the current printer range, then writes that selected result into
+  PIC data.
+- The installed bridge verifier succeeded. This explains why Print Layout's
+  quality 2 cannot be equated with either PPD quality 303 or a q-setq payload
+  byte. The PIC numeric data-to-driver conversion remains a dynamic capture
+  target.
+- Added fixture coverage for the x86_64 signature parser; focused validation
+  passed: `2 passed`. No app print dialog was opened and no printer was
+  contacted.
