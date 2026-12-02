@@ -8978,3 +8978,79 @@ Offline evidence is in `artifacts/a4-layout-validation/20261202-01/` and
 `c0f052c46f2610c63f1a54bb7e795b897ea18aec7d3f9d6d83a67a31329bccb1`;
 its IPP responses are in `artifacts/physical-photo-test/20261202-02/submission/`.
 The filter container ran with `--network none` for both offline builds.
+
+## Step 131: Record inset print feedback and add photo layout controls
+
+The user reviewed the second chart and reported that the inset improved the
+clipping. I then brought centered crop-to-fill, explicit clockwise rotation,
+and a preview into the native image-to-stream workflow.
+
+### Prompt Context
+
+**User prompt (verbatim):** "much better. the right side still has a bit more margin around the test images, but the pricary colors labels at the bottom are fine".
+
+### What I did
+
+- Recorded that the 5 mm inset test preserved the primary color labels, with
+  some remaining right-side margin asymmetry. The user then supplied a photo
+  saved as `artifacts/physical-photo-test/20261202-02/print-photo.png`; the
+  prior black smear is not visibly present on the second yellow patches.
+- Added `--sizing fit|fill`, `--rotation 0|90|180|270` and `--preview` to
+  the native CLI. Fill makes a centered crop within the inset rectangle;
+  rotation happens after EXIF orientation and before fit or fill.
+- Saved an optional PNG of the exact raster passed to the Epson filter. It
+  documents digital placement, not physical borderless clipping.
+- Added pixel-level tests for centered crop, inset preservation, clockwise
+  rotation, preview equality with raster bytes and CLI parameter forwarding.
+- Generated a 4×6 borderless, 5 mm inset, fill, 90-degree rotated job and PNG
+  through Epson's Linux filter in an offline container; no print was submitted.
+
+### Why
+
+Print Layout-like photo workflow needs control of crop and orientation and a
+way to review those choices before committing a sheet of paper.
+
+### What worked
+
+The inset comparison improved the observed output and the bottom labels were
+readable. The full suite passed: 202 tests. The actual Epson filter also generated
+the layout-options test stream successfully.
+
+### What didn't work
+
+The physical right margin was still slightly wider. The filter preview does
+not predict physical edge overspray, calibration or color. Existing Epson
+source warnings appeared during the offline build.
+
+### What I learned
+
+A 5 mm raster inset is a useful mitigation for this chart on this printer,
+not a general proof of accurately centered physical output.
+
+### What was tricky to build
+
+For fill, clipping must occur inside the available inset area; pasting a
+larger image directly to the page would overwrite the protective inset.
+Explicit rotation uses clockwise degrees after EXIF transpose.
+
+### What warrants a second pair of eyes
+
+Verify more aspect ratios and orientation cases against physical prints and
+consider user-controlled crop position, physical alignment and ICC handling.
+
+### What should be done in the future
+
+Calibrate left/right placement with a measurable chart, investigate the
+printer mark if it recurs, and resume B&W comparisons on available media.
+
+### Code review instructions
+
+Inspect `tools/escpr_image.py`, `tools/epson_native.py` and their tests.
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tests/test_epson_native.py -q`.
+
+### Technical details
+
+The offline example used `--page-size T4X6FULL --media-type PMPHOTO_HIGH --input-slot RearPaperFeed --inset-mm 5 --sizing fill --rotation 90 --preview`.
+Evidence is at `artifacts/layout-options-validation/20261202-01/`; the
+container used `--network none`. The earlier physical job is documented under
+`artifacts/physical-photo-test/20261202-02/`.

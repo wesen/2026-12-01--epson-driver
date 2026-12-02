@@ -42,7 +42,7 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
           cyan: int = 0, magenta: int = 0, yellow: int = 0, shadows: int = 0, highlights: int = 0,
           native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0,
           abwp: dict[str, int] | None = None, abw_raster: str = 'color', page_size: str = 'Letter',
-          inset_mm: float = 0) -> Path:
+          inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0, preview: bool = False) -> Path:
     for name, value in {"brightness": brightness, "contrast": contrast, "saturation": saturation}.items():
         adjustment(value, name)
     raw = evidence / "filter-input.rgb"
@@ -76,8 +76,12 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
         adjusted = evidence / 'abwp-grayscale-source.png'
         adjusted.parent.mkdir(parents=True, exist_ok=True)
         ImageOps.grayscale(image).convert('RGB').save(adjusted)
-    subprocess.run([sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw),
-                    "--width", str(width), "--height", str(height), "--inset-mm", str(inset_mm)], check=True)
+    image_command = [sys.executable, str(IMAGE), "--input", str(adjusted), "--output", str(raw),
+                     "--width", str(width), "--height", str(height), "--inset-mm", str(inset_mm),
+                     "--sizing", sizing, "--rotation", str(rotation)]
+    if preview:
+        image_command += ['--preview', str(evidence / 'raster-preview.png')]
+    subprocess.run(image_command, check=True)
     env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed"), "EPS_PAGE_SIZE": page_size}
     subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)
     stream = output / "output.escpr"
@@ -105,6 +109,9 @@ def main() -> int:
     parser.add_argument("--input-slot", choices=INPUT_SLOTS, default="RearPaperFeed")
     parser.add_argument("--page-size", choices=PAGE_SIZES, default="Letter", help="output paper size; T4X6FULL is borderless 4x6 inches")
     parser.add_argument("--inset-mm", type=float, default=0, help="inset image inside raster to reduce edge cropping")
+    parser.add_argument('--sizing', choices=('fit', 'fill'), default='fit', help='fit entire image or fill and crop')
+    parser.add_argument('--rotation', type=int, choices=(0, 90, 180, 270), default=0, help='rotate clockwise in degrees')
+    parser.add_argument('--preview', action='store_true', help='save a pre-filter raster PNG in the evidence directory')
     for name in ("cyan", "magenta", "yellow", "shadows", "highlights"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local image adjustment (-25..25)")
     parser.add_argument("--native-cyan", type=int, default=0, help="patch proven native p-setq CMY field (-25..25)")
@@ -132,11 +139,11 @@ def main() -> int:
         os.environ["EPS_INPUT_SLOT"] = args.input_slot
         stream = build(args.input, args.evidence, args.brightness, args.contrast, args.saturation,
                        args.cyan, args.magenta, args.yellow, args.shadows, args.highlights,
-                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster, page_size=args.page_size, inset_mm=args.inset_mm)
+                       args.native_cyan, args.native_magenta, args.native_yellow, abwp=abwp, abw_raster=args.abw_raster, page_size=args.page_size, inset_mm=args.inset_mm, sizing=args.sizing, rotation=args.rotation, preview=args.preview)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     result = {"stream": str(stream), "submission": "not submitted",
-              "page_size": args.page_size, "inset_mm": args.inset_mm,
+              "page_size": args.page_size, "inset_mm": args.inset_mm, "sizing": args.sizing, "rotation": args.rotation,
               "bw_mode": f"experimental native candidate; {args.abw_raster} raster" if args.experimental_abw else "not requested",
               "cmy_mode": resolve_cmy_mode((args.cyan, args.magenta, args.yellow),
                                            (args.native_cyan, args.native_magenta, args.native_yellow))}

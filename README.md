@@ -213,6 +213,12 @@ cropped the chart near its edges. To leave space for borderless expansion,
 use `--inset-mm 5`; this insets the image inside the raster before the Epson
 filter expands it. Physical margins depend on the printer and remain to be
 measured; this is not yet Print Layout's full layout support.
+The inset comparison retained the bottom labels on a real print, though the
+user reported a slightly wider right margin. Use `--sizing fill` to crop the
+center of a photo to the available raster instead of fitting the whole image,
+and `--rotation 90`, `180`, or `270` for clockwise rotation. Add `--preview`
+to save `raster-preview.png` alongside the job evidence. That preview shows
+the pre-filter raster, not physical margins or borderless overspray.
 The offline filter has been tested in ARM64 and emulated x86-64 Linux
 containers for one matching input; a physical Linux host remains untested.
 

@@ -117,7 +117,7 @@ def test_borderless_photo_geometry_is_passed_to_renderer_and_filter(tmp_path, mo
     calls = []
     monkeypatch.setattr(module.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
     module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, page_size='T4X6FULL', inset_mm=5)
-    assert calls[0][0][-6:] == ['--width', '2880', '--height', '4320', '--inset-mm', '5']
+    assert calls[0][0][-10:] == ['--width', '2880', '--height', '4320', '--inset-mm', '5', '--sizing', 'fit', '--rotation', '0']
     assert calls[1][1]['env']['EPS_PAGE_SIZE'] == 'T4X6FULL'
 
 
@@ -134,9 +134,16 @@ def test_bordered_sizes_match_et8550_ppd_and_ipp(tmp_path, monkeypatch, page_siz
     calls = []
     monkeypatch.setattr(module.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
     module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, page_size=page_size)
-    assert calls[0][0][-6:] == ['--width', str(width), '--height', str(height), '--inset-mm', '0']
+    assert calls[0][0][-10:] == ['--width', str(width), '--height', str(height), '--inset-mm', '0', '--sizing', 'fit', '--rotation', '0']
     assert calls[1][1]['env']['EPS_PAGE_SIZE'] == page_size
     assert module.PAGE_SIZES[page_size][2] == media
+
+
+def test_layout_options_reach_renderer(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(module.subprocess, 'run', lambda command, **kw: calls.append(command))
+    module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, sizing='fill', rotation=90, preview=True)
+    assert calls[0][-6:] == ['--sizing', 'fill', '--rotation', '90', '--preview', str(tmp_path / 'out/raster-preview.png')]
 
 
 def test_photo_cli_submits_matching_ipp_media(tmp_path, monkeypatch, capsys):

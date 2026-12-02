@@ -934,3 +934,7 @@ Record successful physical 4x6 color test, cropping, and add adjustable raster i
 ## 2026-12-02
 
 Add offline A4 and bordered 4x6 support; submit inset comparison chart
+
+## 2026-12-02
+
+Record improved inset print; add fill, rotation and raster preview to native workflow

@@ -35,7 +35,8 @@ def prepare_rgb(source: Path) -> tuple[Image.Image, str]:
 
 
 def render_filter_input(source: Path, destination: Path, width: int = WIDTH, height: int = HEIGHT,
-                        inset_mm: float = 0) -> dict[str, object]:
+                        inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0,
+                        preview: Path | None = None) -> dict[str, object]:
     if width <= 0 or height <= 0:
         raise ValueError("width and height must be positive")
     if not math.isfinite(inset_mm) or inset_mm < 0:
@@ -43,12 +44,26 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
     inset = round(inset_mm * 720 / 25.4)
     if 2 * inset >= min(width, height):
         raise ValueError("inset leaves no room for the image")
+    if sizing not in {'fit', 'fill'}:
+        raise ValueError('sizing must be fit or fill')
+    if rotation not in {0, 90, 180, 270}:
+        raise ValueError('rotation must be 0, 90, 180, or 270 degrees clockwise')
     image, color_space = prepare_rgb(source)
-    scale = min((width - 2 * inset) / image.width, (height - 2 * inset) / image.height)
-    target = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
-    image = image.resize(target, Image.Resampling.LANCZOS)
+    if rotation:
+        image = image.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180,
+                                 270: Image.Transpose.ROTATE_90}[rotation])
+    available = (width - 2 * inset, height - 2 * inset)
+    if sizing == 'fill':
+        image = ImageOps.fit(image, available, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+    else:
+        scale = min(available[0] / image.width, available[1] / image.height)
+        target = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+        image = image.resize(target, Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", (width, height), "white")
     canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
+    if preview is not None:
+        preview.parent.mkdir(parents=True, exist_ok=True)
+        canvas.save(preview, format='PNG')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with destination.open("wb") as output:
         output.write(MARKER)
@@ -56,6 +71,7 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
     return {"input": str(source), "output": str(destination), "width": width, "height": height,
             "bytes": destination.stat().st_size, "format": "epson-linux-filter-rgb-v1",
             "color_space": color_space, "inset_mm": inset_mm, "inset_pixels": inset,
+            "sizing": sizing, "rotation": rotation, "preview": str(preview) if preview else None,
             "limitation": "filter input color-space assumption is not verified against Print Layout"}
 
 
@@ -66,8 +82,12 @@ def main() -> int:
     parser.add_argument("--width", type=int, default=WIDTH)
     parser.add_argument("--height", type=int, default=HEIGHT)
     parser.add_argument("--inset-mm", type=float, default=0, help="inset image from each raster edge at 720 dpi")
+    parser.add_argument('--sizing', choices=('fit', 'fill'), default='fit')
+    parser.add_argument('--rotation', type=int, choices=(0, 90, 180, 270), default=0, help='clockwise rotation in degrees')
+    parser.add_argument('--preview', type=Path, help='save the pre-filter raster as a PNG')
     args = parser.parse_args()
-    print(json.dumps(render_filter_input(args.input, args.output, args.width, args.height, args.inset_mm), sort_keys=True))
+    print(json.dumps(render_filter_input(args.input, args.output, args.width, args.height, args.inset_mm,
+                                         args.sizing, args.rotation, args.preview), sort_keys=True))
     return 0
 
 

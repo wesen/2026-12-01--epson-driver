@@ -44,6 +44,32 @@ def test_inset_preserves_image_and_creates_white_border(tmp_path):
     assert pixels.getpixel((8, 5)) == (255, 255, 255)
 
 
+def test_fill_crops_center_and_keeps_inset(tmp_path):
+    source, output = tmp_path / 'stripes.png', tmp_path / 'filter.rgb'
+    image = Image.new('RGB', (6, 2))
+    for x in range(6):
+        for y in range(2):
+            image.putpixel((x, y), (x * 40, 0, 0))
+    image.save(source)
+    module.render_filter_input(source, output, 4, 4, inset_mm=25.4 / 720, sizing='fill')
+    canvas = Image.frombytes('RGB', (4, 4), output.read_bytes()[2:])
+    assert canvas.getpixel((0, 1)) == (255, 255, 255)
+    assert canvas.getpixel((1, 1)) == (80, 0, 0)
+    assert canvas.getpixel((2, 1)) == (120, 0, 0)
+
+
+def test_rotation_is_clockwise_and_preview_matches_raster(tmp_path):
+    source, output, preview = tmp_path / 'source.png', tmp_path / 'out.rgb', tmp_path / 'preview.png'
+    image = Image.new('RGB', (2, 1))
+    image.putdata([(255, 0, 0), (0, 0, 255)])
+    image.save(source)
+    result = module.render_filter_input(source, output, 1, 2, rotation=90, preview=preview)
+    with Image.open(preview) as canvas:
+        assert list(canvas.getdata()) == [(255, 0, 0), (0, 0, 255)]
+        assert canvas.tobytes() == output.read_bytes()[2:]
+    assert result['preview'] == str(preview)
+
+
 @pytest.mark.parametrize("inset", [-1, float('nan'), float('inf'), 1])
 def test_invalid_inset_rejected(tmp_path, inset):
     with pytest.raises(ValueError, match="inset"):
