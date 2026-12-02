@@ -11,6 +11,7 @@ unavailable.  `submit` invokes CUPS only with an explicit confirmation flag.
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 import io
 import json
 import gzip
@@ -23,6 +24,7 @@ from PIL import Image, ImageCms, ImageEnhance, ImageOps
 
 sys.path.insert(0, str(Path(__file__).parent))
 from epsonctl import parse_ppd, parse_setting, tonal_lut
+from escprctl import quality_record, page_quality_records, abwp_records, QUALITY_HEADER
 
 
 MODE_INFO: dict[str, dict[str, object]] = {
@@ -242,6 +244,16 @@ def render_page(input_file: Path, output_file: Path, ppd: Path, page_size: str, 
             "limitation": "PNG page preview; CUPS scaling, color management and borderless expansion are not verified"}
 
 
+def inspect_stream(input_file: Path) -> dict[str, object]:
+    """Inspect known records without altering the captured job."""
+    data = input_file.read_bytes()
+    quality = asdict(quality_record(data)) if QUALITY_HEADER in data else None
+    return {"input": str(input_file), "bytes": len(data), "q_setq": quality,
+            "p_setq": [asdict(record) for record in page_quality_records(data)],
+            "q_setb": [asdict(record) for record in abwp_records(data)],
+            "limitation": "structural inspection only; absence of a record does not prove a job is valid or invalid"}
+
+
 def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) -> dict[str, object]:
     if not input_file.is_file():
         raise ValueError(f"input file not found: {input_file}")
@@ -287,7 +299,7 @@ def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("modes", "capabilities", "render", "layout", "page", "plan", "submit"))
+    result.add_argument("command", choices=("modes", "capabilities", "render", "layout", "page", "inspect-stream", "plan", "submit"))
     result.add_argument("--pretty", action="store_true")
     result.add_argument("--input", type=Path)
     result.add_argument("--output", type=Path)
@@ -338,6 +350,10 @@ def main() -> int:
             if args.input is None or args.output is None or args.ppd is None or args.page_size is None:
                 parser().error("page requires --input, --output, --ppd and --page-size")
             output = render_page(args.input, args.output, args.ppd, args.page_size, args.dpi, args.sizing)
+        elif args.command == "inspect-stream":
+            if args.input is None:
+                parser().error("inspect-stream requires --input")
+            output = inspect_stream(args.input)
         else:
             if args.input is None:
                 parser().error(f"{args.command} requires --input")

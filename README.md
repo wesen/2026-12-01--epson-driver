@@ -192,6 +192,12 @@ also map these three options to signed `q-setq` fields. The selected queue's
 driver and Print Layout appearance are not verified by that evidence; see the
 [control record map](ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md).
 
+Inspect a captured ESC/P-R2 job with `uv run python tools/eplinux.py
+inspect-stream --input job.escpr --pretty`. It reports observed `q-setq`,
+`p-setq`, and `q-setb` records without changing or submitting the stream.
+The pinned Linux baseline has no `p-setq` record, so native CMY patching cannot
+be assumed available for that job.
+
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
 selects the ICC intent (0–3); `--no-blackpoint` disables black-point

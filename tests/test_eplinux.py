@@ -198,3 +198,13 @@ def test_driver_adjustment_is_validated_and_added_to_linux_plan(tmp_path, monkey
     assert result["settings"]["Brightness"] == "10"
     assert "Brightness=10" in result["lp_args"]
     assert "offline captures" in result["driver_adjustment_evidence"]
+
+
+def test_inspect_stream_reports_signed_quality_and_missing_page_record(tmp_path):
+    stream = tmp_path / "job.escpr"
+    stream.write_bytes(b"\x1bq\x09\x00\x00\x00setq" + bytes([5, 2, 0, 231, 0, 25, 3, 0, 0]))
+    result = eplinux.inspect_stream(stream)
+    assert result["q_setq"]["brightness"] == -25
+    assert result["q_setq"]["saturation"] == 25
+    assert result["p_setq"] == []
+    assert result["q_setb"] == []

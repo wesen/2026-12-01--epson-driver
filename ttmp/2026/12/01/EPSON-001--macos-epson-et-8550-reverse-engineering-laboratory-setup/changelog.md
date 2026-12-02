@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Integrated read-only ESC/P-R2 quality, CMY and ABW record inspection into the
+portable CLI; see diary Step 98.
+
+## 2026-12-01
+
 Reconciled earlier Linux `q-setq` differential captures with driver adjustment
 plans and corrected the diary's evidence boundary; see Step 97.
 

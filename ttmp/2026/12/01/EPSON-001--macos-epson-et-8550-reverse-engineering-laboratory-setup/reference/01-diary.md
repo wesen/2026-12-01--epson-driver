@@ -6586,3 +6586,64 @@ compare the plan note to the offline capture section of the control record map.
 The recorded neutral Linux stream has a nine-byte `q-setq` payload; bytes 3,
 4 and 5 encode brightness, contrast and saturation as signed bytes in the
 controlled captures. The portable plan itself does not generate those bytes.
+
+## Step 98: Integrate native record inspection into the Linux CLI
+
+### Prompt Context
+
+The user wants one Linux CLI using the accumulated reverse engineering. Step
+97 connected adjustment plans to wire evidence; this step examines native CMY.
+
+### What I did
+
+- Re-read the existing native stream tools and control record map.
+- Added `inspect-stream` to the portable CLI, reusing the existing decoders for
+  `q-setq`, `p-setq` and `q-setb` records without modifying or submitting data.
+- Added an end-to-end test for signed quality values and absent CMY/ABW records.
+
+### Why
+
+The selected macOS driver's CMY mapping uses `p-setq`, but the captured Linux
+baseline has no such record. Inspecting real streams makes this limitation
+visible before attempting a native CMY patch.
+
+### What worked
+
+The portable CLI and protocol decoder suites passed 28 tests. A synthetic
+quality record displays brightness -25 and saturation +25 while correctly
+reporting no `p-setq` or `q-setb` records.
+
+### What didn't work
+
+The Linux baseline cannot support the existing native CMY patcher without an
+observed compatible `p-setq` record; no record was invented.
+
+### What I learned
+
+The earlier investigation already supplies a narrow decoder and patcher; the
+portable CLI can reuse their evidence without conflating Linux and macOS jobs.
+
+### What was tricky to build
+
+An absent quality record is reported as absent, while malformed or ambiguous
+present records still fail through the existing decoder rather than being
+silently accepted.
+
+### What warrants a second pair of eyes
+
+Examine whether Linux jobs using other media or driver modes emit a compatible
+page-quality record and compare against actual captured streams.
+
+### What should be done in the future
+
+Capture and compare native CMY behavior, then integrate verified generation
+and physical submission only once a complete compatible job is established.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py tests/test_escprctl.py -q`.
+
+### Technical details
+
+The command reads the supplied file only; it calls the existing structural
+decoders and does not infer printer support or stream validity from absence.
