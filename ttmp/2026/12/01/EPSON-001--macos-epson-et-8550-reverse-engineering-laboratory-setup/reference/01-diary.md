@@ -3582,3 +3582,44 @@ claiming an unobserved wire encoding.
 - Run `uv run pytest tests/test_epsonctl.py`.
 - Run `uv run python tools/epsonctl.py --pretty ticket`; confirm the eight
   manual slider fields show one-byte `0_Base: -25` mappings.
+
+## Step 47: Recover all six macOS page-quality slider encodings
+
+Extended the offline page-quality patcher from CMY-only to the complete six
+manual controls after checking the selected ET-8550 serializer instruction by
+instruction.
+
+### What I did
+
+- Re-read `CESCPRPageQuality::SetColorOption` in the installed ARM64
+  `ESCPLib` at `0xa818c`.
+- Verified that it reads Brightness, Contrast, Saturation, Cyan, Magenta, and
+  Yellow, then calls `SetESCPRParameter` at absolute offsets 16 through 21.
+- Verified B/C/S are direct signed one-byte values at payload offsets 6–8;
+  CMY are the existing negated bytes at offsets 9–11.
+- Extended `tools/escprctl.py patch` with `--page-brightness`,
+  `--page-contrast`, and `--page-saturation`. The tool still requires an
+  already-present `p-setq` record and is offline only.
+- Added test coverage for every changed byte and ran a synthetic frame through
+  the actual CLI.
+
+### What worked
+
+- The CLI encoded the six-control vector `+25, -25, 0, +25, -25, 0` as page
+  brightness `25`, contrast `-25`, saturation `0`, and CMY bytes `e7 19 00`.
+- Tests protect both byte positions and the distinct signed/direct versus
+  negated CMY transforms.
+
+### What remains unproven
+
+- The current Linux baseline has no `p-setq`, so it cannot demonstrate the
+  macOS frame at runtime. No record is synthesized from the static map.
+- The `ColorManagement` and `ColorControlEnableOnNCA` guards still determine
+  which macOS app modes emit or suppress the values.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_escprctl.py tests/test_epson_native.py`.
+- Create or inspect a complete local p-setq fixture, then run
+  `tools/escprctl.py patch --page-brightness 25 --page-contrast=-25
+  --cyan 25 --magenta=-25`; inspect page payload offsets 6–11.

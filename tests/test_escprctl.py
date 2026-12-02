@@ -76,13 +76,17 @@ def test_page_quality_records_reject_truncated_frame():
         escprctl.page_quality_records(escprctl.PAGE_QUALITY_HEADER + b"\0" * 11)
 
 
-def test_patch_page_quality_encodes_confirmed_macos_cmy_bytes_for_each_page():
+def test_patch_page_quality_encodes_confirmed_macos_adjustment_bytes_for_each_page():
     payload = bytes((0, 3, 4, 0, 220, 0, 0, 0, 0, 0, 0, 0))
     source = escprctl.PAGE_QUALITY_HEADER + payload + b"page" + escprctl.PAGE_QUALITY_HEADER + payload
-    patched = escprctl.patch_page_quality(source, cyan=25, magenta=-25, yellow=0)
+    patched = escprctl.patch_page_quality(
+        source, brightness=25, contrast=-25, saturation=0,
+        cyan=25, magenta=-25, yellow=0,
+    )
     records = escprctl.page_quality_records(patched)
-    assert [(record.r_adjustment, record.g_adjustment, record.b_adjustment) for record in records] == [
-        (231, 25, 0), (231, 25, 0)
+    assert [(record.brightness, record.contrast, record.saturation,
+             record.r_adjustment, record.g_adjustment, record.b_adjustment) for record in records] == [
+        (25, -25, 0, 231, 25, 0), (25, -25, 0, 231, 25, 0)
     ]
 
 
@@ -90,4 +94,4 @@ def test_patch_page_quality_rejects_missing_record_and_out_of_range_slider():
     with pytest.raises(ValueError, match="p-setq record not found"):
         escprctl.patch_page_quality(b"no frame", cyan=0)
     with pytest.raises(ValueError, match="between -25 and 25"):
-        escprctl.patch_page_quality(escprctl.PAGE_QUALITY_HEADER + b"\0" * 12, cyan=26)
+        escprctl.patch_page_quality(escprctl.PAGE_QUALITY_HEADER + b"\0" * 12, brightness=26)

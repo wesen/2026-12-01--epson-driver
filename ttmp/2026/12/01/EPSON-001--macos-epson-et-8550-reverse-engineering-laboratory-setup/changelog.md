@@ -363,3 +363,14 @@ Expose installed Epson ticket-schema mappings in CLI
 - pyproject.toml — repository test discovery
 - reference/01-diary.md — Step 46 ticket schema evidence
 - tools/epsonctl.py — read-only ticket command
+
+## 2026-12-01
+
+Recover all six macOS page-quality slider encodings
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — page-quality control map
+- reference/01-diary.md — Step 47 serializer proof
+- tests/test_escprctl.py — all six manual controls
+- tools/escprctl.py — offline p-setq patcher

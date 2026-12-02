@@ -94,9 +94,9 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 
 | Print Layout/macOS control | ESC/P-R2 record and field | Evidence | Status |
 | --- | --- | --- | --- |
-| Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | Installed ticket schema plus Linux differential captures | One-byte ticket field, declared base `-25`; Linux `q-setq` is confirmed as signed `i8`. macOS runtime frame unverified |
-| Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | Installed ticket schema plus Linux differential capture | One-byte ticket field, declared base `-25`; Linux `q-setq` confirmed at `25`. macOS runtime frame unverified |
-| Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | Installed ticket schema plus Linux differential capture | One-byte ticket field, declared base `-25`; Linux `q-setq` confirmed at `25`. macOS runtime frame unverified |
+| Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | Selected ET-8550 `CESCPRPageQuality::SetColorOption`, ticket schema, Linux captures | Static serializer writes signed `i8` at p-setq payload 6; runtime frame capture still pending |
+| Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | Selected ET-8550 `CESCPRPageQuality::SetColorOption`, ticket schema, Linux capture | Static serializer writes signed `i8` at p-setq payload 7; runtime frame capture still pending |
+| Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | Selected ET-8550 `CESCPRPageQuality::SetColorOption`, ticket schema, Linux capture | Static serializer writes signed `i8` at p-setq payload 8; runtime frame capture still pending |
 | Cyan (`EPIJ_Cyan`) | `p-setq.R_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
 | Magenta (`EPIJ_Mage`) | `p-setq.G_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
 | Yellow (`EPIJ_Yell`) | `p-setq.B_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
@@ -153,6 +153,13 @@ the 22-byte `p-setq` command these are absolute bytes 19, 20, and 21, or
 payload offsets 9, 10, and 11: `R_Adjustment`, `G_Adjustment`, and
 `B_Adjustment`. This is the selected ESC/P-R Lv5 path, not merely a Linux
 decoder convention.
+
+The same selected `SetColorOption` method loads the one-byte Brightness,
+Contrast, and Saturation values and passes signed values at absolute command
+offsets 16, 17, and 18 (payload offsets 6, 7, and 8). Unlike CMY, these three
+values are not negated. `tools/escprctl.py patch` exposes them as
+`--page-brightness`, `--page-contrast`, and `--page-saturation`; this only
+patches complete, already-present page-quality frames and never creates one.
 
 `tools/escprctl.py` patches those fields only in a complete, already-present
 `p-setq` record with the recovered slider range and sign. It never submits the
