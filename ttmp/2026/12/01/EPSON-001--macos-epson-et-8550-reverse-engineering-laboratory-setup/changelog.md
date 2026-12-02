@@ -890,3 +890,7 @@ Trace numeric PIC ink setting to Epson vendor key in the x86_64 opener
 ## 2026-12-01
 
 Preserve existing IPP evidence when checking unfinished print jobs
+
+## 2026-12-01
+
+Recover Epson vendor option to ColorID and Advanced BW filter setting mappings

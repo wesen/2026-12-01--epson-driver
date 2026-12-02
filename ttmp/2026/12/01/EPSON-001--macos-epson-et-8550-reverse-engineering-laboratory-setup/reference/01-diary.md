@@ -154,12 +154,15 @@ RelatedFiles:
       Note: verify Intel PIC3 ink mapping
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/43-analyze-opener-ink-key.py
       Note: verify Epson opener vendor-key construction
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/44-analyze-ui-filter-table.py
+      Note: extract option to filter-setting mappings
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8099,3 +8102,82 @@ The real-ipptool test uses only a temporary loopback server.
 In the installed ARM64 converter, the display-info function calls
 `CCFString::GetIntValue`, compares against 3, and uses `csel` to return 4 for
 that case. This is a static observation in a display-specific function.
+
+## Step 120: Recover the vendor-option to filter-setting table
+
+I traced the vendor options beyond the display-specific converter and found
+the filter setup table in the installed EPConvertManager. The inspected
+generic path maps `EPIJ_Ink_` to `ColorID` and retains value 3 when the option
+is available and present. It also names the nine B&W adjustment keys.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI goal and Step 118 for the intermediate
+`EPIJ_Ink_=3` setting. The missing step was the ticket-to-`ColorID` mapping.
+
+### What I did
+
+- Examined `CERCMUIDataConverter::OnSetupFilterParameter`, its option table,
+  `ConvertFilterParameterValue`, and both base and PDF converter vtables.
+- Added script 44 to thin the installed ARM64 Mach-O, map virtual addresses to
+  file offsets, decode the 187 pairs of CFStrings, and check code and vtables.
+- Added synthetic Mach-O segment and CFString extraction tests and updated the
+  control-record map. An initial patch for the map failed because its context
+  did not match; I inspected the current text and applied the update there.
+
+### Why
+
+The earlier numeric match between a PPD option and internal `ColorID` was not
+proof of a conversion. The actual table and conditional conversion path supply
+direct static evidence and identify the adjustment handoff for future work.
+
+### What worked
+
+The installed framework analyzer returned `EPIJ_Ink_ -> ColorID` plus nine
+ABWP key pairs. Setup checks availability and reads the option, parses its
+integer, calls the value converter, and stores the result. Both inspected
+vtables resolve that virtual call to the base converter, whose only named
+special cases are ABWPGamma, HalftoneGamma, ClearInk, and CommandType. Twelve
+focused tests passed; the analyzer also ran on the installed binary.
+
+### What didn't work
+
+This is static ARM64 evidence. It does not establish the actual runtime
+converter class, current available-options list, print-ticket contents, slider
+scaling, q-setb bytes, or physical output. No print was submitted.
+
+### What I learned
+
+On the inspected path, present and available `EPIJ_Ink_="3"` becomes
+`ColorID=3`, the guard identified in Step 114's predecessor analysis for the
+ABWP sender. `EPIJ_MoGm -> ABWPGamma` has an additional conversion and must
+not be assumed to be a direct numeric copy like `ColorID`.
+
+### What was tricky to build
+
+The table consists of pairs of pointers to CFString objects, not inline text.
+The analyzer parses Mach-O segments to translate virtual addresses, checks
+the table reference and loop bound in code, and verifies the virtual method
+address in both class tables before reporting the mapping.
+
+### What warrants a second pair of eyes
+
+Review the `ColorID` default path and vtable offsets on the exact driver
+version and inspect whether later conversion steps can change `ColorID`.
+
+### What should be done in the future
+
+Recover ABWP gamma and slider scaling, verify the live ticket and converter
+selection, and capture complete color and B&W jobs for comparison.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_ui_filter_table.py tests/test_opener_ink_key.py tests/test_pic3_ink_mapping.py -q`.
+Run script 44 on this Mac to inspect the installed framework.
+
+### Technical details
+
+The ARM64 table is 0xbb0 bytes, or 187 pairs of eight-byte pointers. The
+base and PDF converter vtables both resolve offset 0x60 from the vtable address
+point to `ConvertFilterParameterValue`. The app and prior PIC traces are
+x86_64; this table and conversion trace are from the installed ARM64 slice.

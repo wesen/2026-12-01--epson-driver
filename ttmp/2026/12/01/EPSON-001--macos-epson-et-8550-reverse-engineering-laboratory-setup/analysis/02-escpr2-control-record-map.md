@@ -566,6 +566,18 @@ relevant code. This connects the independently observed name and value at the
 generic API level; it does not prove that the live ET-8550 session takes this
 path or that the resulting PM ticket or internal `ColorID` has been observed.
 
+The installed ARM64 EPConvertManager `sUIDataConvertOptionTable` pairs
+`EPIJ_Ink_` with `ColorID` and pairs nine `EPIJ_` B&W controls with their
+`ABWP...` filter keys. `OnSetupFilterParameter` enumerates available options,
+reads a present vendor option, parses its integer, calls a virtual value
+converter and stores the result under the paired filter key. The base and
+PDF converter vtables select the same value converter; its named special
+cases are `ABWPGamma`, `HalftoneGamma`, `ClearInk`, and `CommandType`, so
+`ColorID` is unchanged on that path. Thus an available, present `EPIJ_Ink_`
+value `"3"` maps to integer `ColorID=3` on the inspected static path. Script
+`44-analyze-ui-filter-table.py` checks the Mach-O table, code and vtables. It
+does not prove runtime selection or a complete job.
+
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
 `CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,
