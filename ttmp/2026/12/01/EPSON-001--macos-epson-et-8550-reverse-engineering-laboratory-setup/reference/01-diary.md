@@ -34,6 +34,8 @@ RelatedFiles:
       Note: Step 80 color-mode request schema and required context coverage
     - Path: repo://tests/test_eplinux.py
       Note: portable CLI capability, render, validation, and refusal tests
+    - Path: repo://tests/test_epson_job.py
+      Note: Loopback tests for IPP job operations
     - Path: repo://tests/test_epson_native.py
       Note: Step 44 native/local CMY mode guard coverage.
     - Path: repo://tests/test_epsonctl.py
@@ -58,6 +60,8 @@ RelatedFiles:
       Note: Step 80 local Epson Print Layout direct, grayscale, matching, film, and vibrant image-handler CLI
     - Path: repo://tools/eplinux.py
       Note: portable Linux Epson Print Layout-inspired CLI and guarded CUPS plan/submit path
+    - Path: repo://tools/epson_job.py
+      Note: Exact IPP job status and cancellation workflow
     - Path: repo://tools/epson_native.py
       Note: |-
         Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
@@ -70,6 +74,7 @@ RelatedFiles:
       Note: |-
         portable native IPP validation and submission
         retain existing IPP evidence and prevent accidental reuse
+        Preserve returned printer job identity
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -174,6 +179,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -9221,3 +9227,80 @@ submission response, `cancel-job.txt`, `neutral-job-after-cancel.txt`, and
 `printer-after-cancel.txt`. The offline candidate is
 `experimental-page-cyan.escpr`; its LUT, gamma and duty are arbitrary zeros
 and it must not be treated as a verified print-ready job.
+
+## Step 134: Make job status and cancellation reusable
+
+The cancellation test exposed a practical gap in the CLI: a user could submit
+a job but had no dedicated way to inspect or cancel its exact printer job URI.
+I added those operations and taught submission receipts to retain job identity
+when the IPP response reports it, including a failed response.
+
+### Prompt Context
+
+The user asked "can you cancel it (just to test canellation)" and confirmed
+that the printer cycled and its light stopped. The physical job was already
+canceled in the previous step; this step did not restart or cancel any job.
+
+### What I did
+
+- Added `tools/epson_job.py` and a Get-Job-Attributes IPP template. It inspects
+  a specified job URI, optionally sends Cancel-Job, then reads the job state.
+- Saved each operation's response and JSON receipt in a fresh directory;
+  cancellation acceptance and reported job state are recorded separately.
+- Extended `tools/epson_submit.py` to retain returned job URI and ID in its
+  receipt, including when Print-Job returns an error with those attributes.
+- Exercised the new status command against the already canceled physical
+  printer job 3; it reported canceled, job-canceled-by-user, zero impressions.
+- Added loopback tests for actual IPP Cancel-Job and Get-Job-Attributes
+  operation IDs and the exact target URI, plus failed-submission ID retention.
+- Inspected the interrupted upload's saved response: the printer returned
+  `server-error-job-canceled`, job 3, and `job-canceled-by-user`.
+
+### Why
+
+Explicit job identity and persisted status let a Linux operator inspect and
+cancel the intended printer job and avoid guessing whether to retry.
+
+### What worked
+
+The CLI's read-only query matched the previous physical cancellation check;
+the actual cancellation template was used successfully in the previous step.
+The local loopback integration test exercised both new operations.
+
+### What didn't work
+
+The canceled Letter upload's logs contain no cause for its slow progress or
+lack of paper movement before cancellation. A job URI is unavailable to the
+receipt until the server sends one; users may need Get-Jobs during an ongoing
+upload. An accepted cancellation is not itself proof of terminal state.
+
+### What I learned
+
+The interrupted submission's final response carried the printer job ID and
+URI even though the operation failed, so keeping those fields helps avoid a
+blind retry. The physical printer remained idle after cancellation.
+
+### What was tricky to build
+
+The command must target the supplied job URI, preserve an uncertain result if
+an operation fails, and avoid overwriting earlier evidence. The follow-up
+state query can fail even after cancellation was accepted.
+
+### What warrants a second pair of eyes
+
+Test cancel through the new Python CLI with a future live job, and add a
+printer-side job listing path for an upload that has not yet returned a URI.
+
+### What should be done in the future
+
+Investigate Letter upload timing and resume the one-byte contrast comparison
+only as a new, deliberate physical test; continue native CMY research.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_job.py tests/test_epson_submit.py -q` with loopback access. Review `tools/epson_job.py`, both job IPP templates and submission receipt changes.
+
+### Technical details
+
+The read-only CLI evidence is in `artifacts/escpr-contrast-test/20261202-letter/cli-job-status/`.
+The canceled upload log is `neutral-submission/print-job.txt` in its parent.

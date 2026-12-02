@@ -946,3 +946,7 @@ Prepare isolated q-setq contrast physical comparison and check paper readiness
 ## 2026-12-02
 
 Verify cancellation of live Letter job; add offline page-quality candidate experiment
+
+## 2026-12-02
+
+Add exact IPP job status and cancellation commands and preserve returned job identity

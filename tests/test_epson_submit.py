@@ -90,6 +90,27 @@ def test_existing_evidence_is_not_overwritten_or_retried(tmp_path, monkeypatch):
     assert not log.exists()
 
 
+def test_failed_print_preserves_reported_job_identity(tmp_path):
+    binary = tmp_path / 'ipptool'
+    binary.write_text(f'''#!{sys.executable}
+import sys
+if sys.argv[-1].endswith('print-escpr.test'):
+    print('        job-uri (uri) = ipp://printer.local/jobs/3')
+    print('        job-id (integer) = 3')
+    sys.exit(1)
+''')
+    binary.chmod(0o755)
+    stream = tmp_path / 'job.escpr'
+    stream.write_bytes(b'data')
+    evidence = tmp_path / 'out'
+    with pytest.raises(subprocess.CalledProcessError):
+        send(stream, evidence, 'ipp://printer.local/ipp/print', submit=True, ipptool=str(binary))
+    receipt = json.loads((evidence / 'submission.json').read_text())
+    assert receipt['job_uri'] == 'ipp://printer.local/jobs/3'
+    assert receipt['job_id'] == 3
+    assert 'outcome unknown' in receipt['submission']
+
+
 @pytest.mark.skipif(shutil.which("ipptool") is None, reason="CUPS ipptool is not installed")
 def test_real_ipptool_sends_validate_then_print_to_loopback(tmp_path):
     requests = []
@@ -125,8 +146,8 @@ def test_real_ipptool_sends_validate_then_print_to_loopback(tmp_path):
         stream = tmp_path / "job.escpr"
         payload = b"test-native-escpr-data"
         stream.write_bytes(payload)
-        send(stream, tmp_path / "output", f"ipp://127.0.0.1:{server.server_port}/ipp/print", submit=True,
-             media="na_index-4x6_4x6in")
+        receipt = send(stream, tmp_path / "output", f"ipp://127.0.0.1:{server.server_port}/ipp/print", submit=True,
+                       media="na_index-4x6_4x6in")
     finally:
         server.shutdown()
         worker.join()
@@ -138,3 +159,5 @@ def test_real_ipptool_sends_validate_then_print_to_loopback(tmp_path):
     assert b"application/vnd.epson.escpr" in requests[1]
     assert b"na_index-4x6_4x6in" in requests[0]
     assert b"na_index-4x6_4x6in" in requests[1]
+    assert receipt['job_id'] == 7
+    assert receipt['job_uri'] == 'ipp://127.0.0.1/jobs/7'

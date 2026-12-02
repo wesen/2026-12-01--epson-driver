@@ -203,6 +203,18 @@ response confirms acceptance, not physical output. If a submission fails or
 times out, inspect its saved log and printer job state before retrying. Each
 IPP operation requires a new evidence directory so its receipt and logs cannot
 overwrite an earlier attempt.
+When a Print-Job response includes a job URI, the submission receipt records
+it even when the operation fails. Inspect or cancel that exact job with:
+
+```sh
+uv run python tools/epson_job.py --job-uri ipp://printer.local:631/jobs/42 --evidence artifacts/job-check
+uv run python tools/epson_job.py --job-uri ipp://printer.local:631/jobs/42 --evidence artifacts/job-cancel --cancel
+```
+
+Each command saves its IPP response and receipt in a new directory. Cancellation
+acceptance is distinct from the subsequently reported job state. A physical
+ET-8550 job was canceled successfully using this IPP operation; the new CLI
+has queried that canceled job and its cancel command has a loopback test.
 The native generator supports Letter, `--page-size A4`, `--page-size 4X6FULL`
 (bordered 4×6) and `--page-size T4X6FULL` (borderless 4×6). A4 and bordered
 4×6 have not yet been physically tested in this path. For a standalone

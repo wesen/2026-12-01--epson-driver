@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 from urllib.parse import urlsplit
@@ -50,6 +51,18 @@ def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False
         with (evidence / output).open("w") as log:
             subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
 
+    def capture_job_identity():
+        log_path = evidence / 'print-job.txt'
+        if not log_path.exists():
+            return
+        log = log_path.read_text(errors='replace')
+        uri = re.search(r'^\s*job-uri \(uri\) = (\S+)$', log, re.MULTILINE)
+        job_id = re.search(r'^\s*job-id \(integer\) = (\d+)$', log, re.MULTILINE)
+        if uri:
+            receipt['job_uri'] = uri.group(1)
+        if job_id:
+            receipt['job_id'] = int(job_id.group(1))
+
     record()
     try:
         run("validate-escpr.test", "validate-job.txt", include_file=False)
@@ -63,9 +76,11 @@ def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False
         try:
             run("print-escpr.test", "print-job.txt", include_file=True)
         except (OSError, subprocess.CalledProcessError):
+            capture_job_identity()
             receipt["submission"] = "failed or outcome unknown; inspect print-job.txt before retrying"
             record()
             raise
+        capture_job_identity()
         receipt["submission"] = "accepted by IPP; physical output unverified"
         record()
     return receipt
