@@ -15,6 +15,8 @@
 
 #define DEFAULT_PIC_COMMON \
   "/Library/Printers/EPSON/EPSON PIC Folder/PICCommon.framework/Versions/A/PICCommon"
+#define DEFAULT_PIC3 \
+  "/Library/Printers/EPSON/EPSON PIC Folder/Modules/PIC3.framework/Versions/A/PIC3"
 
 /* NativeEngine's PICAccessor passes this as PICCommon's internal-version
  * argument. It is recovered from the installed x86_64 Epson Print Layout
@@ -53,18 +55,23 @@ int main(int argc, char *argv[]) {
   size_t changed = 0;
   size_t index;
   int specify = 0;
+  int pic3_direct = 0;
 
   if (argc > 3) {
-    return fail("arguments", "usage: picctl [PICCommon-path] | picctl specify QUEUE");
+    return fail("arguments", "usage: picctl [PICCommon-path] | picctl specify QUEUE | picctl pic3 QUEUE");
   }
   if (argc == 3) {
-    if (strcmp(argv[1], "specify") != 0) {
-      return fail("arguments", "usage: picctl [PICCommon-path] | picctl specify QUEUE");
+    if (strcmp(argv[1], "specify") != 0 && strcmp(argv[1], "pic3") != 0) {
+      return fail("arguments", "usage: picctl [PICCommon-path] | picctl specify QUEUE | picctl pic3 QUEUE");
     }
     if (strlen(argv[2]) >= sizeof(printer_name)) {
       return fail("arguments", "queue name exceeds the recovered 512-byte ABI buffer");
     }
     specify = 1;
+    pic3_direct = strcmp(argv[1], "pic3") == 0;
+    if (pic3_direct) {
+      framework_path = DEFAULT_PIC3;
+    }
   } else if (argc == 2) {
     framework_path = argv[1];
   }
@@ -99,7 +106,8 @@ int main(int argc, char *argv[]) {
       "\"internal_version\":%ld,\"specify_status\":%ld,\"printer_type_nonzero_bytes\":%zu,"
       "\"instance_kind\":%" PRIu32 ",\"instance_impl_present\":%s}\n",
       create_status == 0 && instance.impl != NULL && (!specify || specify_status == 0) ? "true" : "false",
-      specify ? "create-specify-dispose" : "create-dispose", create_status,
+      pic3_direct ? "pic3-create-specify-dispose" :
+      (specify ? "create-specify-dispose" : "create-dispose"), create_status,
       EPSON_PRINT_LAYOUT_PIC_INTERNAL_VERSION, specify_status,
       changed, instance.kind, instance.impl != NULL ? "true" : "false");
   if (instance.impl != NULL) {

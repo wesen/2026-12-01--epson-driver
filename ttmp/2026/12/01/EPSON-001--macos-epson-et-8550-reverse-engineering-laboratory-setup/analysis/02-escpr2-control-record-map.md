@@ -35,7 +35,7 @@ RelatedFiles:
         Inspects and patches only observed q-setq controls (commit c78ecce).
         Decodes structural p-setq records for future CMY differential evidence
     - Path: repo://tools/picctl.c
-      Note: Standalone PIC lifecycle and bounded printer-resolution probe
+      Note: Standalone PIC lifecycle plus common and direct PIC3 resolution probes
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
       Note: Records Step 33 byte-level protocol results.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
@@ -49,17 +49,15 @@ RelatedFiles:
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/29-analyze-et8550-print-quality.py
       Note: Reproducible selected q-setq setter trace from the installed ARM64 driver
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py
-      Note: Read-only verifier for PIC-to-macOS print-session handoff
+      Note: Read-only verifier for PIC ticket handoff and PIC3 setup boundary
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/33-probe-pic-instance.sh
-      Note: Temporary compiler and runner for the bounded PIC probe
+      Note: Temporary compiler and runner for bounded common/PIC3 probes
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
-
-
 
 
 
@@ -352,6 +350,20 @@ data, synchronize a ticket, run a filter, or submit a printer job. The next
 investigation must recover the Epson driver database/plugin context that makes
 a PIC module recognize the ET-8550; it must not infer any raw command mapping
 from this failure.
+
+Calling PIC3 directly is a useful refinement of that boundary. Its public
+factory has the same recovered opaque-handle ABI as PICCommon, so
+`picctl pic3 EPSON_ET_8550_Series` can bypass PICCommon's module-selection
+scan while still avoiding setters, ticket synchronization, filters, and job
+submission. The direct PIC3 probe reaches a later failure, status `100`.
+PIC3's error converter maps an unrecognized internal error to that generic
+public status, so it does not name the cause. Static verifier evidence makes
+the required context concrete: `CPic::PIC_PrinterSpecifies` calls
+`CPICSetting::SetupPrinter`; that routine creates a local PrintCore session,
+uses `PMPrinterCreateFromPrinterID`, reads printer metadata, resolves a plugin
+name, and initializes a printer-plugin accessor. Consequently the next
+reproducible task is driver plugin/database setup, not another queue-name
+trial or an ESC/P-R synthesis attempt.
 
 ### Dynamic, non-printing Print Layout capability query
 

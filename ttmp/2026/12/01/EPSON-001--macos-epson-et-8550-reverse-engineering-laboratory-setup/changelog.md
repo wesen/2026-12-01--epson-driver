@@ -576,3 +576,13 @@ Recovered Epson Print Layout’s PIC factory version, bounded standalone printer
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/picctl.c — Version-corrected PIC lifecycle and resolver probe
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Detailed Step 71 evidence and review guidance
+
+## 2026-12-01
+
+Probed PIC3 directly, proved its local PrintCore/plugin setup boundary, and preserved the generic unresolved status as an evidence-backed limitation.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/picctl.c — Explicit PIC3 direct-resolution mode
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Detailed Step 72 result
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — PIC3 setup-path static verifier

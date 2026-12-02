@@ -4449,3 +4449,117 @@ still making the success/failure boundary observable.
   scans its registered framework table, and configures only a selected module.
 - No physical printer job, `lp` submission, Epson filter execution, setting
   write, or ticket synchronization occurred in this step.
+
+## Step 72: Isolate PIC3's printer/database setup boundary
+
+Followed the failed common-layer resolution one layer deeper instead of trying
+more aliases. PIC3 exports the same public factory, disposal, and resolution
+ABI. Calling it directly bypasses only PICCommon's module-recognition scan;
+the dynamic result shows that the ET-8550 reaches PIC3 but still lacks one of
+the local printer/plugin/database inputs needed to finish setup.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1; the user requested a standalone CLI
+that can reproduce Epson Print Layout settings, with an evidence diary.
+**Assistant interpretation:** Determine whether the prior common-layer
+resolution failure hides a deeper usable PIC3 route and make its next boundary
+reproducible.
+**Inferred user intent:** Progress from opaque failure toward the actual
+driver-setting path without sending a test page.
+
+### What I did
+
+- Verified PIC3's arm64 `PIC_CreateInstance` writes the same 16-byte public
+  opaque-handle shape (`kind`, reserved word, implementation pointer) as the
+  PICCommon probe expects.
+- Added explicit `picctl pic3 QUEUE` mode. It loads only PIC3, calls its
+  factory and `PIC_PrinterSpecifies`, reports opaque output-byte change count,
+  disposes the instance, and exits nonzero when resolution fails.
+- Extended the installed-binary verifier to cover
+  `CPic::PIC_PrinterSpecifies`, `CPICSetting::SetupPrinter`, and
+  `CPICSetting::SetupPrinterPlugin`.
+- Ran the direct mode for `EPSON_ET_8550_Series`.
+
+### Why
+
+PICCommon returned `17` before selecting a module. PIC3 direct resolution
+separates that selection problem from PIC3's own setup without calling a data
+setter, `PIC_SetToDriver`, a CUPS command, or a printer filter.
+
+### What worked
+
+- The direct PIC3 factory succeeded with Print Layout's internal version
+  (`create_status: 0`, version `2600`, handle kind `1`).
+- The installed-binary verifier passed and proved that PIC3 setup creates a
+  PrintCore session, selects `PMPrinterCreateFromPrinterID`, gathers current
+  printer metadata, resolves a plugin name, and initializes a plugin accessor.
+- Focused validation passed:
+  `uv run pytest tests/test_picctl_source.py tests/test_pic_driver_bridge_analysis.py`
+  → `13 passed`.
+
+### What didn't work
+
+Direct resolution reached a later but still non-printing failure:
+
+```json
+{"ok":false,"operation":"pic3-create-specify-dispose","create_status":0,"internal_version":2600,"specify_status":100,"printer_type_nonzero_bytes":0,"instance_kind":1,"instance_impl_present":true}
+```
+
+PIC3's static `PIC_ConvertErrCode` maps unrecognized internal errors to `100`,
+so this status alone does not identify a malformed identifier, absent plugin,
+or missing database state. No output structure was populated and the program
+returned exit status 1 as intended.
+
+### What I learned
+
+- PIC3 direct resolution passes the common-layer module-selection boundary;
+  the remaining failure belongs to its own PrintCore/plugin setup.
+- The concrete setup chain is: printer identifier → PrintCore current printer
+  and metadata → plugin name → plugin accessor → later ticket-setting object.
+- Ghidra is not installed on this host. The checked-in verifier uses annotated
+  `otool` disassembly and symbols, so its claimed facts remain reproducible.
+
+### What was tricky to build
+
+The direct PIC3 public names match PICCommon's, but their semantics differ:
+PICCommon chooses a framework first, while PIC3 immediately enters its setting
+setup. Keeping the direct behavior behind an explicit CLI mode avoids silently
+changing the earlier common-layer experiment or presenting it as a production
+print command.
+
+### What warrants a second pair of eyes
+
+- Determine which PIC3 setup call produces the internal error that becomes
+  public status `100`; current static evidence identifies the path but not the
+  failing branch.
+- Check whether NativeEngine initializes the EPIJ driver database before it
+  enters PIC3, and recover the smallest non-printing equivalent if so.
+
+### What should be done in the future
+
+- Trace `CPrinterPluginAccessor::BuildDatabase` and the dynamically resolved
+  `EPIJ_BuildDataBase`/`EPIJ_UseDataBase` calls.
+- Compare that setup order to NativeEngine before adding any code that writes
+  PIC data or transfers it to a macOS ticket.
+
+### Code review instructions
+
+- Review `tools/picctl.c` modes: default lifecycle only, `specify` through
+  PICCommon, and `pic3` direct resolution.
+- Run `python3 scripts/32-analyze-pic-driver-bridge.py` from the ticket root;
+  inspect `pic3_printer_setup_contract`.
+- Run `uv run pytest tests/test_picctl_source.py
+  tests/test_pic_driver_bridge_analysis.py` from the repository root.
+
+### Technical details
+
+- PIC3 `CPic::PIC_PrinterSpecifies` calls
+  `CPICSetting::SetupPrinter(const unsigned char *, int)` before
+  `GetPICPrinterType`.
+- `SetupPrinter` contains `PMCreateSession`, `PMPrinterCreateFromPrinterID`,
+  `CPrinterList::GetCurrentPrinter`, and `SetupPrinterPlugin` calls.
+- `SetupPrinterPlugin` invokes `GetPluginName`, constructs either a normal or
+  common plugin accessor, and invokes that accessor through its virtual table.
+- The probe did not submit a job, execute Epson raster conversion, mutate a
+  ticket, or contact the physical printer.

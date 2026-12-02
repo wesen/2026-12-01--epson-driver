@@ -106,3 +106,48 @@ next:
 """
     with pytest.raises(ValueError, match="cacao_sync"):
         analysis.ticket_sync_evidence(disassembly)
+
+
+def test_printer_setup_evidence_identifies_printcore_and_plugin_boundary():
+    disassembly = f"""{analysis.PIC3_PRINTER_SPECIFIES}:
+ bl\t{analysis.PIC3_SETUP_PRINTER}
+next:
+{analysis.PIC3_SETUP_PRINTER}:
+ bl\t_PMCreateSession
+ bl\t_PMPrinterCreateFromPrinterID
+ bl\t__ZN12CPrinterList17GetCurrentPrinterEP20OpaquePMPrintSessionP18OpaquePMPageFormatP21OpaquePMPrintSettingsRlS6_
+ bl\t{analysis.PIC3_SETUP_PRINTER_PLUGIN}
+next:
+{analysis.PIC3_SETUP_PRINTER_PLUGIN}:
+ bl\t__Z13GetPluginNamePK10__CFStringS1_PS1_P12CPrinterList
+ bl\t__ZN22CPrinterPluginAccessorC1EPK10__CFStringS2_
+ bl\t__ZN28CCommonPrinterPluginAccessorC1EPK10__CFString
+ blr\tx8
+next:
+"""
+    assert analysis.printer_setup_evidence(disassembly) == {
+        "pic3_resolution_enters_printer_setup": True,
+        "printer_setup_creates_local_printcore_context": True,
+        "printer_setup_uses_printer_identifier_and_metadata": True,
+        "printer_setup_resolves_and_initializes_plugin_accessor": True,
+    }
+
+
+def test_printer_setup_evidence_rejects_missing_plugin_resolution():
+    disassembly = f"""{analysis.PIC3_PRINTER_SPECIFIES}:
+ bl\t{analysis.PIC3_SETUP_PRINTER}
+next:
+{analysis.PIC3_SETUP_PRINTER}:
+ bl\t_PMCreateSession
+ bl\t_PMPrinterCreateFromPrinterID
+ bl\t__ZN12CPrinterList17GetCurrentPrinterEP20OpaquePMPrintSessionP18OpaquePMPageFormatP21OpaquePMPrintSettingsRlS6_
+ bl\t{analysis.PIC3_SETUP_PRINTER_PLUGIN}
+next:
+{analysis.PIC3_SETUP_PRINTER_PLUGIN}:
+ bl\t__Z13GetPluginNamePK10__CFStringS1_PS1_P12CPrinterList
+ bl\t__ZN22CPrinterPluginAccessorC1EPK10__CFStringS2_
+ blr\tx8
+next:
+"""
+    with pytest.raises(ValueError, match="plugin"):
+        analysis.printer_setup_evidence(disassembly)

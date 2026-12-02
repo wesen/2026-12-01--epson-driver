@@ -38,6 +38,12 @@ def test_picctl_uses_the_native_engine_pic_internal_version():
     assert "create_instance(&instance, EPSON_PRINT_LAYOUT_PIC_INTERNAL_VERSION)" in SOURCE
 
 
+def test_picctl_has_an_explicit_pic3_direct_resolution_mode():
+    assert '#define DEFAULT_PIC3 \\' in SOURCE
+    assert 'strcmp(argv[1], "pic3")' in SOURCE
+    assert "framework_path = DEFAULT_PIC3;" in SOURCE
+
+
 def test_picctl_runner_builds_outside_repository_and_cleans_up():
     assert "mktemp -d" in RUNNER
     assert "rm -rf" in RUNNER

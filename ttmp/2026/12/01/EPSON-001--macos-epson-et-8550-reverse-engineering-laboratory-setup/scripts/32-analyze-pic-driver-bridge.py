@@ -28,6 +28,9 @@ PIC3_IMPL = "__ZN4CPic15PIC_SetToDriverEv"
 PIC_SETTING_SYNC = "__ZN11CPICSetting31SyncPICDataWithPrintSessionDataEv"
 CACAO_SETTING_SYNC = "__ZN16CCacaoPICSetting31SyncPICDataWithPrintSessionDataEv"
 CACAO_PRINT_SETTING_SYNC = "__ZN18CCacaoPrintSetting21SetToPrintSessionDataER12CPICDataInfoP20OpaquePMPrintSessionP18OpaquePMPageFormatP21OpaquePMPrintSettings"
+PIC3_PRINTER_SPECIFIES = "__ZN4CPic20PIC_PrinterSpecifiesER15PIC_PRINTERTYPERA512_Kh"
+PIC3_SETUP_PRINTER = "__ZN11CPICSetting12SetupPrinterEPKhi"
+PIC3_SETUP_PRINTER_PLUGIN = "__ZN11CPICSetting18SetupPrinterPluginEPK10__CFStringS2_PiP12CPrinterList"
 
 
 def function_body(disassembly: str, symbol: str) -> str:
@@ -110,6 +113,47 @@ def ticket_sync_evidence(disassembly: str) -> dict[str, bool]:
     }
 
 
+def printer_setup_evidence(disassembly: str) -> dict[str, bool]:
+    """Verify the PIC3 resolution path enters local PrintCore/plugin setup.
+
+    This proves the required setup boundary structurally. It neither claims
+    that the standalone process has supplied all database inputs nor attempts
+    any driver synchronization or print output.
+    """
+    resolve = function_body(disassembly, PIC3_PRINTER_SPECIFIES)
+    setup = function_body(disassembly, PIC3_SETUP_PRINTER)
+    plugin = function_body(disassembly, PIC3_SETUP_PRINTER_PLUGIN)
+    required = {
+        "resolution": (PIC3_SETUP_PRINTER,),
+        "setup": (
+            "_PMCreateSession",
+            "_PMPrinterCreateFromPrinterID",
+            "__ZN12CPrinterList17GetCurrentPrinter",
+            PIC3_SETUP_PRINTER_PLUGIN,
+        ),
+        "plugin": (
+            "__Z13GetPluginNamePK10__CFStringS1_PS1_P12CPrinterList",
+            "__ZN22CPrinterPluginAccessorC1EPK10__CFStringS2_",
+            "__ZN28CCommonPrinterPluginAccessorC1EPK10__CFString",
+            "blr\tx8",
+        ),
+    }
+    bodies = {"resolution": resolve, "setup": setup, "plugin": plugin}
+    missing = {
+        name: [item for item in items if item not in bodies[name]]
+        for name, items in required.items()
+    }
+    missing = {name: values for name, values in missing.items() if values}
+    if missing:
+        raise ValueError(f"incomplete PIC3 printer-setup evidence: {missing!r}")
+    return {
+        "pic3_resolution_enters_printer_setup": True,
+        "printer_setup_creates_local_printcore_context": True,
+        "printer_setup_uses_printer_identifier_and_metadata": True,
+        "printer_setup_resolves_and_initializes_plugin_accessor": True,
+    }
+
+
 def disassemble_arm64(binary: Path, otool: str) -> str:
     if not binary.is_file():
         raise ValueError(f"installed PIC binary is unavailable: {binary}")
@@ -139,6 +183,7 @@ def main() -> int:
         pic3_disassembly = disassemble_arm64(args.pic3, args.otool)
         pic3 = pic3_evidence(pic3_disassembly)
         ticket_sync = ticket_sync_evidence(pic3_disassembly)
+        printer_setup = printer_setup_evidence(pic3_disassembly)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
@@ -148,6 +193,7 @@ def main() -> int:
         "pic_common_dispatcher": common,
         "pic3_driver_bridge": pic3,
         "pic3_per_setting_ticket_contract": ticket_sync,
+        "pic3_printer_setup_contract": printer_setup,
         "evidence_level": "static installed Epson PIC framework analysis",
         "limitation": (
             "This establishes PIC-to-macOS print-session synchronization, not a "

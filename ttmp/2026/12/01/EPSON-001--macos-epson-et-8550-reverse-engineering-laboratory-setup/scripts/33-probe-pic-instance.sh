@@ -1,7 +1,7 @@
 #!/bin/zsh
-# Compile and run the narrow PICCommon lifecycle probe outside the repository.
-# It only creates and disposes an opaque PIC instance; no printer or CUPS APIs
-# are linked or callable from the source.
+# Compile and run the narrow PIC lifecycle/resolution probe outside the
+# repository. It never submits a job, sets PIC data, or invokes a filter;
+# explicit resolution modes only call Epson's local PIC APIs.
 set -euo pipefail
 
 REPO_ROOT=${0:A:h:h:h:h:h:h:h}
