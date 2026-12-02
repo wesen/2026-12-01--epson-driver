@@ -12254,3 +12254,57 @@ Run `.venv/bin/python -m pytest -q tests/test_escpr_photo_rect.py tests/test_eps
 ### Technical details
 
 Epson's code: `CESCPRRGBXData`, `SetImageObjectRect`, `CObjectDistinctionManager`.
+
+## Step 175: "On" printed; which choice sheet 9 used in Print Layout is unclear
+
+### Prompt Context
+
+**User prompts (verbatim):** "we already testing HPS though", "oh i tested on, in any case, let's move on. what paper types do you have?"
+
+**Assistant interpretation:** The user tested "On" in Print Layout. It is not clear if that was for sheet 9 or for the new sheet.
+
+**Inferred user intent:** Move on to papers.
+
+### What I did
+
+- Printed one "On" sheet with the new command (job 32). The printer reported 1 page.
+  This was the command's first real print.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+"On" was new.
+
+### What worked
+
+The command built, sent and reported the job.
+
+### What didn't work
+
+Nothing seen.
+
+### What I learned
+
+Step 172 says sheet 9 "matches Epson". Our sheet 9 was "On (Full Page)". If Epson's sheet
+used "On", that match compared two different choices. The user did not say.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The result for the new "On" sheet was not stated separately.
+
+### What should be done in the future
+
+Treat "On" and "Full Page" as printed, with no confirmed like-for-like comparison.
+
+### Code review instructions
+
+See `artifacts/prints/on-print`.
+
+### Technical details
+
+None.
