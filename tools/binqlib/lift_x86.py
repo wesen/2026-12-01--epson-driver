@@ -58,6 +58,11 @@ class Lifter:
         if n.startswith('xmm'): return n, 0, 128
         return None
 
+    def holder(self, insn, reg):
+        """Like place, also for a 256-bit or 512-bit register: we keep only its lowest 128 bits."""
+        n = insn.reg_name(reg)
+        return ('xmm' + n[3:], 0, 128) if n[:3] in ('ymm', 'zmm') else self.place(insn, reg)
+
     def reg(self, insn, reg, s):
         p = self.place(insn, reg)
         if p is None: return None
@@ -162,18 +167,20 @@ class Lifter:
         """
         read, written = insn.regs_access()
         for r in read:              # an address of a local variable may live on in a value we can't follow
-            p = self.place(insn, r)
+            p = self.holder(insn, r)
             if p and p[0] in s.regs and s.regs[p[0]] is not SP0: s.give_away(s.regs[p[0]])
         name = insn.mnemonic.split()[-1]
         mems = [o for o in insn.operands if o.type == X.X86_OP_MEM]
         string = name.startswith(STRING) and (not insn.operands or len(mems) == 2 or name[:3] in ('ins', 'sto', 'out', 'lod', 'sca'))
         memory = string or (insn.operands and insn.operands[0].type == X.X86_OP_MEM and name not in READ_ONLY) \
             or any(o.access & capstone.CS_AC_WRITE for o in mems)
-        touched = {p[0] for r in written if (p := self.place(insn, r))}
-        if insn.operands and insn.operands[0].type == X.X86_OP_REG and (p := self.place(insn, insn.operands[0].reg)):
+        touched = {p[0] for r in written if (p := self.holder(insn, r))}
+        if insn.operands and insn.operands[0].type == X.X86_OP_REG and (p := self.holder(insn, insn.operands[0].reg)):
             touched.add(p[0])
         if name.startswith('xchg') or name.startswith('xadd') or name.startswith('cmpxchg'):
-            touched |= {p[0] for o in insn.operands if o.type == X.X86_OP_REG and (p := self.place(insn, o.reg))} | {'rax'}
+            touched |= {p[0] for o in insn.operands if o.type == X.X86_OP_REG and (p := self.holder(insn, o.reg))} | {'rax'}
+        if name == 'vzeroupper': touched = set()         # the part we don't keep
+        if name == 'vzeroall': touched |= {f'xmm{i}' for i in range(16)}
         if string: touched |= {'rsi', 'rdi', 'rcx'}
         if name in ('lodsb', 'lodsd', 'lodsq'): touched.add('rax')
         for reg in touched:
