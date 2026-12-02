@@ -280,7 +280,10 @@
 
   const event = data => pattern('event', data)
   const code = strict('code', {
-    call: (name, ...args) => event({ e: 'call', name, args: args.map(valuePattern) }),
+    call: (name, ...args) => {
+      if (typeof name !== 'string') throw new BinqError('code.call() needs a name as text.', "* matches any text, for example code.call('Set*')")
+      return event({ e: 'call', name, args: args.map(valuePattern) })
+    },
     vcall: (slot, ...args) => event({ e: 'vcall', slot, args: args.map(valuePattern) }),
     objc: (selector, ...args) => event({ e: 'objc', selector, args: args.map(valuePattern) }),
     store: (address, val) => event({ e: 'store', address: valuePattern(address), value: valuePattern(val) }),
@@ -510,7 +513,10 @@
   // --- claims --------------------------------------------------------------------------------------------
   const addStep = (self, step) => { const n = raw(self); return make('Claim', 'claim', { ...n.args, steps: [...n.args.steps, step] }, self) }
   define('Claim', 'Lazy', {
-    step: (self, name, of, options = {}) => addStep(self, { name, of, ...('expect' in options ? { expect: options.expect, checks: true } : { checks: false }) }),
+    step: (self, name, of, options = {}) => {
+      for (const o of Object.keys(options)) if (o !== 'expect') throw unknownName('A step', o, ['expect'])
+      return addStep(self, { name, of, ...('expect' in options ? { expect: options.expect, checks: true } : { checks: false }) })
+    },
     observed: (self, name, evidence) => addStep(self, { name, basis: 'observed', evidence: evidence || null }),
     stated: (self, name, source) => addStep(self, { name, basis: 'stated', evidence: source || null }),
     missing: (self, text) => { const n = raw(self); return make('Claim', 'claim', { ...n.args, missing: [...n.args.missing, text] }, self) },

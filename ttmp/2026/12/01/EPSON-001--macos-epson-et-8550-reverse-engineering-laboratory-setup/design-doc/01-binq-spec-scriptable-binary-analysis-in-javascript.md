@@ -25,12 +25,14 @@ WhenToUse: ""
 **binq** lets you ask questions about compiled programs in short JavaScript
 scripts. Python does the analysis. JavaScript describes the question.
 
-This document says what binq must do. The [guide](../reference/03-binq-guide-runnable-examples-and-results.md)
+This document says what binq does and which answers it may give. It was revised
+after the implementation, so it describes the real program. Section 16 lists what
+is missing or weaker than first planned. The [guide](../reference/03-binq-guide-runnable-examples-and-results.md)
 shows how to use it, with results copied from real runs.
 
 ## 1. The problem
 
-The ticket has 30 analysis scripts: 3,094 lines of Python with 68 text
+The ticket had 30 analysis scripts: 3,094 lines of Python with 68 text
 searches. Most of them do the same thing:
 
 1. Print a program's machine code as text.
@@ -66,8 +68,9 @@ Five rules follow from this:
 1. **Match meaning, not text.** A pattern says "a call to `SetData` whose second
    argument is 3". It never mentions registers.
 2. **Describe first, run later.** Building a question has no side effects. The
-   result is a plain data tree (a *plan*) that can be printed, saved and cached.
+   result is plain data (a *plan*) that can be printed and saved.
 3. **Never guess.** If the engine can't tell, the answer is `unknown`, with a reason.
+   What it takes for granted is listed in section 4.4.
 4. **Small parts that combine.** One pattern language works for calls, stores,
    guards and tables, on both ARM and Intel code.
 5. **Evidence travels with the answer.** Every answer can list its files, their
@@ -82,7 +85,7 @@ bin(path) --.arch()--> Binary
 Binary    --.fn()----> Function      --.find(pattern)--> Matches
           --.cls()---> Class         --.summarize()----> Summary
           --.data()--> Data          --.strings()------> Rows
-doc.*(path) ---------> Document      --.at()-----------> Rows or value
+doc.*(path) ---------> Document      --.at()-----------> Document, Rows or value
 Matches   --.select()> Rows          --.guard()--------> Conditions
 Summary   --.over()--> Rows          --.equals()-------> Verdict
 Rows      --.where() .map() .join() .one() .expect() ---> Rows
@@ -93,7 +96,7 @@ claim()   --.step() .missing() .test() -----------------> Verdict
 |---|---|
 | `Binary` | One processor version of a program file |
 | `Function`, `Class`, `Data` | Things found inside it |
-| `Document` | A settings file: plist, PPD, JSON or plain text |
+| `Document` | A settings file: plist, PPD, JSON, XML or plain text |
 | `Pattern` | A shape to look for, with named holes |
 | `Matches`, `Rows` | Lists of results |
 | `Summary` | A function described as "these inputs give that output" |
@@ -113,8 +116,8 @@ claim()   --.step() .missing() .test() -----------------> Verdict
 | **Live** | While running | Real values | `rows.map(live(r => r.name.toUpperCase()))` |
 | **Session** | Immediately | Real values | `session(uri, p => p.status())` |
 
-Recorded lambdas can be saved, compared and cached. Live lambdas can do anything
-JavaScript can, so a plan that contains one is never cached.
+Recorded lambdas can be saved and compared. Live lambdas can do anything
+JavaScript can, so a plan that contains one has no fingerprint (section 12).
 
 JavaScript doesn't let us change what `+` or `if` mean. So recorded values use
 methods (`.add()`, `.eq()`), and using `+` on one stops with an explanation.
@@ -155,12 +158,17 @@ Leaf kinds:
 ### 4.2 Two ways of looking at a function
 
 **Flow** visits the whole function once and merges paths where they meet. It
-handles loops and large functions. `find`, `strings`, `guard` and `never` use it.
+handles loops and large functions. `find`, `strings`, `guard`, `never` and
+`always` use it.
 
 **Explore** follows each path separately and remembers the conditions along the
 way. It gives exact input-to-output answers for small functions. `summarize` uses
-it. It stops at a limit on paths and loop turns. If it stops early, the result is
-marked incomplete, and anything that depends on the missing part is `unknown`.
+it. It stops at a limit on paths, loop turns and steps. If it stops early, anything
+that depends on the missing part is `unknown`.
+
+Both look at **one function at a time**. They don't follow calls into other
+functions. Example: `outer()` calls `inner()`, and `inner()` calls `fill()`. Then
+`outer.never(code.call('fill'))` is `yes`, because `outer` itself never calls it.
 
 ### 4.3 Being honest about what is certain
 
@@ -169,13 +177,13 @@ change. Wrong answers are worse than missing ones.
 
 | Answer | Meaning |
 |---|---|
-| `yes` | True under the listed assumptions |
+| `yes` | True, if the listed assumptions hold |
 | `no` | False, with a counterexample or the missing piece |
 | `unknown` | Not decided, with the reason |
 
 | Basis | How it was reached | Strength |
 |---|---|---|
-| `proved` | Every possible input was covered | 4 |
+| `proved` | Every possible input was covered, under the assumptions | 4 |
 | `static` | Follows from the code, under the assumptions | 3 |
 | `tested` | Held for every input tried | 2 |
 | `observed` | Seen happening once, such as a print | 1 |
@@ -185,23 +193,56 @@ A claim is only as strong as its **weakest** step.
 
 ### 4.4 Assumptions
 
-These are attached to every code answer. They're reasonable, but not proven.
+Code answers rest on these. `.why()` lists the ones that were used. They're
+usually true, but binq does not check them.
 
-| Id | Assumption |
-|---|---|
-| A1 | Calls keep the registers that the platform rules say they keep |
-| A2 | A call changes a stack slot only if that slot, or one below it, had its address given away |
-| A3 | A function's code lies between its symbol and the next function start |
-| A4 | Read-only and constant data doesn't change while running |
-| A5 | Error-handling paths started by a thrown exception are not followed |
-| A6 | Functions known to never return (such as `abort`) never return |
+| Id | Assumption | Used for |
+|---|---|---|
+| A1 | Calls keep the registers that the platform rules say they keep | All code |
+| A2 | A call writes only to stack variables whose address was given away | All code |
+| A3 | A function's code lies between its symbol and the next function | All code |
+| A4 | Read-only data doesn't change while running | All code |
+| A5 | Paths after a thrown error are not followed | All code |
+| A6 | Functions known to never return (such as `abort`) never return | All code |
+| A7 | An input keeps its value while the function runs | Summaries that read an input late |
+| A8 | The object really has the class whose method table was used | `resolve()` |
+| A9 | The same call with the same arguments gives the same answer in both functions | `equals()` |
+| A10 | The values given with `assume` hold | Summaries with `assume` |
+| A11 | A call doesn't write through a `const` pointer | All code |
+| A12 | A call given the address of a plain number writes only that number, and only during that call | All code |
+| A13 | A write through a pointer doesn't change a local variable of the same function | All code |
+
+**If an assumption is false, an answer can be wrong.** Small test programs that
+break A11, A12 and A13 on purpose got wrong answers:
+
+| Broken | Real result | binq says |
+|---|---|---|
+| A11: the called function casts `const` away and writes | 9 | 7 |
+| A12: a call keeps the address, and a later call writes to it | 5 | 7 |
+| A13: a saved pointer to a local variable is written to | 5 | 7 |
+
+A11 to A13 were always part of the engine, but were first listed in this revision.
 
 ### 4.5 How the engine itself is checked
 
 The lifter is the part most likely to be subtly wrong. So tests take real
-instructions from the Epson programs, run each one in **Unicorn** (an independent
-processor emulator) with random inputs, run our translation on the same inputs,
-and compare every register, flag-based condition and memory write.
+instructions from Epson's programs and run each one twice, with the same random
+inputs: in **Unicorn** (an independent processor emulator) and in binq. Every
+register, flag-based condition and memory write is compared.
+
+A run on three Epson programs:
+
+| Program | Exact | Unknown | Wrong |
+|---|---:|---:|---:|
+| ESCPLib, arm64 | 3,286 | 954 | 0 |
+| ESCPLib, x86_64 | 5,417 | 1,177 | 0 |
+| EPConvertManager, arm64 | 1,768 | 428 | 0 |
+| EPConvertManager, x86_64 | 2,479 | 451 | 0 |
+| NativeEngine, x86_64 | 7,473 | 1,469 | 0 |
+| **All** | **20,423** | **4,479** | **0** |
+
+Unicorn could not run some more (590 runs), so those were not compared. This check
+covers single instructions. It can't find a wrong assumption like A13.
 
 ## 5. Patterns
 
@@ -214,11 +255,14 @@ A pattern describes a shape. `$.name` is a hole that captures whatever is there.
 | `v.any` | Anything |
 | `$.x` | Anything, saved as `x` |
 | `$.x.is(p)` | Whatever `p` matches, saved as `x` |
-| `7`, `'ColorID'` | That number, or a pointer to that text |
+| `7` or `v.number(7)` | That number |
+| `'ColorID'` or `v.text('ColorID')` | A pointer to exactly that text |
 | `v.arg(1)` | The function's second argument (counting from 0) |
-| `v.field(base, offset)` | A value read from `base + offset` |
+| `v.field(base, offset, {bytes})` | A value read from `base + offset` |
+| `v.load(address)` | A value read from that address |
 | `v.out(call, n)` | A value that call wrote through argument n |
 | `v.result(call)` | A value that call returned |
+| `v.symbol(name)` | The address of a named thing |
 | `v.op('neg', p)` | An operation |
 | `v.contains(p)` | An expression with `p` anywhere inside |
 | `v.either(p, q)` | Either one |
@@ -232,45 +276,88 @@ the pattern asks for them.
 |---|---|
 | `code.call(name, ...args)` | A call to a named function |
 | `code.vcall(slot, ...args)` | A call through a class's method table |
+| `code.objc(selector, ...args)` | An Objective-C message |
 | `code.store(address, value)` | A write to memory |
 | `code.ret(value)` | A return |
 | `code.seq(a, b)` | `b`, with `a` guaranteed to have happened before |
+| `code.either(a, b)` | Either one |
 
-A name matches the end of the full name at a `::`. `*` matches any text. Add the
-argument types to choose one version: `'Set(unsigned int, int)'`.
+### Names
+
+- A name matches the end of the full name at a `::`. An exact full name wins.
+- `*` matches any text.
+- Argument types choose one version: `'Set(unsigned int, int)'`.
+- Text to look for is exact. Only `doc.text(...)` also accepts regular expressions,
+  such as `/Set.*/`.
 
 ## 6. Rows
 
-Matches and tables are lists of rows. All of these return a new list.
+Matches and tables are lists of rows.
 
 | Method | Effect |
 |---|---|
-| `select(m => ({...}))` | Choose and compute columns |
+| `select(m => ({...}))`, `map(r => ...)` | Compute new columns |
 | `where(r => ...)` | Keep some rows |
-| `map(r => ...)` | Change each row |
-| `sort(key)`, `unique()`, `concat(other)` | As named |
+| `flatMap(r => rows)` | Turn each row into several |
+| `sort(key)`, `unique()`, `concat(other)`, `limit(n)` | As named |
 | `keyBy(key, value)` | Turn rows into a lookup |
-| `join(other, {on})` | Combine rows with equal keys |
-| `one()`, `first()`, `count(n)` | Demand a number of rows |
-| `expect(value)` | Fail unless the result equals this |
+| `join(other, {on})` | Combine rows with equal keys. Rows without a partner are dropped |
 | `pick(name)` | Take one column |
+| `any(fn)`, `every(fn)`, `includes(x)` | Yes or no |
+| `join_text(separator)` | One text made from all rows |
+| `first()`, `last()`, `at(n)` | Take one row |
+| `count()` | The number of rows |
+| `one()` | Fail unless there is exactly one row |
+| `expect(value)` | Fail unless the result equals this |
+
+Matches also have `guard()`, `resolve(vtable)` and `after(pattern)`. One match has
+`guard()`, `guardedBy(pattern)` and `arg(n)`.
 
 `one()` and `expect()` turn a script into a test: it fails loudly if the file changes.
 
 ## 7. Summaries
 
+A summary says what a function does for given inputs.
+
 ```js
 fn.summarize(f => f.call('SetESCPRParameter').arg(2), {
-  inputs: { ColorID: setting('ColorID') },   // leaves to treat as inputs
+  inputs: { ColorID: setting('ColorID') },   // values to treat as inputs
   assume: [[v.result(code.call('GetData')), 1]],
+  limits: { paths: 4000, turns: 3, steps: 20000 },   // these are the defaults
 })
 ```
+
+What to watch (the *effect*):
+
+| Effect | Watches |
+|---|---|
+| `f.ret()` | The returned value |
+| `f.out(n)` | What is written through argument n |
+| `f.call(name).arg(n)` | What a call receives. Add `.deref(bytes)` to read behind a pointer |
+| `f.call(name).reached()` | Whether the call happens |
+| `f.vcall(slot)` | The same, for a method table call |
+| `f.store(address)` | What is written to an address |
+
+Options for the value: `{bytes: 4}` cuts it, `{signed: true}` reads it as signed,
+and `{float: true}` reads the result as a decimal number.
 
 | Method | Result |
 |---|---|
 | `.over({ColorID: [0, 1, 3]})` | One row per combination, with the output |
+| `.output()` | The output without fixing any input |
 | `.paths()` | Each path: its conditions and output |
 | `.equals(other)` | `yes`, `no` with a differing input, or `unknown` |
+
+An output is one of these:
+
+| Output | Meaning |
+|---|---|
+| A number or text | The value |
+| `"throws"` | The function ends with an error |
+| `"not written"` | Nothing was written there |
+| `"reached"`, `"not reached"` | Whether the call happens |
+| `{either: [...]}` | Several are possible |
+| `{unknown: reason}` | Not known |
 
 `equals` tries three methods in order: the same structure; every input, if there
 are at most 2^24; the Z3 solver. If none decides, the answer is `unknown`.
@@ -279,19 +366,39 @@ are at most 2^24; the Z3 solver. If none decides, the answer is `unknown`.
 
 ```js
 claim('Gamma menu reaches the printer command')
-  .step('menu to filter', tone, { level: 'static' })
+  .step('menu to filter', tone, { expect: { 0: 240, 1: 220 } })
+  .observed('contrast page', 'printed page was visibly different')
+  .stated('LUT value 7', 'third-party project')
   .missing('a captured Epson print job')
 ```
 
-`.run()` gives the verdict, the strength, every step's answer and what is missing.
+| A step holding | Counts as |
+|---|---|
+| A verdict | Its own answer. `{expect: 'no'}` turns it around |
+| A value with `expect` | `yes` if equal, otherwise `no` |
+| True or false | `yes` or `no` |
+| Anything unknown, or an error | `unknown` |
+| Any other value without `expect` | `yes`, marked "shown, not checked" |
+
+A claim is `no` if one step is `no`. Otherwise it is `unknown` if one step is
+`unknown`. Its strength is that of its weakest step.
+
+**Watch out for "shown, not checked".** Such a step supports a `yes` without testing
+anything. Give steps an `expect` whenever you can.
+
 `claim.suite(name, [...])` runs several. `--save` and `--against` compare two runs,
 which shows what changed after a driver update.
 
 ## 9. Codecs, streams and sessions
 
-A **codec** describes bytes once, and can then write, read and compare them.
-A **stream** edits an existing print job and can demand that the picture bytes
-stay the same. A **session** talks to a printer, so its steps happen immediately.
+| Part | Job | Main methods |
+|---|---|---|
+| **Codec** | Describes bytes once | `encode` `decode` `offsets` `variant` `diff` `distinguish` |
+| **Stream** | Edits an existing print job | `commands` `get` `before` `after` `replace` `preserve` `write` |
+| **Session** | Talks to a printer, step by step | `status` `jobs` `print` |
+
+`preserve('raster')` fails if the picture bytes changed. `raster` is the only thing
+it can protect.
 
 ## 10. Safety
 
@@ -300,53 +407,76 @@ process access of its own. Every ability comes from Python and must be allowed.
 
 | Ability | Default | Option to allow more |
 |---|---|---|
-| Read files | Epson folders and this repository | `--allow-read PATH` |
+| Read files | This repository, `/Library/Printers` and Epson's apps | `--allow-read PATH` |
+| Use another file instead of `epson:NAME` | Off | `--swap NAME=PATH` |
 | Write files | Off | `--allow-write PATH` |
-| Run Epson's color engine | Off | `--allow oracle` |
+| Ask Epson's own program | Off | `--allow oracle` |
 | Ask the printer its status | Off | `--allow printer-status` |
-| Print | Off | `--allow print`, plus a yes from the script's `confirm` |
+| Print or cancel a job | Off | `--allow print`. Printing also needs a yes from the script's `confirm` |
 
-Limits: 256 MB of memory, and 120 seconds by default. The script runs in a child
-process, because QuickJS's own timer can't be used while calling Python.
+`require()` reads only files in the script's own folder.
 
-Paths are resolved first, so `..` and links can't escape an allowed folder.
+Limits: 256 MB of memory for the script, and 120 seconds by default (`--timeout`).
+The script runs in a child process, because QuickJS's own timer can't be used while
+calling Python.
+
+Paths are resolved first, so `..` and links can't escape an allowed folder. Before
+settings questions (`oracle.engine`), Epson's settings folder is copied.
+
+This guards against accidents. It has not been reviewed as a defense against
+hostile scripts. Epson's own program, when allowed, runs like any other program.
 
 ## 11. Errors
 
 An error names what went wrong, where, and the nearest right answer.
 
 ```text
-Function has no method 'stings'. Did you mean 'strings'?
-  at my-script.js:4
-Methods: arch, calls, find, guard, never, paths, strings, summarize, ...
+A step has no 'level'. It has: expect
+  at claims.js:2
 ```
 
-## 12. Plans and caching
+QuickJS sometimes doesn't know the right line. Then binq leaves the line out.
 
-`node.plan()` returns the data tree. Its fingerprint is made from the plan, the
-file's SHA-256 and the engine version. The same fingerprint gives the same answer,
-so it may come from the cache. Live lambdas, oracles and sessions are never cached.
+## 12. Plans and reuse
+
+`node.plan()` returns the plan as data. `node.fingerprint()` is a short code made
+from the plan and the engine version.
+
+**A fingerprint identifies the question, not the answer.** It doesn't include the
+files. The same question about a changed file has the same fingerprint. The files'
+own SHA-256 codes are in `.why()`.
+
+Within one run, a part used twice is worked out once. Nothing is kept between runs.
 
 ## 13. Porting and validation
 
-Each ported script must pass three checks:
+30 Python scripts were ported: 11, 16, 17, 25–32 and 34–52. Script 33 only starts
+another program. Script 53 in `scripts/js` is new and has no Python original. (The
+Python file numbered 53 is a different, printing script.)
 
-| Check | What it shows |
+| Check | What it shows | Covered |
+|---|---|---|
+| **Agreement** | The same facts as the Python script | 22 ports: 11, 16, 17, 25–30, 32, 36–39, 41–48 |
+| **Sabotage, programs** | Damaging a *copy* of the program changes the answer or makes the port fail | 22 changes, all noticed: 11, 16, 17, 25, 27, 29, 36, 38, 39, 41–48, 53 |
+| **Sabotage, settings files** | The same for settings files | 3 changes, all noticed: 25, 26, 28 |
+| **Derived, not typed** | Where Python printed a hand-written table, the port computes it | Checked by reading, not by a test |
+
+| Port | Weaker than planned because |
 |---|---|
-| **Agreement** | The facts equal the Python script's facts on the same files |
-| **Sabotage** | After changing one meaningful instruction or table entry in a *copy* of the program, the port fails or gives a different answer |
-| **Derived, not typed** | Where the Python script printed a hand-written table, the port computes it |
+| 16, 17, 30, 32 | Python printed few exact values to compare with |
+| 30, 32, 37 | No sabotage test |
+| 34, 35 | Tested with made-up input files only, without sabotage |
+| 40, 49–52 | Run by hand. They need Epson's program |
+| 31 | Run by hand. Its paper question fails, in Python too |
 
-Scripts in scope: 11, 16, 17, 25–32, 34–52. Script 33 only starts another program,
-so it isn't ported. Scripts 01–10, 12–15, 18–24 and 53 capture, query or print.
-They don't analyze programs.
+The tests are in `tests/test_binq_ports.py`.
 
 ## 14. Decisions
 
 | Choice | Alternative | Why |
 |---|---|---|
 | Translate code to expressions | Match printed assembly | Works across compilers and processors |
-| Plans run in Python | Run the logic in JavaScript | One place for caching, evidence and checks |
+| Plans run in Python | Run the logic in JavaScript | One place for evidence and checks |
 | `.run()` is immediate; `await` also works | Promises | Python calls are immediate anyway |
 | QuickJS | Node | Small, embeddable, no abilities unless granted |
 | Capstone, LIEF, Z3 | Our own decoder | Well tested. We write only the translation |
@@ -354,8 +484,35 @@ They don't analyze programs.
 
 ## 15. Known limits
 
-- Mach-O programs on arm64 and x86_64 only.
-- Floating point is followed only for moves and whole-number conversion.
+**Files**
+
+- Mac programs (Mach-O) on arm64 and x86_64 only.
+- **No chained pointers.** This is a newer way to store addresses in a program.
+  binq stops with an error when it meets one. What matters is how a program was
+  *built*. With Apple clang 17, it starts at a macOS 12 target on arm64 and
+  macOS 13 on x86_64.
+
+| Measured on one Mac | arm64 with chained pointers | x86_64 |
+|---|---:|---:|
+| Apps in `/Applications` | 62 of 228 | 34 of 246 |
+| macOS's own commands | 963 of 964 | 864 of 960 |
+| Epson's printer driver | 0 of 137 | 0 of 137 |
+
+**Analysis**
+
+- One function at a time (section 4.2).
+- Decimal numbers are followed only for moves and whole-number conversion.
 - Calls through unknown pointers are reported, not resolved.
 - `summarize` is for small functions. It says so when it gives up.
 - Nothing here proves what a printer does. Only printing does.
+
+## 16. Planned, but not done
+
+| Planned | Today |
+|---|---|
+| Keep answers between runs | Reused within one run only |
+| A `plan` command | Use `node.plan()` in a script |
+| Fingerprint that includes the files | Covers the question only |
+| Automatic tests for scripts that ask Epson's program | Run by hand |
+| A "derived, not typed" test | Checked by reading |
+| Chained pointers | Not read yet |

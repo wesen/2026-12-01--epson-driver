@@ -95,19 +95,20 @@ The answer is yes, no or unknown. Each yes or no also says what it rests on:
 
 | Basis | Meaning |
 |---|---|
-| `proved` | Holds for every input |
+| `proved` | Holds for every input, under the assumptions |
 | `static` | Read from the program's code |
 | `tested` | Held for every input that was tried |
 | `observed` | Seen once, for example in a saved file |
 | `stated` | Someone wrote it down |
 
-Code answers rest on a list of assumptions. `.why()` shows the ones used.
+Code answers rest on [assumptions](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/design-doc/01-binq-spec-scriptable-binary-analysis-in-javascript.md#44-assumptions).
+`.why()` shows the ones used. If one is false, an answer can be wrong.
 
 ## How it was checked
 
 | Check | Result |
 |---|---|
-| Single instructions compared with an emulator | 24,237 exact runs, 0 wrong. Another 5,429 gave "unknown" |
+| Single instructions compared with an emulator | 20,423 exact runs, 0 wrong. Another 4,479 gave "unknown" |
 | Older Python scripts ported to JavaScript | 22 compared, and all 22 agree |
 | Damaged copies of Epson's files | All 22 changes noticed |
 
@@ -121,8 +122,8 @@ Code answers rest on a list of assumptions. `.why()` shows the ones used.
 | [Scripts](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/js) | 31 real questions about Epson's driver |
 | [Diary](../../ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md) | How it was built, including mistakes. Steps 153 to 159 |
 
-The spec and the design are partly out of date. They describe an on-disk cache
-and a `plan` command that don't exist yet, and they miss newer options.
+The implementation design is partly out of date. It describes a `plan` command that
+doesn't exist, and it misses newer options.
 
 ## Where things are
 
@@ -158,7 +159,9 @@ hostile scripts.
 ## Limits
 
 - It reads Mac programs only, for arm64 and x86_64.
-- It can't read programs with chained pointers yet. Most new Mac programs have
-  them, so the example above builds with `-Wl,-no_fixup_chains`.
+- It can't read programs with chained pointers yet, a newer way to store addresses.
+  On one Mac, 62 of 228 apps had them (arm64), and almost all of macOS's own
+  commands. The example above builds with `-Wl,-no_fixup_chains` to avoid them.
+- It looks at one function at a time.
 - Functions are found by name. Without names, use `.at(address)`.
 - Most scripts here need Epson's Mac driver, and some need Epson Print Layout.

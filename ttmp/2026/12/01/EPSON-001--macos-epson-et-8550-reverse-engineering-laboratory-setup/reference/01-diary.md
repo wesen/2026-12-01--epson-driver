@@ -11275,3 +11275,83 @@ Follow the README's "Try it on your own program" section.
 ### Technical details
 
 Demo build: `cc -O1 -fno-inline -Wl,-no_fixup_chains`.
+
+## Step 160: Correct the spec, and find wrong answers while doing it
+
+The spec now describes the real program. Checking its claims showed that binq
+can give wrong answers if certain unlisted assumptions are false.
+
+### Prompt Context
+
+**User prompts (verbatim):** "ok , continue", then "update the spec. what do you mean by "new programs"", then "in the meantime, can we run a separate agent or session where we work on the printing part (for real) ? or does it make sense to just keep it linear? Or maybe mix work on binq with work on the printer CLI"
+
+**Assistant interpretation:** Make the spec true. Explain and measure the claim
+about new programs. Advise on working in parallel.
+
+**Inferred user intent:** Friends will read the spec, so it must be right. Printing
+should not wait for binq.
+
+### What I did
+
+- Rewrote most sections of the spec and added section 16, "Planned, but not done".
+- Added assumptions A11, A12 and A13 to the engine and the spec.
+- Made an unknown option in `claim().step()` an error. It was silently ignored.
+- Gave `code.call()` a clear error when its name is not text.
+- Corrected two statements in the binq README.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The README admitted that the spec was out of date.
+
+### What worked
+
+All 402 tests passed before the last small error-message change.
+
+### What didn't work
+
+- Three small programs, built to break one assumption each, got wrong answers:
+
+| Broken | Real result | binq says |
+|---|---|---|
+| A11: the called function writes through a `const` pointer | 9 | 7 |
+| A12: a call keeps an address, and a later call writes there | 5 | 7 |
+| A13: a saved pointer to a local variable is written to | 5 | 7 |
+
+- They are now listed, not fixed.
+- "Most new Mac programs have chained pointers" was never measured. On this Mac
+  it was 62 of 228 apps (arm64), but 963 of 964 macOS commands.
+- The spec said a fingerprint includes the files. A changed file gave the same one.
+- The spec's claim example used `level`, which never existed.
+- My first test for A13 proved nothing, because the compiler shortened it. Two
+  separate source files fixed that.
+
+### What I learned
+
+Comparing single instructions with an emulator can't find a wrong assumption.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+A claim step without `expect` counts as `yes` although nothing is checked. The
+spec now warns about it.
+
+### What should be done in the future
+
+- Fix A13: after an address was given away, a write through an unknown pointer
+  should make that variable unknown.
+- Read chained pointers. Bring the implementation design up to date.
+
+### Code review instructions
+
+Read spec sections 4.4, 8, 12, 13 and 16.
+
+### Technical details
+
+Emulator run (`per_shape=3`, `rounds=4`): 20,423 exact, 4,479 unknown, 0 wrong,
+590 not run by Unicorn. The older 24,237 and 5,429 in the README were sums of the
+rows in Step 155.

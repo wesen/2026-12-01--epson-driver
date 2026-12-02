@@ -184,8 +184,11 @@ ASSUMPTIONS = {
     'A8': 'The object really has the class whose method table was used',
     'A9': 'The same call with the same arguments gives the same answer in both functions',
     'A10': 'The values given with assume hold',
+    'A11': 'A call does not write through a const pointer',
+    'A12': 'A call given the address of a plain number writes only that number, and only during that call',
+    'A13': 'A write through a pointer does not change a local variable of the same function',
 }
-CODE = ('A1', 'A2', 'A3', 'A4', 'A5', 'A6')
+CODE = ('A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A11', 'A12', 'A13')
 
 
 class Engine:

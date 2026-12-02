@@ -562,7 +562,7 @@ report(bin('epson:ESCPLib').arch('arm64').fn('CESCPRABWPSetting::SetGamma').stri
       "sha256": "baba9247..."
     }
   ],
-  "assumptions": ["A1", "A2", "A3", "A4", "A5", "A6"],
+  "assumptions": ["A1", "A2", "A3", "A4", "A5", "A6", "A11", "A12", "A13"],
   "warnings": []
 }
 ```
