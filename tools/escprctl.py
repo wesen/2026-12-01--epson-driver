@@ -25,6 +25,7 @@ ABWP_LENGTH = 36
 ADJUSTMENT_OFFSETS = {"brightness": 3, "contrast": 4, "saturation": 5}
 PAGE_ADJUSTMENT_OFFSETS = {"brightness": 6, "contrast": 7, "saturation": 8}
 CMY_OFFSETS = {"cyan": 9, "magenta": 10, "yellow": 11}
+PAGE_RAW_OFFSETS = {"lut": 2, "gamma_correct": 3, "print_duty": 5}
 ABWP_OFFSETS = {
     "circle_x": 0, "circle_y": 4, "gamma": 8, "brightness": 12,
     "contrast": 16, "shadow_tonality": 20, "highlight_tonality": 24,
@@ -129,7 +130,7 @@ def page_quality_records(data: bytes) -> list[PageQualityRecord]:
             color_plane=payload[1],
             lut=payload[2],
             gamma_correct=int.from_bytes(payload[3:5], "big"),
-            print_duty=payload[5],
+            print_duty=signed_byte(payload[5]),
             brightness=signed_byte(payload[6]),
             contrast=signed_byte(payload[7]),
             saturation=signed_byte(payload[8]),
@@ -193,21 +194,26 @@ def bounded_page_adjustment(value: int, name: str) -> int:
     return value
 
 
-def patch_page_quality(data: bytes, *, brightness: int | None = None,
+def patch_page_quality(data: bytes, *, lut: int | None = None,
+                       gamma_correct: int | None = None, print_duty: int | None = None,
+                       brightness: int | None = None,
                        contrast: int | None = None, saturation: int | None = None,
                        cyan: int | None = None,
                        magenta: int | None = None, yellow: int | None = None) -> bytes:
     """Patch proven macOS fields in every complete `p-setq` record.
 
-    The selected ET-8550 macOS serializer stores brightness, contrast, and
-    saturation as signed values at command offsets 16–18 (payload 6–8). It
-    stores CMY at command offsets 19–21 (payload 9–11) as
+    The selected ET-8550 macOS serializer stores HalftoneIntent as a raw LUT
+    byte, HalftoneGamma as a raw big-endian u16, and PrintDensity as a signed
+    byte at payload offsets 2–5. It stores brightness, contrast, and
+    saturation as signed values at command offsets 16–18 (payload 6–8), and
+    CMY at command offsets 19–21 (payload 9–11) as
     ``(-slider) mod 256``. Applying every record keeps a multi-page stream
     internally consistent.
     """
+    raw = {"lut": lut, "gamma_correct": gamma_correct, "print_duty": print_duty}
     adjustments = {"brightness": brightness, "contrast": contrast, "saturation": saturation}
     cmy = {"cyan": cyan, "magenta": magenta, "yellow": yellow}
-    requested = {**adjustments, **cmy}
+    requested = {**raw, **adjustments, **cmy}
     if all(value is None for value in requested.values()):
         raise ValueError("at least one p-setq adjustment is required")
     records = page_quality_records(data)
@@ -216,6 +222,13 @@ def patch_page_quality(data: bytes, *, brightness: int | None = None,
     output = bytearray(data)
     for record in records:
         payload_offset = record.offset + len(PAGE_QUALITY_HEADER)
+        if raw["lut"] is not None:
+            output[payload_offset + PAGE_RAW_OFFSETS["lut"]] = bounded_u8(raw["lut"], "lut")
+        if raw["gamma_correct"] is not None:
+            start = payload_offset + PAGE_RAW_OFFSETS["gamma_correct"]
+            output[start:start + 2] = bounded_u16(raw["gamma_correct"], "gamma_correct").to_bytes(2, "big")
+        if raw["print_duty"] is not None:
+            output[payload_offset + PAGE_RAW_OFFSETS["print_duty"]] = bounded_i8(raw["print_duty"], "print_duty") & 0xff
         for name, value in adjustments.items():
             if value is not None:
                 output[payload_offset + PAGE_ADJUSTMENT_OFFSETS[name]] = bounded_page_adjustment(value, name) & 0xff
@@ -228,6 +241,24 @@ def patch_page_quality(data: bytes, *, brightness: int | None = None,
 def bounded_i32(value: int, name: str) -> int:
     if not -(2 ** 31) <= value < 2 ** 31:
         raise ValueError(f"{name} must be a signed 32-bit value")
+    return value
+
+
+def bounded_u8(value: int, name: str) -> int:
+    if not 0 <= value <= 0xff:
+        raise ValueError(f"{name} must be an unsigned 8-bit value")
+    return value
+
+
+def bounded_u16(value: int, name: str) -> int:
+    if not 0 <= value <= 0xffff:
+        raise ValueError(f"{name} must be an unsigned 16-bit value")
+    return value
+
+
+def bounded_i8(value: int, name: str) -> int:
+    if not -128 <= value <= 127:
+        raise ValueError(f"{name} must be a signed 8-bit value")
     return value
 
 
@@ -270,6 +301,9 @@ def main() -> int:
     parser.add_argument("--page-brightness", type=int, help="macOS p-setq brightness (-25..25)")
     parser.add_argument("--page-contrast", type=int, help="macOS p-setq contrast (-25..25)")
     parser.add_argument("--page-saturation", type=int, help="macOS p-setq saturation (-25..25)")
+    parser.add_argument("--page-lut", type=int, help="raw macOS p-setq HalftoneIntent byte")
+    parser.add_argument("--page-gamma", type=int, help="raw macOS p-setq HalftoneGamma u16")
+    parser.add_argument("--page-print-density", type=int, help="raw macOS p-setq PrintDensity i8")
     parser.add_argument("--cyan", type=int, help="macOS p-setq cyan slider (-25..25)")
     parser.add_argument("--magenta", type=int, help="macOS p-setq magenta slider (-25..25)")
     parser.add_argument("--yellow", type=int, help="macOS p-setq yellow slider (-25..25)")
@@ -294,6 +328,7 @@ def main() -> int:
         has_quality = any(value is not None for value in (args.brightness, args.contrast, args.saturation))
         has_page_quality = any(value is not None for value in (
             args.page_brightness, args.page_contrast, args.page_saturation,
+            args.page_lut, args.page_gamma, args.page_print_density,
             args.cyan, args.magenta, args.yellow,
         ))
         has_abwp = any(value is not None for value in (
@@ -307,8 +342,9 @@ def main() -> int:
             output = patch_quality(output, brightness=args.brightness, contrast=args.contrast, saturation=args.saturation)
         if has_page_quality:
             output = patch_page_quality(
-                output, brightness=args.page_brightness, contrast=args.page_contrast,
-                saturation=args.page_saturation, cyan=args.cyan, magenta=args.magenta,
+                output, lut=args.page_lut, gamma_correct=args.page_gamma,
+                print_duty=args.page_print_density, brightness=args.page_brightness,
+                contrast=args.page_contrast, saturation=args.page_saturation, cyan=args.cyan, magenta=args.magenta,
                 yellow=args.yellow,
             )
         if has_abwp:

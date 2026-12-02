@@ -3664,3 +3664,47 @@ optical density directly from Epson's installed macOS binary.
 - Create a complete local `ESC q ... setb` record, then run
   `tools/escprctl.py inspect-abwp` and patch a raw signed tonal field; verify
   only payload bytes 20–31 change for the three supported fields.
+
+## Step 49: Recover raw LUT, gamma, and density page-quality fields
+
+Completed the selected page-quality frame map by tracing its remaining three
+setters in the installed ARM64 driver.
+
+### What I did
+
+- Traced `CESCPRPageQuality::SetLUT`, `SetGammaCorrect`, and `SetPrintDuty`.
+- Confirmed the setting-to-wire map: `HalftoneIntent` → payload 2 (u8),
+  `HalftoneGamma` → payload 3–4 (big-endian u16), and `PrintDensity` →
+  payload 5 (signed i8).
+- Added raw `--page-lut`, `--page-gamma`, and `--page-print-density` flags to
+  the offline `p-setq` patcher, including u8/u16/i8 range checks.
+- Fixed a discovered guard bug so a raw-only patch request is accepted.
+- Added `scripts/27-analyze-et8550-page-quality.py`, a read-only analyzer that
+  extracts these setter instructions again from the installed ARM64 framework;
+  its unit tests use synthetic disassembly so verification does not depend on
+  an installed Epson driver.
+
+### What worked
+
+- A local synthetic page-quality frame patched and decoded as LUT `12`, gamma
+  `220`, and density `-10` without altering other values.
+- The installed conversion plist independently names the inputs and supplies
+  generic gamma and intent enums, which corroborates the static setter names.
+
+### What remains unproven
+
+- This is a serializer mapping, not a completed Print Layout reproduction.
+  The mapping from every public `EPIJ_*`/app color-management choice to the
+  generic `HalftoneIntent`, `HalftoneGamma`, and `PrintDensity` settings needs
+  a controlled macOS capture or further conversion-path trace.
+- No frame is generated for a Linux baseline that lacks `p-setq`, and no
+  physical job was submitted.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_escprctl.py`.
+- Run `uv run pytest tests/test_macos_page_quality_analysis.py`, then run
+  `python3 scripts/27-analyze-et8550-page-quality.py` from the ticket root.
+- Run `tools/escprctl.py patch` on a complete local p-setq fixture with
+  `--page-lut 12 --page-gamma 220 --page-print-density=-10`, then decode it
+  with `inspect-page`.

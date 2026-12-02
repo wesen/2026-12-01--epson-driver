@@ -103,7 +103,8 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 20; PPD-to-ABWP conversion still unobserved |
 | Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 24; PPD-to-ABWP conversion still unobserved |
 | Maximum optical density (`EPIJ_MxOD`) | `q-setb.MaxOpticalDensity` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 28; PPD-to-ABWP conversion still unobserved |
-| Gamma/LUT/color matching | `p-setq.GammaCorrect`, `p-setq.LUT` | `EscprCommandPSetq` | Field known; enum values unverified |
+| Gamma/LUT/color matching | `p-setq.GammaCorrect`, `p-setq.LUT` | Selected `CESCPRPageQuality` setters; conversion plist | `HalftoneGamma` is raw u16 at payload 3; `HalftoneIntent` is raw u8 at payload 2. PPD/app conversion remains pending |
+| Print density | `p-setq.PrintDuty` | Selected `CESCPRPageQuality::SetPrintDuty` | `PrintDensity` is signed i8 at payload 5. PPD/app conversion remains pending |
 | Media and quality | `q-setq.MediaTypeID`, `q-setq.PrintQuality` | `EscprCommandQSetq`; Linux ET-8550 PPD | Record fields known; ET-8550 IDs need capture |
 | Color/mono and color plane | `p-setq.ColorMono`, `p-setq.ColorPlane`; `q-setq.ColorMono`, `q-setq.ColorPlane` | decoder fields | Values need capture |
 
@@ -160,6 +161,18 @@ offsets 16, 17, and 18 (payload offsets 6, 7, and 8). Unlike CMY, these three
 values are not negated. `tools/escprctl.py patch` exposes them as
 `--page-brightness`, `--page-contrast`, and `--page-saturation`; this only
 patches complete, already-present page-quality frames and never creates one.
+
+The remaining selected page-quality setters establish three further raw fields:
+`SetLUT` copies `HalftoneIntent` to payload 2, `SetGammaCorrect` copies the
+big-endian `HalftoneGamma` u16 to payloads 3–4, and `SetPrintDuty` copies the
+signed `PrintDensity` byte to payload 5. The installed conversion plist gives
+known generic intent values (Photo `0`, E-RGB `6`, no color adjustment `4`,
+and others) and gamma values (150, 180, 220), but their complete PPD/Print
+Layout setting path remains a capture target. `escprctl` exposes these only as
+raw `--page-lut`, `--page-gamma`, and `--page-print-density` fields.
+`scripts/27-analyze-et8550-page-quality.py` rechecks those three setter
+instructions in the installed ARM64 driver without running a filter or
+contacting the printer.
 
 `tools/escprctl.py` patches those fields only in a complete, already-present
 `p-setq` record with the recovered slider range and sign. It never submits the

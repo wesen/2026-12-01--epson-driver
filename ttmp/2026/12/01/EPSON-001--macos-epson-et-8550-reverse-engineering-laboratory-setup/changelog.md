@@ -385,3 +385,12 @@ Recover native Advanced Black and White control frame
 - reference/01-diary.md — Step 48 ABW trace
 - tests/test_escprctl.py — ABW serializer layout coverage
 - tools/escprctl.py — q-setb inspection and raw patching
+
+## 2026-12-01
+
+Recover raw ET-8550 page-quality fields
+
+### Related Files
+
+- tools/escprctl.py — Offline p-setq raw-field patcher
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/27-analyze-et8550-page-quality.py — Read-only installed-driver analyzer

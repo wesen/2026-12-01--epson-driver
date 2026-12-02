@@ -80,13 +80,16 @@ def test_patch_page_quality_encodes_confirmed_macos_adjustment_bytes_for_each_pa
     payload = bytes((0, 3, 4, 0, 220, 0, 0, 0, 0, 0, 0, 0))
     source = escprctl.PAGE_QUALITY_HEADER + payload + b"page" + escprctl.PAGE_QUALITY_HEADER + payload
     patched = escprctl.patch_page_quality(
-        source, brightness=25, contrast=-25, saturation=0,
+        source, lut=12, gamma_correct=220, print_duty=-10,
+        brightness=25, contrast=-25, saturation=0,
         cyan=25, magenta=-25, yellow=0,
     )
     records = escprctl.page_quality_records(patched)
-    assert [(record.brightness, record.contrast, record.saturation,
+    assert [(record.lut, record.gamma_correct, record.print_duty,
+             record.brightness, record.contrast, record.saturation,
              record.r_adjustment, record.g_adjustment, record.b_adjustment) for record in records] == [
-        (25, -25, 0, 231, 25, 0), (25, -25, 0, 231, 25, 0)
+        (12, 220, -10, 25, -25, 0, 231, 25, 0),
+        (12, 220, -10, 25, -25, 0, 231, 25, 0),
     ]
 
 
@@ -95,6 +98,8 @@ def test_patch_page_quality_rejects_missing_record_and_out_of_range_slider():
         escprctl.patch_page_quality(b"no frame", cyan=0)
     with pytest.raises(ValueError, match="between -25 and 25"):
         escprctl.patch_page_quality(escprctl.PAGE_QUALITY_HEADER + b"\0" * 12, brightness=26)
+    with pytest.raises(ValueError, match="unsigned 16-bit"):
+        escprctl.patch_page_quality(escprctl.PAGE_QUALITY_HEADER + b"\0" * 12, gamma_correct=2 ** 16)
 
 
 def test_abwp_records_and_patching_use_selected_serializer_layout():
