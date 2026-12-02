@@ -54,6 +54,13 @@ def test_parse_ppd_accepts_the_compressed_vendor_ppd_form(tmp_path):
     }
 
 
+def test_parse_linux_et8550_ppd_recovers_media_quality_choices():
+    ppd = ROOT / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    parsed = epsonctl.parse_ppd(ppd)
+    choices = parsed["options"]["MediaType"]["choices"]
+    assert any(choice["value"] == "PMMATT_HIGH" for choice in choices)
+
+
 def test_ticket_schema_reports_public_option_mapping_and_unmapped_controls(tmp_path):
     import plistlib
     schema = tmp_path / "PrintingDataToDisplayInfo.plist"

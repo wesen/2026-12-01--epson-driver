@@ -76,9 +76,10 @@ def parse_ppd(path: Path) -> dict[str, object]:
             prefix = f"*{name} "
             if line.startswith(prefix):
                 rest = line[len(prefix):]
-                if "/" not in rest or not rest.endswith(': ""'):
+                if "/" not in rest or ': ' not in rest:
                     break
-                value, label = rest[:-4].split("/", 1)
+                choice, _body = rest.split(': ', 1)
+                value, label = choice.split("/", 1)
                 option["choices"].append({"value": value, "label": label})
                 break
     return {"ppd": str(path), "options": options}

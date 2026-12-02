@@ -170,7 +170,7 @@ def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("modes", "render", "plan", "submit"))
+    result.add_argument("command", choices=("modes", "capabilities", "render", "plan", "submit"))
     result.add_argument("--pretty", action="store_true")
     result.add_argument("--input", type=Path)
     result.add_argument("--output", type=Path)
@@ -195,6 +195,10 @@ def main() -> int:
     try:
         if args.command == "modes":
             output: object = {"modes": MODE_INFO}
+        elif args.command == "capabilities":
+            if args.ppd is None:
+                parser().error("capabilities requires --ppd")
+            output = parse_ppd(args.ppd)
         elif args.command == "render":
             if args.input is None or args.output is None:
                 parser().error("render requires --input and --output")

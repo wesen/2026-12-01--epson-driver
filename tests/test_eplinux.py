@@ -74,6 +74,15 @@ def test_plan_requires_ppd_for_vendor_settings(tmp_path):
         eplinux.plan("ET8550", image, ["EPIJ_CMat=3"], None)
 
 
+def test_linux_et8550_media_setting_generates_cups_plan(tmp_path):
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    image = tmp_path / "image.png"
+    image.write_bytes(b"image")
+    result = eplinux.plan("ET8550", image, ["MediaType=PMMATT_HIGH"], ppd)
+    assert result["settings"] == {"MediaType": "PMMATT_HIGH"}
+    assert "MediaType=PMMATT_HIGH" in result["lp_args"]
+
+
 def test_matching_uses_embedded_profile_and_explicit_override(tmp_path):
     from PIL import ImageCms
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

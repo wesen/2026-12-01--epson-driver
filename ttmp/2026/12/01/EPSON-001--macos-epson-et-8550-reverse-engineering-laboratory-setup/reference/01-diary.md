@@ -5985,3 +5985,65 @@ Run the focused test command above and inspect `submit` and `main` in
 
 `subprocess.run` uses an argument vector without a shell. A nonzero `lp`
 return is emitted in JSON and propagated as the CLI's nonzero exit status.
+
+## Step 88: Read Linux Epson media and quality choices
+
+### Prompt Context
+
+The user wants a Linux CLI with Epson Print Layout options. The prior step
+fixed submission failure reporting; this step examines actual Linux driver
+choices using the pinned Epson ESC/P-R2 source submodule.
+
+### What I did
+
+- Inspected the ET-8550 Linux PPD and its combined media/quality options.
+- Fixed the shared PPD parser to accept choices with nonempty PostScript
+  command bodies, as well as macOS choices with empty bodies.
+- Added a portable `capabilities --ppd` command and tests using the real
+  pinned ET-8550 PPD, including a plan for `MediaType=PMMATT_HIGH`.
+
+### Why
+
+The old parser silently discarded Linux choices with nonempty bodies, so the
+CLI could not select media and quality on the Epson Linux driver.
+
+### What worked
+
+Tests parse the pinned PPD and validate the actual matte/high choice through
+the CLI plan. No job is submitted during these tests.
+
+### What didn't work
+
+This does not establish equivalence between Linux media IDs and Print Layout
+IDs, prove every PPD constraint, or verify physical output on a Linux queue.
+
+### What I learned
+
+The Epson Linux PPD combines media and quality in `MediaType` choices; the
+macOS `EPIJ_*` option vocabulary cannot simply be assumed on Linux.
+
+### What was tricky to build
+
+Choice labels are separate from their command body; only the former is used
+for option validation. The parser never executes the PPD command body.
+
+### What warrants a second pair of eyes
+
+Validate PPD choice constraints and compare Linux driver output against the
+actual Print Layout media/quality selection before claiming parity.
+
+### What should be done in the future
+
+Map the recovered Print Layout controls to Linux driver options, including
+constraints, and test real Linux queue submission and printed results.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epsonctl.py tests/test_eplinux.py -q`.
+Inspect `capabilities --ppd` against the pinned ET-8550 PPD.
+
+### Technical details
+
+PPD choices of the form `*MediaType value/label: "..."` are now parsed
+regardless of whether the quoted body is empty. Submodule revision remains
+unchanged.

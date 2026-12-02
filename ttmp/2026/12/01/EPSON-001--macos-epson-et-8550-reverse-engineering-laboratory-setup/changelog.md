@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Enabled discovery and validation of Linux Epson PPD media/quality choices;
+tested against the pinned ET-8550 PPD. See diary Step 88.
+
+## 2026-12-01
+
 Corrected portable CLI submission failure reporting and exit status; see diary
 Step 87 and `tests/test_eplinux.py`.
 

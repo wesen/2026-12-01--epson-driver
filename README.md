@@ -143,6 +143,9 @@ validation. It has no macOS framework or application dependency:
 # See each Print Layout mode's portable support level and recovered boundary.
 uv run python tools/eplinux.py modes --pretty
 
+# Inspect the actual Linux driver's available media, quality and other choices.
+uv run python tools/eplinux.py capabilities --ppd /etc/cups/ppd/Epson_ET8550.ppd --pretty
+
 # Prepare a neutral grayscale or ICC-managed image for review.
 uv run python tools/eplinux.py render --input photo.jpg --output gray.png --mode grayscale
 uv run python tools/eplinux.py render --input photo.jpg --output matched.png --mode matching \
