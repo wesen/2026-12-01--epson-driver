@@ -4179,3 +4179,45 @@ without a page, driver ticket, or printer job.
   deeper than the visible ABW sliders, so no ABW CLI mode was exposed.
 - Both probes used one packed RGB value and wrote only ignored JSON evidence;
   no image, queue, or print operation occurred.
+
+## Step 67: Reconfirm the native capture boundary with the installed PIC layer identified
+
+After identifying PICCommon as the app-to-driver seam, repeated the existing
+vendor-filter capture against a small local RGB gradient. This was deliberately
+not a physical-print attempt: the temporary queue was hard-wired to a local
+AppSocket listener and removed after its URI was checked.
+
+### What I did
+
+- Inspected the installed universal PICCommon framework. It exports
+  `PIC_CreateInstance`, `PIC_SetData`, `PIC_GetData`, `PIC_GetRange`, and
+  `PIC_SetToDriver`; PIC3 exports the same driver-facing surface. This confirms
+  that `PIC_SetToDriver` is the concrete conversion boundary to investigate,
+  rather than treating Print Layout cache IDs as printer bytes.
+- Ran `scripts/24-capture-vendor-escpr.sh` with
+  `artifacts/image-probes/1aca58f400d04cd082a2918196561fbc/rgb-gradient.png`,
+  a 20-second limit, and the known Matte/Adobe RGB ticket. The evidence is
+  ignored at `artifacts/vendor-filter-capture/20261201-01`.
+
+### What happened
+
+- CUPS accepted job `ET8550_ESCPR_Capture_Probe-2943`; the six-second process
+  snapshot showed both `cgpdftoraster` and `rastertoescpII` running under the
+  `_lp` account. Neither could be sampled as the logged-in user: macOS
+  reported that examining the process requires appropriate privileges.
+- The local listener recorded `"physical_destination": null`, received no
+  `.prn` stream within 20 seconds, and the cleanup receipt confirms removal of
+  the queue only after it still resolved to
+  `socket://127.0.0.1:19102/?waiteof=true`.
+- This independently repeats the prior no-stream result. It proves no
+  protocol bytes and does not justify a new q-setq/p-setq mapping. The filter
+  remains the immediate blocked component; the next useful route is an
+  inspectable PIC/ticket bridge or a repaired driver context, not another
+  identical capture.
+
+### Review
+
+- Inspect `scripts/24-capture-vendor-escpr.sh` for the loopback-only URI and
+  verified cleanup guard.
+- Review the evidence receipts named above: `listener-safety.txt`,
+  `process-snapshot.txt`, `captures.txt`, and `cleanup.txt`.

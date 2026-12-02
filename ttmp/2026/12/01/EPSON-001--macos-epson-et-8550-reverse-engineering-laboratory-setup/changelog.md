@@ -531,3 +531,12 @@ Record Advanced Black and White parameter boundary
 ### Related Files
 
 - reference/01-diary.md — ABW NativeEngine validation evidence
+
+## 2026-12-01
+
+Reconfirm local-only native filter capture boundary
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Step 67 records the PIC API discovery and bounded no-stream capture
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Loopback-only native stream capture harness
