@@ -11525,7 +11525,10 @@ This page differs from the color page (job 7) only in `q-setb` and LUT 7.
 
 ### What didn't work
 
-Nothing failed. The user has not yet described the sheet.
+Nothing failed. The user confirmed the sheet (verbatim): "yep, printed. gray."
+
+Gray alone does not show that the printer follows the numbers inside `q-setb`. LUT 7
+could also cause it. A page with brightness +25 was built next. It has not been sent.
 
 ### What I learned
 
