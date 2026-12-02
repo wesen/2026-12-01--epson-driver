@@ -595,3 +595,11 @@ Verified PIC3’s local plugin lookup and EPIJ/Cacao database fallback; recorded
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Detailed Step 73 evidence
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — Static plugin/database fallback verifier
+
+## 2026-12-01
+
+Step 74: recovered Print Layout color-workflow cache enum through a reversible UI/cache differential
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/34-analyze-epl-color-mode-cache.py — Snapshot-only Epson Print Layout color-mode analyzer

@@ -52,12 +52,15 @@ RelatedFiles:
       Note: Read-only verifier for PIC handoff, setup, plugin lookup, and database boundary
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/33-probe-pic-instance.sh
       Note: Temporary compiler and runner for bounded common/PIC3 probes
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/34-analyze-epl-color-mode-cache.py
+      Note: Read-only snapshot differential for Epson Print Layout color-workflow enum
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -404,6 +407,17 @@ caller JSON path. A successful dynamic query of media ID 12 returned base-media
 ID 12 and the installed `EPSON ET-8550 L8180 Series Matte` ICC profile. That
 confirms the application's media-ID-to-profile resolution dynamically, while
 still stopping short of claiming a q-setq media byte.
+
+A controlled UI/cache differential now names three values in a further
+application-only domain. In the already-open Print Layout UI, changing only
+Color Settings → Type from `Printer Manages Color` to `Use ICC Profile`
+changed persisted `JKEY_PAGE_COLOR_TYPE` from `0` to `3`. Changing it instead
+to `Advanced B&W Photo` set it to `2`; restoring `Printer Manages Color`
+returned the whole cache file byte-for-byte to its initial state. The
+reproducible snapshot reader in `scripts/34-analyze-epl-color-mode-cache.py`
+reports that enum without automating the UI or touching a printer. These codes
+select application color workflows—ICC configuration or the UI's Advanced B&W
+controls—not ESC/P-R bytes and not PIC3's data format.
 
 ### Print Layout's pure grayscale transform
 

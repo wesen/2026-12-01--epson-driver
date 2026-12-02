@@ -4672,3 +4672,104 @@ evidence, so the verifier reports only the static calls and local-file check.
   `BuildCommandList`, and `BuildPluginSettingList`.
 - No job, CUPS command, Epson filter, ticket synchronization, setting write,
   or printer contact occurred in this step.
+
+## Step 74: Recover Print Layout's color-workflow cache enum
+
+Used Epson Print Layout itself as a contained source of application-side
+evidence. Its visible Color Settings selector exposes three workflows: let the
+printer manage color, use an ICC profile, and Advanced Black & White Photo.
+They are user-facing choices that need to be accounted for by a future CLI,
+but they must not be confused with PIC3, ticket, or ESC/P-R values.
+
+### Prompt Context
+
+**User prompt (verbatim):** “what is PIC3 as a data format? preview.app uses
+a different path right, the PIC3 is specific to Epson Print Layout?”
+**Assistant interpretation:** Clarify PIC3's role while extracting one safe,
+reproducible piece of Epson Print Layout's app-side state.
+**Inferred user intent:** Preserve the distinction between application color
+workflows and the printer protocol while advancing the all-options CLI map.
+
+### What I did
+
+- Captured the current Print Layout `picInfo.json` cache as a baseline.
+- Changed only Color Settings → Type to `Use ICC Profile`, then to `Advanced
+  B&W Photo`, allowing the app to settle after each change and saving each
+  resulting cache snapshot.
+- Restored `Printer Manages Color` and verified the restored cache is
+  byte-for-byte identical to the baseline.
+- Added `scripts/34-analyze-epl-color-mode-cache.py`, which reads supplied
+  snapshots and validates the distinct enum values without driving the app.
+- Added pure fixture tests for the snapshot reader and distinct-mode check.
+
+### Why
+
+The app's color workflow is part of the requested feature set, but its numeric
+state cannot be assumed to be a driver, PIC, or ESC/P-R setting. A controlled
+one-control differential gives an exact persisted key and values while keeping
+the experiment reversible and non-printing.
+
+### What worked
+
+- `Printer Manages Color` persisted `JKEY_PAGE_COLOR_TYPE: 0`.
+- `Advanced B&W Photo` persisted `JKEY_PAGE_COLOR_TYPE: 2`.
+- `Use ICC Profile` persisted `JKEY_PAGE_COLOR_TYPE: 3`.
+- The baseline and restored cache files compare equal byte-for-byte.
+- `uv run pytest tests/test_epl_color_mode_cache_analysis.py` passed with
+  `4 passed`; the analyzer emitted the three values and
+  `restoration_verified: true`.
+
+### What didn't work
+
+The cache differential deliberately does not reveal how the selected enum is
+serialized into PIC data, a macOS ticket, the Epson filter's private state, or
+an ESC/P-R control record. No claim is made about those next mappings.
+
+### What I learned
+
+- PIC3 is a shared Epson macOS framework/API, not a data format and not an
+  ESC/P-R stream. Print Layout uses it as an app-to-PrintCore bridge.
+- Preview normally follows the generic macOS/CUPS route into the selected
+  queue and filter; current evidence does not show Preview loading PIC3.
+- Print Layout's app-side color workflow has a small persisted enum domain
+  whose values are separate from each downstream domain.
+
+### What was tricky to build
+
+The app's UI exposes rich Advanced B&W controls, but the user-facing cache
+only changed the workflow selector and quality-list presentation in this
+experiment. Reporting the selector enum as if it encoded the B&W sliders
+would overstate the evidence, so the analyzer accepts only snapshots and
+states that limit explicitly.
+
+### What warrants a second pair of eyes
+
+- Inspect a successful Print Layout ticket boundary to learn whether
+  `JKEY_PAGE_COLOR_TYPE` becomes a PIC key, an EPIJ setting, a raster
+  conversion choice, or a combination.
+- Differentially change one Advanced B&W slider and capture the corresponding
+  app/PIC/ticket state before attempting an Epson filter capture.
+
+### What should be done in the future
+
+- Build a safe, one-variable Advanced B&W UI/cache differential and recover
+  its persisted setting key(s).
+- Observe a ticket-only or loopback-filter path for the enum and only then
+  associate it with an Epson protocol control.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_color_mode_cache_analysis.py`.
+- Run `python3 scripts/34-analyze-epl-color-mode-cache.py` with four captured
+  `picInfo.json` snapshots and check `restoration_verified`.
+- Review the map's color-workflow paragraph; it must retain its explicit
+  application-only limitation.
+
+### Technical details
+
+- The UI modes were `Printer Manages Color`, `Advanced B&W Photo`, and `Use
+  ICC Profile`.
+- The only selected persisted key is
+  `JKEY_PRINTER_CURRENTSET.JKEY_PAGE_COLOR_TYPE`.
+- The snapshot analyzer performs JSON reads only; it has no app automation,
+  print, CUPS, filter, or network code.
