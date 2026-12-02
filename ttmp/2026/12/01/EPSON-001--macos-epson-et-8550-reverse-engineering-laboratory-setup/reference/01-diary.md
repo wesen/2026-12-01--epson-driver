@@ -12427,3 +12427,57 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 State: `media-needed-warning,media-empty-warning`, alert "paper out".
+
+## Step 178: Cancel the stuck job
+
+### Prompt Context
+
+**User prompts (verbatim):** "i put paper back, resume", "touchscreen is shot"
+
+**Assistant interpretation:** Get the prints going again without the printer's screen.
+
+**Inferred user intent:** Get the remaining sheets.
+
+### What I did
+
+- Job 34 still said "paper out", so I canceled it over the network. No other job was touched.
+- Started sending Premium Semigloss again, then Photo Paper Glossy. Results are not in
+  this entry.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The printer offers Cancel-Job over the network, but no command to continue.
+
+### What worked
+
+The printer went back to idle with no errors within about 10 seconds.
+
+### What didn't work
+
+The printer reports 1 page for canceled job 34. What came out, if anything, is not known.
+
+### What I learned
+
+A job stuck for paper can be cleared without the screen.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+If a partial semigloss sheet came out, it must not be measured.
+
+### What should be done in the future
+
+Set up paper without the touchscreen.
+
+### Code review instructions
+
+See `artifacts/prints/cancel-34`.
+
+### Technical details
+
+None.
