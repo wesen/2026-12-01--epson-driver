@@ -102,7 +102,7 @@ class Host:
             if self.list_params: return ''
             raise BinqError(f"The parameter '{name}' needs a value.", f'Use --param {name}=...')
         if isinstance(value, str) and kind in ('slider', 'toggle', 'choice'):
-            try: value = json.loads(value)
+            try: value = int(value, 16) if kind == 'slider' and value.lower().startswith('0x') else json.loads(value)
             except ValueError: pass
         if kind == 'slider':
             if isinstance(value, bool) or not isinstance(value, (int, float)): raise BinqError(f'{name} = {value!r} is not a number.')

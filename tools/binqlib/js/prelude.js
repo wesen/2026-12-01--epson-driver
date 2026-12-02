@@ -521,6 +521,8 @@
   // --- parameters -----------------------------------------------------------------------------------------
   const ask_param = (kind, name, options) => {
     if (typeof name !== 'string') throw new BinqError('A parameter needs a name.')
+    if (options !== undefined && (options === null || typeof options !== 'object' || Array.isArray(options)))
+      throw new BinqError(`param.${kind}('${name}', ...) takes its options as an object.`, `Write param.${kind}('${name}', {value: ${JSON.stringify(options)}}).`)
     return ask({ do: 'param', kind, name, options })
   }
   const param = strict('param', {
