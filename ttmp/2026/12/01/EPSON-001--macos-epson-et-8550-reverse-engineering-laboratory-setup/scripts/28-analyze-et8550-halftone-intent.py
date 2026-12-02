@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report the ET-8550 product table that selects p-setq LUT and gamma values.
+"""Report selected ET-8550 product tables for p-setq and q-setq fields.
 
 This is a read-only static analysis of Epson's installed ET-8550 PPD and
 machine-bundle ``ConvertTable.xml``.  The output deliberately separates PPD
@@ -28,6 +28,7 @@ DEFAULT_DISPLAY_INFO = Path(
     "Versions/A/Resources/PrintingDataToDisplayInfo.plist"
 )
 COLOR_OPTIONS = ("EPIJ_CMat", "EPIJ_CCor", "EPIJ_Gamm", "EPIJ_UEpL", "EPIJ_ERGB", "EPIJ_IkDt")
+PRINTING_OPTIONS = ("EPIJ_Medi", "EPIJ_Qual", "EPIJ_Ink_")
 
 
 def ppd_choices(ppd: str, option: str) -> dict[str, str]:
@@ -60,6 +61,46 @@ def halftone_rules(table: dict[object, object]) -> list[dict[str, object]]:
             "index": index,
             "when": dict(sorted(matching.items())),
             "sets": {key: set_params[key] for key in ("HalftoneIntent", "HalftoneGamma", "HalftoneIntent2", "OSCmmType") if key in set_params},
+        })
+    return rules
+
+
+def printing_mode_rules(table: dict[object, object]) -> list[dict[str, object]]:
+    """Extract the selected product's internal quality-byte conversion rules.
+
+    Epson's table maps internal ``MediaID``, ``QualityID``, and ``ColorID`` to
+    a q-setq ``PrintQuality`` byte.  It does not establish whether a PPD
+    choice reaches those internal values without another conversion step.
+    """
+    try:
+        entries = table["PrintingMode"]["ConvertTable"]  # type: ignore[index]
+    except (KeyError, TypeError) as error:
+        raise ValueError("PrintingMode.ConvertTable is missing from the machine ConvertTable") from error
+    if not isinstance(entries, list):
+        raise ValueError("PrintingMode.ConvertTable is not a list")
+    rules = []
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        matching = entry.get("MatchingParam")
+        converted = entry.get("ConvertParam")
+        set_params = converted.get("SetParam") if isinstance(converted, dict) else None
+        if not isinstance(matching, dict) or not isinstance(set_params, dict):
+            continue
+        if "PrintQuality" not in set_params:
+            continue
+        rules.append({
+            "index": index,
+            "when": {
+                key: matching[key]
+                for key in ("MediaID", "QualityID", "ColorID")
+                if key in matching
+            },
+            "sets": {
+                key: set_params[key]
+                for key in ("PrintQuality", "HighSpeed", "NonSkew")
+                if key in set_params
+            },
         })
     return rules
 
@@ -103,11 +144,14 @@ def main() -> int:
         "machine_convert_table": str(args.convert_table),
         "color_control_ticket": color_control_ticket(display_info),
         "ppd_color_controls": {option: ppd_choices(ppd, option) for option in COLOR_OPTIONS},
+        "ppd_printing_controls": {option: ppd_choices(ppd, option) for option in PRINTING_OPTIONS},
         "halftone_rules": rules,
+        "printing_mode_rules": printing_mode_rules(table),
         "interpretation": (
             "Rules map internal matching conditions to p-setq HalftoneIntent and "
-            "HalftoneGamma values. PPD labels are reported separately; application "
-            "choice-to-condition mapping requires an additional trace or capture."
+            "HalftoneGamma or q-setq PrintQuality values. PPD labels are reported "
+            "separately; application choice-to-condition mapping requires an "
+            "additional trace or capture."
         ),
     }, indent=2, sort_keys=True))
     return 0

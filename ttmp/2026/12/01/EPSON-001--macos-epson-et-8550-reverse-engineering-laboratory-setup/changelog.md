@@ -466,3 +466,7 @@ Confirm selected q-setq setter path
 ## 2026-12-01
 
 Add reproducible selected q-setq static verifier
+
+## 2026-12-01
+
+Map selected product media and quality rules

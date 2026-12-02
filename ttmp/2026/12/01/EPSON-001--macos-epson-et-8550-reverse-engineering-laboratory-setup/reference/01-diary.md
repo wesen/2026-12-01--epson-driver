@@ -3912,3 +3912,22 @@ Added a non-interactive privileged-sampling mode to the loopback harness.
 - This strengthens selected-driver evidence without changing the CLI's safety
   boundary: it still does not synthesize a q-setq record from untraced media
   or application values.
+
+## Step 58: Recover the selected product's media/quality-to-q-setq rules
+
+- Extended `scripts/28-analyze-et8550-halftone-intent.py` to report the
+  `PrintingMode` conversion table as well as the existing `HT_Intent` table.
+  This remains a read-only parser for the selected ET-8550 product bundle.
+- The installed `EP20C0605W` bundle contains 56 usable rules mapping internal
+  `MediaID`, `QualityID`, and `ColorID` conditions to q-setq `PrintQuality`,
+  plus occasional `HighSpeed` and `NonSkew` settings. The first color rules
+  prove `0/302 -> 0`, `0/303 -> 1`, `0/304 -> 2`, and `0/307 -> 6`; parallel
+  letterhead rules use media ID 142.
+- The vendor PPD independently declares media 0/12/13/142 and quality
+  302--308. Its values exactly overlap the table inputs: for example “Epson
+  Matte” = 12, “High Quality” = 306, and “Color” = 1, for which the product
+  table sets `PrintQuality=2`. Numeric equality alone is not a traced
+  PPD-to-ticket handoff, so the analyzer continues to report PPD choices and
+  internal conditions separately.
+- Added a fixture test for the table parser. Focused validation passed: `4
+  passed`.

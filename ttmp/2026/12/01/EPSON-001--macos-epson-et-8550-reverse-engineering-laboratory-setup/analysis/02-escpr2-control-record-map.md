@@ -258,6 +258,17 @@ u16 parameter 17 (payloads 7--8). The read-only
 signatures against the installed binary. This confirms the serializer's byte
 layout but does not make media IDs or application input conversions safe to
 synthesize.
+
+The selected product table also contains 56 `PrintingMode` rules: each maps
+internal `MediaID`, `QualityID`, and `ColorID` conditions to q-setq's
+`PrintQuality` byte (and sometimes `HighSpeed` or `NonSkew`). Epson's public
+PPD declares numerically matching media, quality, and ink choices. For
+example, it calls 12 “Epson Matte,” 306 “High Quality,” and 1 “Color”; the
+product rule for that triple sets `PrintQuality=2`. This is useful
+configuration evidence, but it is deliberately not treated as proof that the
+PPD filter passes every public number unchanged through the ticket path.
+`scripts/28-analyze-et8550-halftone-intent.py` reports public choices and the
+internal table separately.
 The media-dictionary result and application inputs still need a native capture
 before the CLI may synthesize a `q-setq` frame.
 

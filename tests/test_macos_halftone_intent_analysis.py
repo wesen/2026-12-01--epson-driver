@@ -40,3 +40,17 @@ def test_color_control_ticket_extracts_only_relevant_ppd_controls():
         "item_id": 7, "byte_length": 1,
         "ppd_value_to_ticket_value": {"EPIJ_CCor": {"4": 0, "6": 1}, "EPIJ_CMat": {"1": 2, "3": 4}},
     }
+
+
+def test_printing_mode_rules_retain_internal_inputs_without_claiming_ppd_handoff():
+    table = {"PrintingMode": {"ConvertTable": [
+        {"MatchingParam": {"MediaID": 12, "QualityID": 306, "ColorID": 1},
+         "ConvertParam": {"SetParam": {"PrintQuality": 2, "NonSkew": 0}}},
+        {"MatchingParam": {"MediaID": 12},
+         "ConvertParam": {"SetParam": {"Other": 1}}},
+    ]}}
+    assert analysis.printing_mode_rules(table) == [{
+        "index": 0,
+        "when": {"MediaID": 12, "QualityID": 306, "ColorID": 1},
+        "sets": {"PrintQuality": 2, "NonSkew": 0},
+    }]
