@@ -31,6 +31,7 @@ ABWP_OFFSETS = {
     "contrast": 16, "shadow_tonality": 20, "highlight_tonality": 24,
     "max_optical_density": 28, "highlight_point_shift": 32,
 }
+ABWP_TONE_GAMMA = (240, 220, 200, 180, 160)
 
 
 @dataclass(frozen=True)
@@ -264,20 +265,22 @@ def bounded_i8(value: int, name: str) -> int:
 
 def patch_abwp(data: bytes, *, shadow_tonality: int | None = None,
                highlight_tonality: int | None = None,
-               max_optical_density: int | None = None) -> bytes:
+               max_optical_density: int | None = None,
+               tone: int | None = None) -> bytes:
     """Patch raw signed ABW tonal fields in every complete `q-setb` record.
 
-    Epson's selected-family `CESCPRABWPSetting` class writes these direct
-    signed 32-bit values at payload offsets 20, 24, and 28. Callers use raw
-    field values because the PPD-to-ABWP conversion path has not yet been
-    captured; this avoids asserting an unobserved slider transform.
+    The tonal fields are raw signed values. `tone` is the macOS PPD's
+    discrete EPIJ_MoGm choice, mapped through the recovered driver table.
+    The app's slider-to-choice conversion and a complete job remain unverified.
     """
     requested = {
         "shadow_tonality": shadow_tonality,
         "highlight_tonality": highlight_tonality,
         "max_optical_density": max_optical_density,
     }
-    if all(value is None for value in requested.values()):
+    if tone is not None and not 0 <= tone < len(ABWP_TONE_GAMMA):
+        raise ValueError('B&W Tone choice must be between 0 and 4')
+    if tone is None and all(value is None for value in requested.values()):
         raise ValueError("at least one q-setb adjustment is required")
     records = abwp_records(data)
     if not records:
@@ -285,6 +288,9 @@ def patch_abwp(data: bytes, *, shadow_tonality: int | None = None,
     output = bytearray(data)
     for record in records:
         payload_offset = record.offset + len(ABWP_HEADER)
+        if tone is not None:
+            start = payload_offset + ABWP_OFFSETS['gamma']
+            output[start:start + 4] = ABWP_TONE_GAMMA[tone].to_bytes(4, 'big')
         for name, value in requested.items():
             if value is not None:
                 output[payload_offset + ABWP_OFFSETS[name]:payload_offset + ABWP_OFFSETS[name] + 4] = bounded_i32(value, name).to_bytes(4, "big", signed=True)
@@ -310,6 +316,7 @@ def main() -> int:
     parser.add_argument("--abw-shadow-tonality", type=int, help="raw signed q-setb shadow-tonality field")
     parser.add_argument("--abw-highlight-tonality", type=int, help="raw signed q-setb highlight-tonality field")
     parser.add_argument("--abw-max-optical-density", type=int, help="raw signed q-setb max-optical-density field")
+    parser.add_argument("--abw-tone", type=int, choices=range(5), help="Epson PPD B&W Tone choice 0..4 (requires an existing q-setb)")
     parser.add_argument("command", choices=("inspect", "inspect-page", "inspect-abwp", "patch"))
     args = parser.parse_args()
     data = args.input.read_bytes()
@@ -333,7 +340,7 @@ def main() -> int:
         ))
         has_abwp = any(value is not None for value in (
             args.abw_shadow_tonality, args.abw_highlight_tonality,
-            args.abw_max_optical_density,
+            args.abw_max_optical_density, args.abw_tone,
         ))
         if not has_quality and not has_page_quality and not has_abwp:
             raise ValueError("at least one q-setq, p-setq, or q-setb adjustment is required")
@@ -352,6 +359,7 @@ def main() -> int:
                 output, shadow_tonality=args.abw_shadow_tonality,
                 highlight_tonality=args.abw_highlight_tonality,
                 max_optical_density=args.abw_max_optical_density,
+                tone=args.abw_tone,
             )
     except ValueError as exc:
         parser.error(str(exc))

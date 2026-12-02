@@ -894,3 +894,7 @@ Preserve existing IPP evidence when checking unfinished print jobs
 ## 2026-12-01
 
 Recover Epson vendor option to ColorID and Advanced BW filter setting mappings
+
+## 2026-12-02
+
+Recover Epson B&W Tone choice gamma mapping and patch existing q-setb frames

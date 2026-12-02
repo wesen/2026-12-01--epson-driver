@@ -127,3 +127,24 @@ def test_abwp_rejects_missing_truncated_and_out_of_range_records():
         escprctl.abwp_records(escprctl.ABWP_HEADER + b"\0" * 35)
     with pytest.raises(ValueError, match="signed 32-bit"):
         escprctl.patch_abwp(escprctl.ABWP_HEADER + b"\0" * 36, shadow_tonality=2 ** 31)
+
+
+@pytest.mark.parametrize('tone,gamma', [(0, 240), (1, 220), (2, 200), (3, 180), (4, 160)])
+def test_abwp_tone_updates_only_gamma_in_each_existing_record(tone, gamma):
+    frame = escprctl.ABWP_HEADER + bytes(range(36))
+    original = b'prefix' + frame + b'between' + frame + b'end'
+    patched = escprctl.patch_abwp(original, tone=tone)
+    records = escprctl.abwp_records(patched)
+    assert [record.gamma for record in records] == [gamma, gamma]
+    expected = bytearray(original)
+    for record in records:
+        start = record.offset + len(escprctl.ABWP_HEADER) + 8
+        expected[start:start + 4] = gamma.to_bytes(4, 'big')
+    assert patched == bytes(expected)
+
+
+def test_abwp_tone_rejects_invalid_choice_and_missing_frame():
+    with pytest.raises(ValueError, match='between 0 and 4'):
+        escprctl.patch_abwp(escprctl.ABWP_HEADER + b'\0' * 36, tone=5)
+    with pytest.raises(ValueError, match='q-setb record not found'):
+        escprctl.patch_abwp(b'no frame', tone=0)

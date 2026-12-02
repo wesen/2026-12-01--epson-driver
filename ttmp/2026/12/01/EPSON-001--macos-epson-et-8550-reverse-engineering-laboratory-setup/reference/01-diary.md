@@ -156,12 +156,15 @@ RelatedFiles:
       Note: verify Epson opener vendor-key construction
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/44-analyze-ui-filter-table.py
       Note: extract option to filter-setting mappings
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/45-analyze-abwp-tone.py
+      Note: recover B&W tone gamma conversion
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8181,3 +8184,77 @@ The ARM64 table is 0xbb0 bytes, or 187 pairs of eight-byte pointers. The
 base and PDF converter vtables both resolve offset 0x60 from the vtable address
 point to `ConvertFilterParameterValue`. The app and prior PIC traces are
 x86_64; this table and conversion trace are from the installed ARM64 slice.
+
+## Step 121: Recover the Advanced B&W Tone conversion
+
+I followed the special `ABWPGamma` conversion discovered in Step 120 and
+connected its five PPD Tone choices to the existing `q-setb` gamma field.
+The CLI can now patch that field when a complete B&W record already exists.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI goal and Step 120 for the option-to-filter
+mapping. The next missing step was the dedicated `ABWPGamma` conversion.
+
+### What I did
+
+- Disassembled `ConvertFilterABWPGammaParameterValue` and resolved its ARM64
+  byte jump table. Checked `CESCPRABWPSetting::SetGamma` in ESCPLib.
+- Added script 45 to extract the table and verify each branch reaches the
+  value store, as well as the setting read and serializer parameter.
+- Added `--abw-tone` to `tools/escprctl.py`, using the recovered five-value
+  mapping only on existing complete `q-setb` frames.
+- Added tests covering every choice, multiple frames, unchanged surrounding
+  bytes, missing frames, and out-of-range values.
+
+### Why
+
+The PPD uses discrete choices, while the native command uses gamma numbers.
+Directly copying the PPD choice would generate an incorrect command field.
+
+### What worked
+
+The installed driver maps choices 0..4 to 240, 220, 200, 180, and 160.
+`SetGamma` reads `ABWPGamma` and passes it as command parameter 18. The
+inspected PPD labels the five choices Darkest, Darker, Dark, Normal, Light.
+Eighteen focused tests passed, and script 45 ran against both frameworks.
+
+### What didn't work
+
+An initial combined documentation patch failed because its README context
+did not match; I applied the independent edits against the actual text. We
+still have no complete captured `q-setb` job, no proof of the Print Layout
+slider-to-PPD mapping, and no physical output comparison.
+
+### What I learned
+
+The default macOS PPD value is choice 1, resulting in gamma 220 on the
+inspected converter path. PPD labels do not themselves establish image
+processing location or equivalence to the app's preview.
+
+### What was tricky to build
+
+ARM64 `adr` uses the address of its own instruction. The byte table indexes
+branch targets in four-byte units; script 45 calculates both bases and checks
+that each branch reaches the shared store rather than trusting fixed offsets.
+
+### What warrants a second pair of eyes
+
+Verify the runtime class and compare a real macOS job's PPD choice and raw
+gamma. The stream scanner is not a complete ESC/P-R2 grammar parser.
+
+### What should be done in the future
+
+Trace Print Layout controls into PPD choices and obtain an actual B&W stream;
+recover the other control mappings and verify Linux output on the printer.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escprctl.py tests/test_ui_filter_table.py -q`.
+Run script 45 on this Mac against the installed Epson frameworks.
+
+### Technical details
+
+The current build's table is at `0x5bc78`, bytes `00 0c 06 09 03`; branch
+base `0x26dc0` indexes the five stores. These addresses are version-specific
+and are derived from the disassembly, not fixed in the analyzer.

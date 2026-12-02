@@ -578,6 +578,15 @@ value `"3"` maps to integer `ColorID=3` on the inspected static path. Script
 `44-analyze-ui-filter-table.py` checks the Mach-O table, code and vtables. It
 does not prove runtime selection or a complete job.
 
+For the inspected ARM64 path, the `EPIJ_MoGm` Tone choices 0, 1, 2, 3, and
+4 convert to `ABWPGamma` values 240, 220, 200, 180, and 160 respectively.
+The installed PPD labels those choices Darkest, Darker, Dark, Normal, and
+Light. `CESCPRABWPSetting::SetGamma` reads `ABWPGamma` and passes it to
+command parameter 18. Script `45-analyze-abwp-tone.py` resolves the real
+jump table and checks the serializer. `tools/escprctl.py --abw-tone` can
+patch the corresponding gamma value in an existing `q-setb` frame; this does
+not construct a complete B&W job or prove the app slider-to-choice handoff.
+
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
 `CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,

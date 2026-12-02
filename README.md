@@ -206,6 +206,11 @@ overwrite an earlier attempt.
 The native generator and IPP print request currently assume Letter paper;
 they are not yet equivalent to Print Layout's full media and layout support.
 
+For an existing stream containing a `q-setb` frame, `tools/escprctl.py patch`
+accepts `--abw-tone 0..4` for Epson's PPD Tone choices. It changes the gamma
+field in each existing frame; it does not create an Advanced B&W job. The
+mapping from Print Layout's controls to these choices remains unverified.
+
 For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
 `--driver-contrast`, and `--driver-saturation` from -25 to 25. These select
 driver options and are separate from the local `render` adjustments. The
