@@ -11,6 +11,14 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest>=8.4,<9"]
+analysis = [
+    "capstone>=5.0.9",
+    "lief>=1.0.0",
+    "numpy>=2.5.5",
+    "quickjs>=1.19.4",
+    "unicorn>=2.1.4",
+    "z3-solver>=5.4.1.0",
+]
 
 [tool.uv]
 package = false
