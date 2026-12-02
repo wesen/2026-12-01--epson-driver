@@ -5924,3 +5924,64 @@ inspect matching's explicit, embedded, and fallback profile branches.
 
 Pillow ImageCms performs the ICC transform. Rendering intents use ICC numeric
 values 0–3, and `--no-blackpoint` disables LittleCMS black-point compensation.
+
+## Step 87: Report CUPS submission failures correctly
+
+### Prompt Context
+
+The ongoing objective is a Linux CLI for preparing and printing photos with
+Print Layout capabilities. Step 86 improved portable color handling; this step
+examines the submission path required to use that output.
+
+### What I did
+
+- Changed `submit` to report `failed` when `lp` returns a nonzero status and
+  made the CLI exit nonzero for that case.
+- Added a regression test simulating an unknown destination and a successful
+  submission test using a mocked subprocess. No physical job was submitted.
+
+### Why
+
+The previous implementation always reported `submitted` and returned exit
+status zero, even if CUPS rejected the command. Scripts could mistake a
+failed job for a queued print.
+
+### What worked
+
+`UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`
+passed all 10 tests, including the rejection and success cases.
+
+### What didn't work
+
+The CLI still does not confirm that an accepted job physically printed; CUPS
+acceptance is only a submission result.
+
+### What I learned
+
+The subprocess status and diagnostic text must be preserved as well as the
+machine-readable submission state.
+
+### What was tricky to build
+
+The test invokes the real command dispatcher while mocking only `lp`, so it
+checks the process exit contract and JSON together without contacting CUPS.
+
+### What warrants a second pair of eyes
+
+Review queue completion reporting and color-management behavior with an actual
+Linux CUPS queue before using the CLI for unattended printing.
+
+### What should be done in the future
+
+Add reliable exact-job status reporting and validate physical output; continue
+recovering unsupported Print Layout modes and printer-specific options.
+
+### Code review instructions
+
+Run the focused test command above and inspect `submit` and `main` in
+`tools/eplinux.py`; the failure case must retain stderr and return status 1.
+
+### Technical details
+
+`subprocess.run` uses an argument vector without a shell. A nonzero `lp`
+return is emitted in JSON and propagated as the CLI's nonzero exit status.

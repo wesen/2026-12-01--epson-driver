@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Corrected portable CLI submission failure reporting and exit status; see diary
+Step 87 and `tests/test_eplinux.py`.
+
+## 2026-12-01
+
 Preserved embedded source profiles in the portable renderer and exposed ICC
 rendering intent and black-point compensation; see diary Step 86.
 

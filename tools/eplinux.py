@@ -164,7 +164,7 @@ def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:
     if not confirmed:
         raise ValueError("submit requires --confirm-submit")
     result = subprocess.run(print_plan["lp_args"], text=True, capture_output=True, check=False)
-    return {**print_plan, "submission": "submitted", "returncode": result.returncode,
+    return {**print_plan, "submission": "submitted" if result.returncode == 0 else "failed", "returncode": result.returncode,
             "stdout": result.stdout, "stderr": result.stderr}
 
 
@@ -208,7 +208,7 @@ def main() -> int:
         parser().error(str(error))
     json.dump(output, sys.stdout, indent=2 if args.pretty else None, sort_keys=True)
     print()
-    return 0
+    return 1 if args.command == "submit" and output["returncode"] != 0 else 0
 
 
 if __name__ == "__main__":

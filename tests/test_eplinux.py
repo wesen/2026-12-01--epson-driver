@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -92,3 +94,21 @@ def test_direct_preserves_embedded_profile(tmp_path):
     Image.new("RGB", (1, 1), (120, 60, 30)).save(source, icc_profile=profile)
     eplinux.render(source, output, render_args())
     assert Image.open(output).info["icc_profile"] == profile
+
+
+def test_failed_cups_submission_is_reported_and_cli_exits_nonzero(tmp_path, monkeypatch, capsys):
+    image = tmp_path / "photo.png"
+    image.write_bytes(b"image")
+    monkeypatch.setattr(eplinux.subprocess, "run", lambda *a, **kw: SimpleNamespace(
+        returncode=1, stdout="", stderr="unknown destination"))
+    monkeypatch.setattr(eplinux.sys, "argv", ["eplinux", "submit", "--input", str(image), "--confirm-submit"])
+    assert eplinux.main() == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["submission"] == "failed"
+    assert result["stderr"] == "unknown destination"
+
+
+def test_successful_cups_submission_is_reported(monkeypatch):
+    monkeypatch.setattr(eplinux.subprocess, "run", lambda *a, **kw: SimpleNamespace(
+        returncode=0, stdout="request id is queue-1", stderr=""))
+    assert eplinux.submit({"lp_args": ["lp"]}, True)["submission"] == "submitted"
