@@ -24,7 +24,7 @@ from PIL import Image, ImageCms, ImageEnhance, ImageOps
 
 sys.path.insert(0, str(Path(__file__).parent))
 from epsonctl import parse_ppd, parse_setting, tonal_lut
-from escprctl import quality_record, page_quality_records, abwp_records, QUALITY_HEADER
+from escprctl import quality_record, page_quality_records, abwp_records, patch_quality, QUALITY_HEADER
 
 
 MODE_INFO: dict[str, dict[str, object]] = {
@@ -299,7 +299,7 @@ def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("modes", "capabilities", "render", "layout", "page", "inspect-stream", "plan", "submit"))
+    result.add_argument("command", choices=("modes", "capabilities", "render", "layout", "page", "inspect-stream", "patch-quality", "plan", "submit"))
     result.add_argument("--pretty", action="store_true")
     result.add_argument("--input", type=Path)
     result.add_argument("--output", type=Path)
@@ -327,7 +327,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = parser().parse_args()
-    if args.command not in {"plan", "submit"} and any(
+    if args.command not in {"plan", "submit", "patch-quality"} and any(
         getattr(args, f"driver_{name}") is not None for name in ("brightness", "contrast", "saturation")
     ):
         parser().error("--driver-* adjustments apply only to plan or submit")
@@ -354,6 +354,17 @@ def main() -> int:
             if args.input is None:
                 parser().error("inspect-stream requires --input")
             output = inspect_stream(args.input)
+        elif args.command == "patch-quality":
+            if args.input is None or args.output is None:
+                parser().error("patch-quality requires --input and --output")
+            if args.input.resolve() == args.output.resolve():
+                raise ValueError("patch-quality output must differ from input")
+            patched = patch_quality(args.input.read_bytes(), brightness=args.driver_brightness,
+                                    contrast=args.driver_contrast, saturation=args.driver_saturation)
+            args.output.write_bytes(patched)
+            output = {"input": str(args.input), "output": str(args.output), "bytes": len(patched),
+                      "q_setq": asdict(quality_record(patched)), "submission": "not submitted",
+                      "limitation": "patches an existing observed quality record; printer compatibility is not established"}
         else:
             if args.input is None:
                 parser().error(f"{args.command} requires --input")

@@ -198,6 +198,11 @@ inspect-stream --input job.escpr --pretty`. It reports observed `q-setq`,
 The pinned Linux baseline has no `p-setq` record, so native CMY patching cannot
 be assumed available for that job.
 
+For an existing, compatible captured stream, `patch-quality --input
+job.escpr --output adjusted.escpr --driver-contrast 25` writes a separate file
+with the observed `q-setq` field changed. It neither creates missing records
+nor submits a job; compatibility and physical results remain unverified.
+
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
 selects the ICC intent (0–3); `--no-blackpoint` disables black-point

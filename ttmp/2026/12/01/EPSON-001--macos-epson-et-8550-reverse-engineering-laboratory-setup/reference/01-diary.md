@@ -6647,3 +6647,61 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py tests/t
 
 The command reads the supplied file only; it calls the existing structural
 decoders and does not infer printer support or stream validity from absence.
+
+## Step 99: Integrate and validate native quality patching
+
+### Prompt Context
+
+The user wants a Linux CLI using the recovered controls. Step 98 integrated
+native inspection; this step integrates the observed Linux quality patcher.
+
+### What I did
+
+- Added `patch-quality` using the existing guarded `q-setq` patcher, with
+  explicit brightness, contrast and saturation fields and a separate output.
+- Tested a one-byte change and compared a patched retained baseline against
+  the independent Linux-filter contrast +25 capture.
+
+### Why
+
+The existing wire evidence supports these three controls on a complete
+compatible captured stream; integrating it makes that evidence usable.
+
+### What worked
+
+The focused suites passed 29 tests. Patching the 5,291,745-byte baseline
+`20261201-02` to contrast +25 matched the independent capture byte for byte.
+The command did not submit a print job.
+
+### What didn't work
+
+The first baseline path (`20261201-01`) was empty and the patcher correctly
+rejected it. The second has the documented SHA-256 and was the valid capture.
+
+### What I learned
+
+The existing patcher reproduces this independently captured Linux job, but
+that does not establish arbitrary printer or job compatibility.
+
+### What was tricky to build
+
+Input and output must differ, and absent or ambiguous quality records must
+fail rather than generating unverified protocol data.
+
+### What warrants a second pair of eyes
+
+Check complete-job validity and physical results on the target Linux printer.
+
+### What should be done in the future
+
+Build a fully verified Linux print workflow and recover CMY and remaining
+Print Layout options; do not infer CMY from this q-setq mapping.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py tests/test_escprctl.py -q`.
+
+### Technical details
+
+The portable command delegates to `patch_quality`, which requires exactly one
+complete observed q-setq record and changes only requested signed bytes.

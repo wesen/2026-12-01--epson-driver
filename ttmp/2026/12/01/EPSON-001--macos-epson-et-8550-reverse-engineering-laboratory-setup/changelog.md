@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Integrated native q-setq quality patching into the Linux CLI and matched the
+independent retained Linux contrast capture; see diary Step 99.
+
+## 2026-12-01
+
 Integrated read-only ESC/P-R2 quality, CMY and ABW record inspection into the
 portable CLI; see diary Step 98.
 

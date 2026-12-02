@@ -208,3 +208,14 @@ def test_inspect_stream_reports_signed_quality_and_missing_page_record(tmp_path)
     assert result["q_setq"]["saturation"] == 25
     assert result["p_setq"] == []
     assert result["q_setb"] == []
+
+
+def test_patch_quality_cli_changes_only_requested_wire_field(tmp_path, monkeypatch, capsys):
+    source, output = tmp_path / "input.escpr", tmp_path / "output.escpr"
+    data = b"\x1bq\x09\x00\x00\x00setq" + bytes([5, 2, 0, 0, 0, 0, 3, 0, 0]) + b"tail"
+    source.write_bytes(data)
+    monkeypatch.setattr(eplinux.sys, "argv", ["eplinux", "patch-quality", "--input", str(source), "--output", str(output), "--driver-contrast", "25"])
+    assert eplinux.main() == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["q_setq"]["contrast"] == 25
+    assert [i for i, (a, b) in enumerate(zip(data, output.read_bytes())) if a != b] == [14]
