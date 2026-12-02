@@ -21,12 +21,13 @@ def test_capture_uses_configured_docker_and_tolerates_cdpath():
         source.write_bytes(b"input")
         result = subprocess.run(
             [str(SCRIPT), "--filter-input", str(source), str(path / "output"), "-25", "4", "3"],
-            env={**os.environ, "EPS_DOCKER": str(docker), "DOCKER_TEST_LOG": str(log), "CDPATH": "."},
+            env={**os.environ, "EPS_DOCKER": str(docker), "EPS_DOCKER_IMAGE": "epson-test:amd64", "DOCKER_TEST_LOG": str(log), "CDPATH": "."},
             text=True, capture_output=True, check=True,
         )
         arguments = log.read_text()
         assert "--network\nnone\n" in arguments
         assert "BRIGHTNESS=-25" in arguments
+        assert "epson-test:amd64" in arguments
         assert "libescpr2_*.a" in arguments
         assert (path / "output/result.txt").is_file()
         assert not result.stderr

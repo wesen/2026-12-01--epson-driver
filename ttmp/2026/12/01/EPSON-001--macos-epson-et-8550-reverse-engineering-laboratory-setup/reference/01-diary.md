@@ -130,6 +130,7 @@ RelatedFiles:
         Runs the network-isolated native protocol capture harness (commit 8d31ab5).
         Step 37 accepts generated filter input (commit 58d8608).
         portable offline Linux filter capture runner
+        select Linux capture image for architecture validation
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/23-submit-native-escpr.sh
       Note: |-
         Submitted the physical contrast fixture (commit aa85c66).
@@ -172,6 +173,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8658,3 +8660,76 @@ The color and grayscale stream SHA-256 values are respectively
 `c1dd7ad5eb977b8206d9003f56be741e2ec5178d10a12c5686c1d6ec0179fc44`.
 Both encode gamma 200, brightness 10, shadow -5 and the remaining default
 `q-setb` values. Neither was submitted to the physical printer.
+
+## Step 127: Exercise the Linux filter on emulated x86-64
+
+The offline Epson filter had been run only in an ARM64 Linux container. I
+built an x86-64 Debian image under emulation and compared the filter's output
+against the existing ARM64 run using the same raw image and settings.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI objective and Step 115 for the portable filter
+runner. The user wants printing on Linux, not only Apple Silicon execution.
+
+### What I did
+
+- Built `epson-escpr2-capture:amd64` with Docker `--platform linux/amd64`.
+- Added `EPS_DOCKER_IMAGE` to the capture script and a selection test.
+- Ran the pinned Epson filter under AMD64 emulation with the same raw RGB
+  input and brightness 10, contrast 4, saturation -3 as the ARM64 run.
+- Built an offline B&W candidate from the AMD64-produced stream and inspected it.
+
+### Why
+
+The earlier fix staged multiple binary archives but did not establish that
+Epson's build actually selected and ran its x86-64 library successfully.
+
+### What worked
+
+The built filter reported `ELF 64-bit ... x86-64`. The AMD64 and ARM64 output
+streams were byte-identical, 2,170,509 bytes, SHA-256
+`e209ebb2ff4f2767de9e18c81248ce0f0a2829ffea75a8eb943f7cdb78ae5fb8`.
+The candidate generator inserted its B&W record at offset 155 and inspection
+recovered gamma 200, brightness 10 and shadow -5. Ten focused tests passed.
+
+### What didn't work
+
+This was an emulated AMD64 container on a Mac, not a native Linux machine.
+The build emitted the same upstream obsolete Autoconf and implicit-function
+declaration warnings as the ARM64 build. No physical job was submitted.
+
+### What I learned
+
+For this single gradient image, media, quality and adjustment selection, the
+pinned ARM64 and AMD64 Epson filter paths generated identical full streams.
+That result does not prove identity across all settings or Linux systems.
+
+### What was tricky to build
+
+The AMD64 image was not already present; Docker downloaded the Debian base
+and dependencies. The filter run itself used `--network none`. Emulation made
+configure and build substantially slower, so I checked the live container
+process instead of restarting it while output was quiet.
+
+### What warrants a second pair of eyes
+
+Validate on a native x86-64 Linux host, and do not infer the experimental B&W
+candidate's physical behavior from identical baseline filter streams.
+
+### What should be done in the future
+
+Test additional media and images, complete the Mac B&W capture comparison,
+and verify actual printing when the outstanding printer state is resolved.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_capture_linux_portability.py tests/test_epson_native.py -q`.
+The ignored output and `metadata.txt` are under `artifacts/amd64-filter-validation/20261202-01/`.
+
+### Technical details
+
+The image was built with `docker build --platform linux/amd64`; the capture
+used `EPS_DOCKER_IMAGE=epson-escpr2-capture:amd64` and the saved raw input
+from `artifacts/native-portability-validation/20261201-01/filter-input.rgb`.
+Docker reported the host/image architecture mismatch and ran via QEMU.

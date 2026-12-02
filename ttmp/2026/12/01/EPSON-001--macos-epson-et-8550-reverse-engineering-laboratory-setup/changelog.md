@@ -918,3 +918,7 @@ Integrate experimental offline B&W candidate into image-to-native workflow
 ## 2026-12-02
 
 Add explicit grayscale raster candidate and record printer status
+
+## 2026-12-02
+
+Validate pinned Epson filter under emulated x86-64 Linux against ARM64 output

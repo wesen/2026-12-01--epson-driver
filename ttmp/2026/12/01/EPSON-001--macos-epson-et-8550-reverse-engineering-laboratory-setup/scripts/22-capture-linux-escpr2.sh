@@ -12,7 +12,7 @@ if ! command -v "$DOCKER" >/dev/null 2>&1; then
     exit 69
   fi
 fi
-IMAGE=epson-escpr2-capture:local
+IMAGE=${EPS_DOCKER_IMAGE:-epson-escpr2-capture:local}
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 REPO_ROOT=$(CDPATH= cd "$SCRIPT_DIR/../../../../../.." && pwd -P)
 SOURCE="$REPO_ROOT/upstream/epson-inkjet-printer-escpr2"

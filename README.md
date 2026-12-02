@@ -205,6 +205,8 @@ IPP operation requires a new evidence directory so its receipt and logs cannot
 overwrite an earlier attempt.
 The native generator and IPP print request currently assume Letter paper;
 they are not yet equivalent to Print Layout's full media and layout support.
+The offline filter has been tested in ARM64 and emulated x86-64 Linux
+containers for one matching input; a physical Linux host remains untested.
 
 For an existing stream containing a `q-setb` frame, `tools/escprctl.py patch`
 accepts `--abw-tone 0..4` for Epson's PPD Tone choices. It changes the gamma
