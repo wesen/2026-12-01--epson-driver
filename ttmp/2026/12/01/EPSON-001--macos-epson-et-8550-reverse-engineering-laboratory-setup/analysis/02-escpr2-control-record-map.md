@@ -14,6 +14,8 @@ RelatedFiles:
       Note: Builds the offline ARM64 ESC/P-R2 capture image.
     - Path: repo://containers/escpr2-capture/extract_linux_filter_input.c
       Note: Adapts retained CUPS raster input to the Linux Epson filter.
+    - Path: repo://tests/test_epl_abwp_render.py
+      Note: Fixtures for ARGB conversion and ABW request construction
     - Path: repo://tests/test_epl_air_abwp_analysis.py
       Note: Fixtures for AIR ABW source evidence
     - Path: repo://tests/test_escpage_s04.py
@@ -30,6 +32,8 @@ RelatedFiles:
       Note: Fixture coverage for PIC bridge evidence boundaries
     - Path: repo://tests/test_picctl_source.py
       Note: Safety boundary checks for the standalone PIC probe
+    - Path: repo://tools/epl_abwp_render.py
+      Note: Local DecodeImage to UpdateABWP renderer for ordinary image outputs
     - Path: repo://tools/epl_colorctl.py
       Note: Guarded local NativeEngine color transforms, including verified ABW mode
     - Path: repo://tools/escpage_s04.py
@@ -66,6 +70,7 @@ LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -453,6 +458,16 @@ context, `tools/epl_colorctl.py --mode abwp` is a working guarded local
 converter; a live sample transformed `#804020` to `#4F4F4F`. This is an
 application color-transform route, not the PIC ticket route, an ESC/P-R frame,
 or a physical print path.
+
+The same NativeEngine has a whole-image, local-only route. `DecodeImage`
+reads an ordinary image into Epson ARGB color and grayscale buffers, then
+`UpdateABWP` reads the grayscale buffer and writes a caller-selected ARGB
+destination. A controlled 256-by-256 gradient completed both calls with
+`RESULT_KEY: 0`; the raw destination contained exactly 262,144 bytes and was
+converted back to a PNG. `tools/epl_abwp_render.py` makes that pipeline
+reproducible, preserves no temporary buffers, and exposes the recovered ABW
+controls. It is useful image preprocessing for the working queue, while
+remaining separate from PIC tickets and ESC/P-R controls.
 
 ### Print Layout's pure grayscale transform
 

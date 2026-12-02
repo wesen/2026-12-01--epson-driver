@@ -628,3 +628,12 @@ Recovered Epson Print Layout Advanced B&W Photo UI request context from its AIR 
 
 - tools/epl_colorctl.py — verified ABW local transform
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/35-analyze-epl-air-abwp.py — AIR frontend evidence
+
+## 2026-12-01
+
+Recovered Epson Print Layout whole-image Advanced B&W Photo pipeline and added a local DecodeImage-to-UpdateABWP renderer for photo preprocessing.
+
+### Related Files
+
+- tests/test_epl_abwp_render.py — ARGB and request fixtures
+- tools/epl_abwp_render.py — verified local image pipeline

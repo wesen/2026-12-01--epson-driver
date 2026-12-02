@@ -82,6 +82,19 @@ defaults (gamma 220, neutral controls, neutral color toning), calls the local
 ABW controls as `--abwp-*` options. It is a preview/color-rendering operation;
 it is not a print-setting serializer or an ESC/P-R command generator.
 
+For a complete image, use the app's own local decode and ABW handlers:
+
+```sh
+uv run python tools/epl_abwp_render.py photo.jpg --output photo-abw.png \
+  --abwp-brightness 10 --abwp-contrast 2
+```
+
+The renderer may resize an input to the UI's default maximum raw dimension of
+4096; set `--raw-max-size` deliberately if a different preview-size limit is
+needed. Its output is an ordinary image for later review or submission through
+the chosen queue. It does not make the resulting image protocol-equivalent to
+an Epson driver job.
+
 ## Submission
 
 After reviewing a `plan`, submit an image to a chosen CUPS queue explicitly:
