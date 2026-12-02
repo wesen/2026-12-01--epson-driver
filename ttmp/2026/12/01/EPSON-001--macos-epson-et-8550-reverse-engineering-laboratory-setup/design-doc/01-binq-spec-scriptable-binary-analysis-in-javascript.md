@@ -120,22 +120,12 @@ JavaScript doesn't let us change what `+` or `if` mean. So recorded values use
 methods (`.add()`, `.eq()`), and using `+` on one stops with an explanation.
 `if (value)` cannot be caught. That is a known limit.
 
-## 4. How the engine works
+## 4. What the engine promises
 
-### 4.1 Layers
+The [implementation design](02-binq-implementation-design-quickjs-host-and-python-engine.md)
+describes the parts. This section covers only what a script author must know.
 
-| Layer | Job | File |
-|---|---|---|
-| Container | Segments, symbols, strings, imported names | `macho.py` |
-| Lifter | Turn each instruction into simple steps | `lift_arm64.py`, `lift_x86.py` |
-| Values | Build and simplify expressions | `values.py` |
-| Control flow | Blocks, jumps, jump tables, guards | `flow.py` |
-| Explorer | Follow each path through a function | `explore.py` |
-| Patterns | Match shapes against events and values | `match.py` |
-| Plan runner | Carry out a plan | `engine.py` |
-| Host | Run JavaScript safely | `host.py`, `js/prelude.js` |
-
-### 4.2 Values
+### 4.1 Values
 
 Every register and stack slot holds an **expression**, not text. For this ARM code:
 
@@ -162,7 +152,7 @@ Leaf kinds:
 | `phi` | One of several values, depending on the path taken |
 | `unknown` | The engine couldn't work it out; it records why |
 
-### 4.3 Two ways of looking at a function
+### 4.2 Two ways of looking at a function
 
 **Flow** visits the whole function once and merges paths where they meet. It
 handles loops and large functions. `find`, `strings`, `guard` and `never` use it.
@@ -172,7 +162,7 @@ way. It gives exact input-to-output answers for small functions. `summarize` use
 it. It stops at a limit on paths and loop turns. If it stops early, the result is
 marked incomplete, and anything that depends on the missing part is `unknown`.
 
-### 4.4 Being honest about what is certain
+### 4.3 Being honest about what is certain
 
 An instruction the lifter doesn't know becomes `unknown` for everything it may
 change. Wrong answers are worse than missing ones.
@@ -193,7 +183,7 @@ change. Wrong answers are worse than missing ones.
 
 A claim is only as strong as its **weakest** step.
 
-### 4.5 Assumptions
+### 4.4 Assumptions
 
 These are attached to every code answer. They're reasonable, but not proven.
 
@@ -206,7 +196,7 @@ These are attached to every code answer. They're reasonable, but not proven.
 | A5 | Error-handling paths started by a thrown exception are not followed |
 | A6 | Functions known to never return (such as `abort`) never return |
 
-### 4.6 How the engine itself is checked
+### 4.5 How the engine itself is checked
 
 The lifter is the part most likely to be subtly wrong. So tests take real
 instructions from the Epson programs, run each one in **Unicorn** (an independent

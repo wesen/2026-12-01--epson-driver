@@ -11,30 +11,651 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: How to write binq scripts, with an example and a result for every part.
 LastUpdated: 2026-12-02T14:04:58.784996-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
 
-# binq Guide — Runnable Examples and Results
+# binq Guide
 
-## Goal
+binq answers questions about compiled programs. You write a short JavaScript
+script. binq reads the program, works out where values come from, and answers.
 
-<!-- What is the purpose of this reference document? -->
+**About the results:** each result block is marked `expected` or `captured`.
+`expected` was written before the code existed. `captured` was copied from a real
+run by `tools/binq.py guide`, and a test re-runs it.
 
-## Context
+## 1. Your first script
 
-<!-- Provide background context needed to use this reference -->
+```js name=first
+const lib = bin('epson:ESCPLib').arch('arm64')
 
-## Quick Reference
+report({
+  asksFor: lib.fn('CESCPRABWPSetting::SetGamma').strings(),
+})
+```
 
-<!-- Provide copy/paste-ready content, API contracts, or quick-look tables -->
+```json expected
+{ "asksFor": ["ABWPGamma"] }
+```
 
-## Usage Examples
+Run it:
 
-<!-- Show how to use this reference in practice -->
+```sh
+.venv/bin/python tools/binq.py run my-script.js
+```
 
-## Related
+| Piece | Meaning |
+|---|---|
+| `bin(path)` | Open a program file. `epson:` is a short name for a known Epson file |
+| `.arch('arm64')` | Choose one processor version. Many Mac files hold two |
+| `.fn(name)` | Find a function |
+| `.strings()` | The text it uses |
+| `report({...})` | Run everything inside and print it |
 
-<!-- Link to related documents or resources -->
+Nothing runs until `report()` or `.run()`.
+
+## 2. Finding things
+
+### Functions
+
+```js name=functions
+const lib = bin('epson:ESCPLib').arch('arm64')
+report({
+  one: lib.fn('CESCPRABWPSetting::SetGamma').info(),
+  many: lib.cls('CESCPRABWPSetting').fns('Set*').pick('name'),
+})
+```
+
+```json expected
+{
+  "one": { "name": "CESCPRABWPSetting::SetGamma()", "address": "0x...", "size": 100, "blocks": 5 },
+  "many": ["CESCPRABWPSetting::SetBrightness()", "CESCPRABWPSetting::SetCircleX()", "..."]
+}
+```
+
+A short name matches the **end** of the full name, at a `::`. So `SetGamma` finds
+every class's `SetGamma`. If more than one matches, binq stops and lists them.
+Add argument types to choose one: `'SetData(unsigned long long, long long)'`.
+
+### Calls
+
+```js name=calls
+const f = bin('epson:ESCPLib').arch('arm64').fn('CConsumerESCPRLv1CommandManager::SendABWPSettingCommand')
+report(f.calls().pick('name'))
+```
+
+```json expected
+["CSettingManager::GetData", "CException::Throw", "CESCPRABWPSetting::CESCPRABWPSetting",
+ "CESCPRABWPSetting::OnInitialize", "CIOManager::SendCommand", "..."]
+```
+
+### Presence and absence
+
+```js name=presence
+const f = bin('epson:NativeEngine').fn('ColorChange::GetAppliedGrayScale')
+report({
+  readsColors: f.strings().includes('JKEY_CONVERT_SRC_COLOR_LIST'),
+  neverPrints: f.never(code.call('*PrintPage*')),
+})
+```
+
+```json expected
+{
+  "readsColors": true,
+  "neverPrints": { "answer": "unknown", "why": "3 calls go through pointers that could not be resolved" }
+}
+```
+
+`never` is strict. If some call's target is hidden, the answer is `unknown`, not `yes`.
+Use `.neverNamed(pattern)` when you only care about visible names.
+
+## 3. Patterns and holes
+
+`$.name` is a hole. It captures whatever is in that place.
+
+```js name=holes
+const lib = bin('epson:ESCPLib').arch('arm64')
+const set = code.call('SetESCPRParameter', v.any, $.id, $.value)
+
+report(
+  lib.fn('CESCPRABWPSetting::SetGamma').find(set)
+    .select(m => ({ id: m.id.constant(), value: m.value.text() }))
+    .one())
+```
+
+```json expected
+{ "id": 18, "value": "out(CSettingManager::GetData(\"ABWPGamma\"), 2)" }
+```
+
+Read the value as: "what `GetData("ABWPGamma")` wrote through its third argument".
+Arguments count from 0, and argument 0 is the object itself in C++ methods.
+
+### Name a pattern once
+
+```js name=setting
+const setting = key => v.out(code.call('CSettingManager::GetData', v.any, key), 2)
+const write   = code.call('SetESCPRParameter', v.any, $.id, $.from.is(v.contains(setting($.key))))
+
+const lib = bin('epson:ESCPLib').arch('arm64')
+report(
+  lib.cls('CESCPRABWPSetting').fns('Set*')
+    .flatMap(f => f.find(write).select(m => ({ id: m.id.constant(), key: m.key.string() })))
+    .sort('id'))
+```
+
+```json expected
+[
+  { "id": 10, "key": "ABWPCircleX" },
+  { "id": 14, "key": "ABWPCircleY" },
+  { "id": 18, "key": "ABWPGamma" },
+  { "id": 22, "key": "ABWPBrightness" },
+  { "id": 26, "key": "ABWPContrast" },
+  { "id": 30, "key": "ABWPShadowTonality" },
+  { "id": 34, "key": "ABWPHighlightTonality" },
+  { "id": 38, "key": "ABWPMaxOpticalDensity" },
+  { "id": 42, "key": "ABWPHighlightPointShift" }
+]
+```
+
+This one query replaces most of scripts 27, 29, 45 and 47. The ids are 4 apart,
+so each field is 4 bytes. `setting` is an ordinary JavaScript function that
+returns a pattern. That is how patterns combine.
+
+### Value patterns
+
+| Write | To match |
+|---|---|
+| `v.any` | Anything |
+| `$.x` | Anything, and remember it as `x` |
+| `$.x.is(p)` | What `p` matches, and remember it as `x` |
+| `18` | The number 18 |
+| `'Cyan'` | A pointer to the text `Cyan` (C text or a Mac string) |
+| `v.arg(1)` | The function's second argument |
+| `v.field(v.arg(1), 0x20)` | What is stored 0x20 bytes into that object |
+| `v.out(call, 2)` | What that call wrote through its third argument |
+| `v.result(call)` | What that call returned |
+| `v.op('neg', v.any)` | A negation. Also `add`, `sub`, `mul`, `and`, `or`, `shl`, ... |
+| `v.contains(p)` | Any expression with `p` somewhere inside |
+| `v.either(p, q)` | Either one |
+
+### Event patterns
+
+| Write | To match |
+|---|---|
+| `code.call('A::b', ...args)` | A call to a named function |
+| `code.vcall(0x40, ...args)` | A call through a class's method table |
+| `code.store(address, value)` | A write to memory |
+| `code.ret(value)` | A return |
+| `code.seq(a, b)` | Event `b`, when `a` has always happened first |
+
+Leave out trailing arguments you don't care about.
+
+## 4. Guards: under what conditions?
+
+```js name=guard
+const setting = key => v.out(code.call('CSettingManager::GetData', v.any, key), 2)
+const send = bin('epson:ESCPLib').arch('arm64')
+  .fn('CConsumerESCPRLv1CommandManager::SendABWPSettingCommand')
+  .find(code.call('CIOManager::SendCommand')).one()
+
+report({
+  conditions: send.guard(),
+  onlyInAdvancedBW: send.guardedBy(v.op('eq', setting('ColorID'), 3)),
+})
+```
+
+```json expected
+{
+  "conditions": ["out(CSettingManager::GetData(\"ColorID\"), 2) == 3"],
+  "onlyInAdvancedBW": { "answer": "yes" }
+}
+```
+
+`guard()` lists conditions that **must** hold to get there. There may be more
+conditions that can't be written as one test.
+
+## 5. Summaries: inputs to outputs
+
+A summary follows every path through a small function.
+
+### A menu table
+
+```js name=tone
+const tone = bin('epson:EPConvertManager').arch('arm64')
+  .fn('CERCMUIDataConverter::ConvertFilterABWPGammaParameterValue')
+  .summarize(f => f.out(1), { inputs: { menu: v.field(v.arg(1), 0) } })
+
+report(tone.over({ menu: [0, 1, 2, 3, 4, 5] }))
+```
+
+```json expected
+[
+  { "menu": 0, "output": 240 }, { "menu": 1, "output": 220 }, { "menu": 2, "output": 200 },
+  { "menu": 3, "output": 180 }, { "menu": 4, "output": 160 }, { "menu": 5, "output": "not written" }
+]
+```
+
+The compiler built this from a jump table. binq reads the table and follows it.
+
+### A decision with two inputs
+
+```js name=plane
+const lib = bin('epson:ESCPLib').arch('arm64')
+const setting = key => v.out(code.call('CSettingManager::GetData', v.any, key), 2)
+const plane = cls => lib.fn(cls + '::SetColorPlane').summarize(
+  f => f.call('SetESCPRParameter').arg(2),
+  { inputs: { ColorID: setting('ColorID'), compress: setting('RasterCompressType') },
+    assume: [[v.result(code.call('GetData')), 0]] })
+
+const job = plane('CESCPRPrintQuality'), page = plane('CESCPRPageQuality')
+report({
+  table: job.over({ ColorID: [0, 1, 2, 3], compress: [0, 1, 2, 3] }),
+  sameDecision: job.equals(page),
+})
+```
+
+```json expected
+{
+  "table": [
+    { "ColorID": 0, "compress": 0, "output": 2 },
+    { "ColorID": 0, "compress": 1, "output": 4 },
+    { "ColorID": 0, "compress": 2, "output": 3 },
+    { "ColorID": 0, "compress": 3, "output": "throws" },
+    { "ColorID": 1, "compress": 0, "output": 0 }
+  ],
+  "sameDecision": { "answer": "yes", "basis": "static", "how": "same structure" }
+}
+```
+
+Script 48 compared bytes, checked a hash, and printed a table that a person had
+worked out. Here the table is computed.
+
+### What you can ask for
+
+| Effect | Meaning |
+|---|---|
+| `f.ret()` | The return value |
+| `f.out(n, {offset, bytes})` | What ends up in the memory argument `n` points to |
+| `f.call(name).arg(n)` | Argument `n` of the first such call |
+| `f.vcall(slot).arg(n)` | The same, for a method-table call |
+| `f.call(name).arg(n).deref(bytes)` | What that argument pointed to at that moment |
+| `f.store(address)` | The value written there |
+
+### Possible outputs
+
+| Output | Meaning |
+|---|---|
+| a number or text | The answer |
+| `"throws"` | This input ends in an error |
+| `"not written"` | The function finishes without doing it |
+| `{ "unknown": "why" }` | Not decided |
+| `{ "either": [a, b] }` | Depends on something that isn't an input |
+
+## 6. Method tables
+
+```js name=vtable
+const cls = bin('epson:ESCPLib').arch('arm64').cls('CConsumerESCPRLv5CommandManager')
+report(cls.fn('SendJobInitializeCommand').calls().resolve(cls.vtable()).pick('name'))
+```
+
+```json expected
+["CConsumerESCPRLv1CommandManager::SendJobInitializeRemoteCommand()", "...",
+ "CConsumerESCPRLv1CommandManager::SendABWPSettingCommand()", "..."]
+```
+
+`resolve` assumes the object really has this class. That assumption is recorded.
+
+## 7. Tables in data
+
+```js name=table
+const conv = bin('epson:EPConvertManager').arch('arm64')
+const pairs = conv.data('CERCMUIDataConverter::sUIDataConvertOptionTable')
+  .array(struct({ ui: t.cfstr, filter: t.cfstr }), { bytes: 0xbb0 })
+
+report({
+  count: pairs.count(),
+  bw: pairs.where(r => r.filter.startsWith('ABWP')),
+})
+```
+
+```json expected
+{ "count": 187, "bw": [ { "ui": "EPIJ_CirX", "filter": "ABWPCircleX" }, { "ui": "EPIJ_CirY", "filter": "ABWPCircleY" } ] }
+```
+
+Types: `t.u8 t.u16 t.u32 t.u64 t.i8 t.i16 t.i32 t.i64 t.ptr t.cstr t.cfstr t.fn t.pad(n)`.
+`t.cstr` follows a pointer to text. `t.fn` follows a pointer to a function's name.
+`{ until: r => r.id.eq(-1) }` reads until a row matches.
+
+## 8. Settings files
+
+```js name=docs
+const ppd = doc.ppd('epson:ppd')
+const info = doc.plist('epson:ticket')
+report({
+  bundle: ppd.value('EPIJMachineBundleName'),
+  cyan: info.at('IDInfo', 'EPIJ_Cyan', 'ItemID'),
+  inks: ppd.choices('EPIJ_Ink_'),
+})
+```
+
+```json expected
+{ "bundle": "EP20C0605W.data", "cyan": 12, "inks": [ { "value": "1", "label": "Color" } ] }
+```
+
+| Kind | Methods |
+|---|---|
+| `doc.plist`, `doc.json` | `.at(...keys)`, `.keys()`, `.rows()`, `.value()` |
+| `doc.ppd` | `.value(name)`, `.choices(option)` |
+| `doc.text` | `.capture(/regex/)`, `.has(/regex/)`, `.value()` |
+| all | `.sha256()`, `.same(other)` |
+
+## 9. Joining separate facts
+
+```js name=join
+const conv = bin('epson:EPConvertManager').arch('arm64')
+const lib = bin('epson:ESCPLib').arch('arm64')
+const setting = key => v.out(code.call('CSettingManager::GetData', v.any, key), 2)
+
+const menu = conv.data('CERCMUIDataConverter::sUIDataConvertOptionTable')
+  .array(struct({ ui: t.cfstr, key: t.cfstr }), { bytes: 0xbb0 })
+
+const command = lib.cls('CESCPRABWPSetting').fns('Set*').flatMap(f => f
+  .find(code.call('SetESCPRParameter', v.any, $.id, v.contains(setting($.key))))
+  .select(m => ({ key: m.key.string(), byte: m.id.constant().sub(10) })))
+
+report(menu.join(command, { on: 'key' }).sort('byte'))
+```
+
+```json expected
+[ { "ui": "EPIJ_CirX", "key": "ABWPCircleX", "byte": 0 }, { "ui": "EPIJ_CirY", "key": "ABWPCircleY", "byte": 4 } ]
+```
+
+This connects Epson's menu option to its byte position in the printer command.
+
+## 10. Formulas and proof
+
+```js name=formula
+const engine = bin('epson:NativeEngine')
+const code_ = engine.fn('ColorChange::GetAppliedGrayScaleImpl')
+  .summarize(f => f.out(2, { bytes: 4 }), { inputs: { rgb: v.field(v.arg(1), 0) } })
+
+const gray = sym.fn({ rgb: 24 }, c => {
+  const r = c.rgb.shr(16), g = c.rgb.shr(8).and(255), b = c.rgb.and(255)
+  return r.mul(30).add(g.mul(59)).add(b.mul(11)).div(100).mul(0x010101)
+})
+
+report(code_.equals(gray))
+```
+
+```json expected
+{ "answer": "yes", "basis": "proved", "how": "all 16777216 inputs" }
+```
+
+`{ rgb: 24 }` means one 24-bit input, so every possible color was checked.
+
+### Test against the real program
+
+```js name=oracle allow=oracle
+const epson = oracle.color('grayscale')
+const gray = sym.fn({ rgb: 24 }, c => c.rgb.shr(16).mul(30)
+  .add(c.rgb.shr(8).and(255).mul(59)).add(c.rgb.and(255).mul(11)).div(100).mul(0x010101))
+
+report(gray.against(epson).samples(2048, { seeds: [8675309, 314159] }))
+```
+
+```json expected
+{ "answer": "yes", "basis": "tested", "tested": 4096, "mismatches": 0 }
+```
+
+This runs Epson's program, so it needs `--allow oracle`.
+
+## 11. Claims: collecting evidence
+
+```js name=claim
+const conv = bin('epson:EPConvertManager').arch('arm64')
+const lib = bin('epson:ESCPLib').arch('arm64')
+const setting = key => v.out(code.call('CSettingManager::GetData', v.any, key), 2)
+
+const tone = conv.fn('ConvertFilterABWPGammaParameterValue')
+  .summarize(f => f.out(1), { inputs: { menu: v.field(v.arg(1), 0) } })
+
+report(claim('The gamma menu reaches the printer command')
+  .step('menu 1 becomes 220', tone.over({ menu: [1] }).one().pick('output'), { expect: 220 })
+  .step('220 goes to parameter 18', lib.fn('CESCPRABWPSetting::SetGamma')
+    .find(code.call('SetESCPRParameter', v.any, $.id, v.contains(setting('ABWPGamma'))))
+    .select(m => m.id.constant()).one(), { expect: 18 })
+  .missing('a real Epson print job with this command'))
+```
+
+```json expected
+{
+  "claim": "The gamma menu reaches the printer command",
+  "answer": "yes",
+  "strength": "static",
+  "steps": [
+    { "step": "menu 1 becomes 220", "answer": "yes", "basis": "static", "value": 220 },
+    { "step": "220 goes to parameter 18", "answer": "yes", "basis": "static", "value": 18 }
+  ],
+  "missing": ["a real Epson print job with this command"]
+}
+```
+
+A claim is as strong as its weakest step. Strongest to weakest:
+`proved`, `static`, `tested`, `observed`, `stated`.
+
+### Why should I believe it?
+
+```js name=why
+report(bin('epson:ESCPLib').arch('arm64').fn('CESCPRABWPSetting::SetGamma').strings().why())
+```
+
+```json expected
+{
+  "value": ["ABWPGamma"],
+  "basis": "static",
+  "files": [{ "path": ".../ESCPLib", "arch": "arm64", "sha256": "..." }],
+  "assumptions": ["A3"],
+  "warnings": []
+}
+```
+
+## 12. Parameters
+
+```js name=params
+const menu = param.choice('menu', [0, 1, 2, 3, 4], { value: 1, label: 'Menu position' })
+const tone = bin('epson:EPConvertManager').arch('arm64')
+  .fn('ConvertFilterABWPGammaParameterValue')
+  .summarize(f => f.out(1), { inputs: { menu: v.field(v.arg(1), 0) } })
+report(tone.over({ menu: [menu] }).one())
+```
+
+```json expected
+{ "menu": 1, "output": 220 }
+```
+
+```sh
+binq.py run my-script.js --param menu=3     # change it
+binq.py params my-script.js                 # list them as JSON, for a user interface
+```
+
+`param.slider(name, {min, max, step, value})`, `param.choice`, `param.toggle`,
+`param.text`, `param.file`. Wrong values stop with a clear message.
+
+## 13. Fragments: adding your own words
+
+```js name=fragment
+const epson = fragment('epson', {
+  setting: key => v.out(code.call('CSettingManager::GetData', v.any, key), 2),
+}).extend('Function', parts => ({
+  serializes: f => f
+    .find(code.call('SetESCPRParameter', v.any, $.id, v.contains(parts.setting($.key))))
+    .select(m => ({ id: m.id.constant(), key: m.key.string() })),
+}))
+
+const lib = bin('epson:ESCPLib').arch('arm64').use(epson)
+report(lib.fn('CESCPRABWPSetting::SetContrast').serializes().one())
+```
+
+```json expected
+{ "id": 26, "key": "ABWPContrast" }
+```
+
+`parts` are the pieces that can be swapped. A fragment for another driver reuses
+the method and changes one part:
+
+```js
+const other = epson.with({ setting: key => v.result(code.call('OtherManager::Get', v.any, key)) })
+```
+
+Put a fragment in its own file and use it with `require('./lib/epson.js')`.
+
+## 14. Live lambdas
+
+```js name=live
+const names = bin('epson:ESCPLib').arch('arm64').cls('CESCPRABWPSetting').fns('Set*')
+report(names.map(live(r => r.name.replace(/^.*::Set|\(\)$/g, '').toLowerCase())).sort())
+```
+
+```json expected
+["brightness", "circlex", "circley", "contrast", "gamma", "highlightpoint", "highlighttonality", "maxopticaldensity", "shadowtonality"]
+```
+
+Without `live`, the lambda runs once on a stand-in value and is recorded.
+With `live`, it runs on every real row. Live results are never cached.
+
+## 15. Byte layouts
+
+```js name=codec
+const level = codec.i32be({ min: -25, max: 25 })
+const setb = codec.command('q', 'setb', {
+  circleX: codec.i32be(), circleY: codec.i32be(),
+  gamma: codec.i32be({ choices: [160, 180, 200, 220, 240], value: 220 }),
+  brightness: level, contrast: level, shadow: level, highlight: level,
+  density: codec.i32be({ min: -50, max: 50 }),
+  highlightPoint: codec.i32be({ choices: [0, 1, 2], value: 0 }),
+})
+const bytes = setb.encode({ contrast: 10 })
+report({ size: bytes.length, hex: bytes.hex(), back: setb.decode(bytes).contrast, offsets: setb.offsets() })
+```
+
+```json expected
+{ "size": 46, "hex": "1b71240000007365746200000000...", "back": 10,
+  "offsets": { "circleX": 0, "circleY": 4, "gamma": 8, "brightness": 12, "contrast": 16,
+               "shadow": 20, "highlight": 24, "density": 28, "highlightPoint": 32 } }
+```
+
+### Two theories about the same bytes
+
+```js name=theories
+const level = codec.i32be({ min: -25, max: 25 })
+const ours = codec.command('q', 'setb', { circleX: codec.i32be(), circleY: codec.i32be(),
+  gamma: codec.i32be({ value: 220 }), brightness: level, contrast: level, shadow: level,
+  highlight: level, density: codec.i32be(), highlightPoint: codec.i32be() })
+const theirs = ours.variant(f => f.remove('contrast').replace('highlightPoint', codec.u64be()))
+
+report({ sameSize: ours.size === theirs.size, firstDifference: ours.diff(theirs),
+         test: ours.distinguish(theirs, { change: 'contrast', value: 10 }) })
+```
+
+```json expected
+{
+  "sameSize": true,
+  "firstDifference": { "byte": 16, "ours": "contrast", "theirs": "shadow" },
+  "test": { "bytes": "...", "underOurs": { "contrast": 10 }, "underTheirs": { "shadow": 10 } }
+}
+```
+
+`distinguish` names a test print whose result should differ between the theories.
+
+## 16. Editing a print job
+
+```js name=stream
+const job = stream.read('tests/fixtures/binq/neutral-header.escpr')
+report(job.commands().select(c => ({ name: c.name, at: c.offset })))
+```
+
+```json expected
+[ { "name": "q-setq", "at": 116 }, { "name": "q-seti", "at": 135 }, { "name": "j-setj", "at": 155 } ]
+```
+
+```js
+job.before('j-setj', setb.encode({ gamma: 220 }))   // returns a new job
+   .after('p-sttp', pageQuality.encode({ lut: 7, gamma: 220, plane: 3 }))
+   .preserve('raster')                              // fail if picture bytes change
+   .write('artifacts/out.escpr')                    // needs --allow-write artifacts
+```
+
+## 17. Talking to the printer
+
+Session steps happen **immediately**, in order.
+
+```js
+session('ipps://EPSON5ADBED.local.:631/ipp/print', p => {
+  report(p.status())
+})
+```
+
+```json expected
+{ "state": "idle", "reasons": "none", "alert": "idle" }
+```
+
+| Method | Needs |
+|---|---|
+| `p.status()`, `p.jobs()` | `--allow printer-status` |
+| `p.print(file, {media, confirm})` | `--allow print`, and `confirm` must return `true` |
+| `job.status()`, `job.until(test, {seconds})` | `--allow printer-status` |
+| `job.cancel()` | `--allow print` |
+
+## 18. Error messages
+
+| You write | binq says |
+|---|---|
+| `f.stings()` | `Function has no method 'stings'. Did you mean 'strings'?` |
+| `lib.fn('SetGama')` | `No function matches 'SetGama'. Closest: ...SetGamma()` |
+| `lib.fn('SetGamma')` | `'SetGamma' matches 4 functions. Add the class name: ...` |
+| `bin(x).fn('f')` on a file with two versions | `Choose a processor first: .arch('arm64') or .arch('x86_64')` |
+| `r => r.id + 1` | `'+' can't be recorded. Use .add(), or wrap the lambda in live().` |
+| `setb.encode({contrast: 80})` | `contrast = 80 is outside -25..25` |
+| `rows.one()` with 3 rows | `Expected 1 row, found 3: ...` |
+| `bin('/etc/hosts')` | `Reading /etc/hosts is not allowed. Use --allow-read` |
+| `code.cal('x')` | `code has no 'cal'. Did you mean 'call'?` |
+
+## 19. Reference
+
+### Binary
+`arch(name)` `archs()` `info()` `fn(name)` `fns(glob)` `cls(name)` `at(address)`
+`has(name)` `symbols(glob)` `imports(glob)` `exports(glob)` `strings(glob)`
+`data(nameOrAddress)` `use(fragment)`
+
+### Function
+`info()` `strings()` `calls(pattern?)` `find(pattern)` `never(pattern)`
+`neverNamed(pattern)` `always(pattern)` `summarize(effect, options)` `steps()`
+
+### Class
+`fn(name)` `fns(glob)` `vtable()`. **VTable:** `slot(offset)` `entries(count)`
+
+### Matches (also everything in Rows)
+`guard()` `guardedBy(pattern)` `resolve(vtable)`
+
+### Rows
+`select` `where` `map` `flatMap` `sort` `unique` `concat` `limit` `keyBy` `join`
+`one` `first` `count` `pick` `expect` `includes`
+
+### Value inside a lambda
+On code values: `constant()` `string()` `text()` `hex()` `is(pattern)` `get(pattern, hole)`
+On any value: `eq ne lt le gt ge` `add sub mul div mod` `and or xor shl shr not`
+`startsWith endsWith includes` `concat` `toText`
+
+### Data
+`array(type, {count | bytes | until})` `read(type)` `address()`
+
+### Summary
+`over(domain)` `paths()` `equals(summaryOrFormula)`
+
+### Every lazy part
+`run()` `why()` `plan()` `fingerprint()` `expect(value)`
+
+### Verdict
+`{ answer, basis, how?, why?, example? }`
