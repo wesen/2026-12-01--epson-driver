@@ -26,12 +26,16 @@ RelatedFiles:
       Note: Validates the ET-8550 PPD-to-command-manager selector analysis
     - Path: repo://tests/test_pic_driver_bridge_analysis.py
       Note: Fixture coverage for PIC bridge evidence boundaries
+    - Path: repo://tests/test_picctl_source.py
+      Note: Safety boundary checks for the standalone PIC probe
     - Path: repo://tools/escpage_s04.py
       Note: Offline encoder/decoder for the statically recovered S04 ColorControl frame
     - Path: repo://tools/escprctl.py
       Note: |-
         Inspects and patches only observed q-setq controls (commit c78ecce).
         Decodes structural p-setq records for future CMY differential evidence
+    - Path: repo://tools/picctl.c
+      Note: Dynamic PIC lifecycle probe with no printer-facing calls
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
       Note: Records Step 33 byte-level protocol results.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
@@ -46,12 +50,15 @@ RelatedFiles:
       Note: Reproducible selected q-setq setter trace from the installed ARM64 driver
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py
       Note: Read-only verifier for PIC-to-macOS print-session handoff
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/33-probe-pic-instance.sh
+      Note: Temporary compiler and runner for the lifecycle-only probe
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -326,6 +333,15 @@ accepts the PIC data plus `PMPrintSession`, `PMPageFormat`, and
 ticket inspector: compare the macOS print settings after setting one named PIC
 value, before running `rastertoescpII`. It still does not demonstrate a
 specific ET-8550 value or a final printer byte.
+
+The public PIC factory is now dynamically verified as a safe first step on
+this host. `tools/picctl.c`, invoked by `scripts/33-probe-pic-instance.sh`,
+loads PICCommon with `dlopen`, calls only `PIC_CreateInstance` with type zero,
+reports the opaque handle state, calls `PIC_DisposeInstance`, and exits. The
+installed framework returned success and produced a non-null implementation
+pointer. The probe has no printer-selection, setter, print-session, CUPS, or
+network API symbol. It demonstrates that a future inspector can host PIC
+directly; it does not inspect, alter, or submit any printer setting.
 
 ### Dynamic, non-printing Print Layout capability query
 

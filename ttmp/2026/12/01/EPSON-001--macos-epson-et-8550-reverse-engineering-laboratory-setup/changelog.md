@@ -558,3 +558,12 @@ Map PIC per-setting ticket conversion contract
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md — Documents the ticket-inspector observation point
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — Verifier now checks the per-setting Cacao ticket conversion contract
+
+## 2026-12-01
+
+Probe standalone PIC lifecycle safely
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/picctl.c — Minimal direct PIC factory/disposal harness
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/33-probe-pic-instance.sh — Reproducible temporary-build runner

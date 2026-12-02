@@ -4296,3 +4296,37 @@ printer-language value.
   inspect `pic3_per_setting_ticket_contract`.
 - Run `uv run pytest tests/test_pic_driver_bridge_analysis.py` from the repo
   root.
+
+## Step 70: Dynamically initialize and dispose PIC without a print context
+
+Built the smallest direct dynamic probe of the public PIC ABI. Its purpose is
+to prove the framework can be hosted from a standalone local CLI before trying
+to inspect a ticket or resolve a printer.
+
+### What I did
+
+- Recovered the arm64 ABI of `PIC_CreateInstance` and `PIC_DisposeInstance`:
+  the public handle owns an opaque implementation pointer and the factory's
+  second argument is a `long` instance type.
+- Added `tools/picctl.c` and the temporary-build runner
+  `scripts/33-probe-pic-instance.sh`. The source permits only `dlopen`,
+  `PIC_CreateInstance`, and `PIC_DisposeInstance`; source tests reject printer
+  selection, PIC data setters, driver synchronization, CUPS, sockets, and
+  network calls.
+- The live run printed
+  `{"ok":true,"operation":"create-dispose","create_status":0,`
+  `"instance_kind":1,"instance_impl_present":true}`. It compiled below a
+  temporary directory and removed the binary afterward.
+
+### Evidence boundary
+
+- Creating a PIC instance may load Epson framework code, but it does not
+  select the ET-8550, create a macOS print session, modify a setting, invoke
+  a filter, or contact a printer. The probe does not expose a claim about a
+  ticket value or ESC/P-R command.
+
+### Review
+
+- Run `zsh scripts/33-probe-pic-instance.sh` from the ticket root.
+- Run `uv run pytest tests/test_picctl_source.py
+  tests/test_pic_driver_bridge_analysis.py` from the repository root.
