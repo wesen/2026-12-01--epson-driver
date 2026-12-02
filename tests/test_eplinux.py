@@ -197,3 +197,4 @@ def test_driver_adjustment_is_validated_and_added_to_linux_plan(tmp_path, monkey
     result = json.loads(capsys.readouterr().out)
     assert result["settings"]["Brightness"] == "10"
     assert "Brightness=10" in result["lp_args"]
+    assert "offline captures" in result["driver_adjustment_evidence"]

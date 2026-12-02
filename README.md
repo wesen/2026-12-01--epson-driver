@@ -187,6 +187,10 @@ For a Linux Epson PPD, `plan` and `submit` accept `--driver-brightness`,
 driver options and are separate from the local `render` adjustments. The
 selected PPD must advertise the values, and their equivalence to Print Layout
 controls remains unverified.
+For the pinned ET-8550 ESC/P-R2 driver, prior offline differential captures
+also map these three options to signed `q-setq` fields. The selected queue's
+driver and Print Layout appearance are not verified by that evidence; see the
+[control record map](ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md).
 
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`

@@ -270,6 +270,10 @@ def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) ->
     return {"queue": queue, "input": str(input_file), "settings": selected, "lp_args": lp_args,
             "submission": "not submitted (dry run)", "ppd": str(ppd) if ppd else None,
             "constraint_check": "explicit settings only; queue defaults are not checked",
+            "driver_adjustment_evidence": (
+                "Pinned ET-8550 ESC/P-R2 offline captures map these controls to signed q-setq bytes; "
+                "this plan does not verify the selected queue uses that driver or matches Print Layout"
+                if any(name in selected for name in ("Brightness", "Contrast", "Saturation")) else None),
             "paper_geometry": paper_geometry(ppd, selected["PageSize"]) if ppd and "PageSize" in selected else None}
 
 

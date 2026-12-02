@@ -6524,3 +6524,65 @@ Run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-
 
 The script checks source signatures, not execution order or semantic
 equivalence; the `SetupJobAttrib(&jobAttr)` call is separately verified.
+
+## Step 97: Reconcile Linux adjustment wire evidence
+
+### Prompt Context
+
+The active objective is a Linux CLI using the reverse-engineered findings.
+Step 96 traced driver inputs; this step checks existing protocol evidence.
+
+### What I did
+
+- Re-read the control record map and its offline ET-8550 Linux-filter
+  differential captures, and connected that evidence to portable plans.
+- Added a qualified evidence note to plans selecting driver brightness,
+  contrast, or saturation; updated the README and regression test.
+
+### Why
+
+Step 96 correctly described the source trace's limit, but its future-work
+wording overlooked earlier controlled captures already mapping these fields.
+
+### What worked
+
+The existing capture records show independent +25 changes in q-setq brightness,
+contrast and saturation bytes, and a -25 brightness change encoded as `e7`.
+The map also records a patched contrast stream matching its independent capture.
+
+### What didn't work
+
+These offline results do not prove the selected CUPS queue uses the pinned
+driver, establish visual equivalence to Print Layout, or verify physical output.
+
+### What I learned
+
+The Linux adjustment input path has both source and controlled wire evidence;
+the earlier diary's implication that the wire representation was wholly unknown
+was too broad. The downstream color effect remains unproven.
+
+### What was tricky to build
+
+The evidence applies to a particular pinned ET-8550 driver and captured ticket,
+not arbitrary PPDs or all queue configurations.
+
+### What warrants a second pair of eyes
+
+Compare Print Layout's adjustment output and Linux driver output on physical
+prints and capture other ticket combinations.
+
+### What should be done in the future
+
+Integrate additional observed protocol fields into the Linux workflow while
+keeping raw stream generation and physical output evidence distinct.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`;
+compare the plan note to the offline capture section of the control record map.
+
+### Technical details
+
+The recorded neutral Linux stream has a nine-byte `q-setq` payload; bytes 3,
+4 and 5 encode brightness, contrast and saturation as signed bytes in the
+controlled captures. The portable plan itself does not generate those bytes.

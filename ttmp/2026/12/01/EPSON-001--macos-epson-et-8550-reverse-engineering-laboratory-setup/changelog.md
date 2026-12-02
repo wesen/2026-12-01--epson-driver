@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Reconciled earlier Linux `q-setq` differential captures with driver adjustment
+plans and corrected the diary's evidence boundary; see Step 97.
+
+## 2026-12-01
+
 Traced Linux Epson adjustment values from CUPS through job attributes into
 the driver library; see diary Step 96 and script 37.
 
