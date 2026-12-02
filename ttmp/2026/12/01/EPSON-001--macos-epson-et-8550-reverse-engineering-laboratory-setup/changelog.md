@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Corrected native IPP submission history in the protocol map and recorded the
+unresolved macOS quality/ABW command ordering; see diary Step 109.
+
+## 2026-12-01
+
 Saved Epson grayscale reference samples and measured the portable conversion's
 one-level differences; see diary Step 108.
 

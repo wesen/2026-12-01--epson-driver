@@ -7247,3 +7247,68 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epl_grayscale_refe
 
 The fixture comes from the local `GetAppliedGrayScale` query, not from a
 printer job. No device or queue was contacted.
+
+## Step 109: Audit native command ordering and correct transport record
+
+### Prompt Context
+
+The user wants native ESC/P-R2 from Linux as close as possible to the Mac.
+This step investigates command order and reconciles physical transport evidence.
+
+### What I did
+
+- Inspected installed ESCPLib symbols for page start, quality and ABW senders.
+- Searched ARM64 disassembly for direct calls to the quality and ABW senders;
+  none were found by that search, so their relative order remains unproven.
+- Corrected the control map's stale statement that no native streams were sent.
+  Diary Steps 35–36 document actual direct IPP submission and device status.
+
+### Why
+
+Inserting recovered records into a Linux stream requires the right command
+context and order. Accurate physical transport history is equally necessary
+to distinguish printer acceptance from unverified visual output.
+
+### What worked
+
+The ET-8550 selected command family has separate page-start, print-quality,
+page-quality and ABW sender symbols. The map now correctly records that native
+neutral and contrast streams reached printer-side processing.
+
+### What didn't work
+
+The direct-call search did not reveal callers of the latter two senders; it
+cannot establish virtual dispatch, execution ordering or emitted bytes.
+
+### What I learned
+
+The stale map contradicted the detailed diary. The neutral submission was
+followed by printer idle, but page appearance and control effects were not
+verified. Neither fact warrants claiming complete Mac protocol parity.
+
+### What was tricky to build
+
+No direct named call in disassembly does not mean the sender is unused; C++
+virtual or other indirect calls are plausible and require further tracing.
+
+### What warrants a second pair of eyes
+
+Trace vtables and the actual command-manager call chain, then compare with a
+complete captured macOS stream before synthesizing records.
+
+### What should be done in the future
+
+Recover page-quality and ABW record order and defaults, then verify complete
+jobs without disturbing the still-outstanding CUPS job 2944.
+
+### Code review instructions
+
+Compare the map's scope paragraph with diary Steps 35–36 and the retained IPP
+evidence. No new print job was sent.
+
+### Technical details
+
+`llvm-nm --demangle` identified `SendPageStartCommand`,
+`SendPrintQualityCommand`, `SendPageQualityCommand` and
+`SendABWPSettingCommand`. A filtered `llvm-objdump --arch=arm64 --disassemble
+--demangle` search found no direct `bl` naming the last two.

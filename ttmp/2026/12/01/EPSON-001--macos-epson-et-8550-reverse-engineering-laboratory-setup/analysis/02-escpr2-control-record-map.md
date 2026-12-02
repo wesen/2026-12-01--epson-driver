@@ -101,8 +101,11 @@ The installed Epson macOS binary is the evidence source for the selected
 ET-8550 CMY serializer. An offline native capture proves the Linux driver's
 concrete `q-setq` encoding for brightness, contrast, and saturation. It does
 not prove that every field's numeric meaning is identical to the macOS Print
-Layout PPD, nor has any of these native streams been sent to the physical
-printer.
+Layout PPD. Linux-generated native streams were submitted directly over IPP:
+the neutral baseline entered printer-side processing and the printer later
+returned to idle; the contrast variant also entered processing. These status
+observations do not establish the appearance or correctness of a physical page.
+See diary Steps 35–36 for the exact evidence and limitations.
 
 ## Framing
 
