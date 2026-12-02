@@ -2,6 +2,7 @@
 """binq: ask questions about compiled programs with JavaScript.
 
   binq.py run SCRIPT.js      run a script and print its reports as JSON
+  binq.py plan SCRIPT.js     show what a script would ask, without running it
   binq.py params SCRIPT.js   list the script's parameters as JSON
   binq.py guide GUIDE.md     run the examples in the guide (--write updates results)
 """
@@ -35,7 +36,7 @@ def child(args):
     params = dict(p.partition('=')[::2] for p in args.param)
     quiet = args.command == 'params'
     host = Host(args.script, params, args.allow, args.allow_read, args.allow_write, out=(lambda s: None) if quiet else (lambda s: print(s, flush=True)),
-                list_params=quiet, swaps=dict(p.partition('=')[::2] for p in args.swap))
+                list_params=quiet, plan_only=args.command == 'plan', swaps=dict(p.partition('=')[::2] for p in args.swap))
     problem = host.execute(Path(args.script).read_text(), Path(args.script).name)
     for line in host.logs: print(line, file=sys.stderr)
     if quiet:
@@ -129,7 +130,7 @@ def main(argv=None):
     if inside: argv.remove('--child')
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    for name in ('run', 'params'):
+    for name in ('run', 'plan', 'params'):
         p = sub.add_parser(name)
         p.add_argument('script')
         options(p)

@@ -173,6 +173,7 @@ class Flow:
                     break
             blocks[s] = b
         for b in blocks.values():
+            b.succs = [t for t in b.succs if t in blocks]        # the rest could not be read, which is already noted
             for t in dict.fromkeys(b.succs):
                 blocks[t].preds.append(b.start)
         self.blocks = blocks

@@ -19,7 +19,7 @@ MEMORY = 256 * 1024 * 1024
 
 
 class Host:
-    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None):
+    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None, plan_only=False):
         self.script = Path(script).resolve() if script else None
         self.params, self.allow, self.out = dict(params or {}), set(allow), out
         self.swaps = {name: Path(path).resolve() for name, path in (swaps or {}).items()}
@@ -28,7 +28,7 @@ class Host:
         self.read_roots = [Path(p).resolve() for p in [*epson.READ_ROOTS, *read, *self.swaps.values()]]
         self.write_roots = [Path(p).resolve() for p in write]
         self.reports, self.declared, self.logs, self.evidence = [], [], [], []
-        self.list_params = list_params
+        self.list_params, self.plan_only = list_params, plan_only
         self.engine = Engine(self)
 
     # --- permissions -------------------------------------------------------------------
@@ -70,6 +70,7 @@ class Host:
         return small(reply['value'])
 
     def do_run(self, r):
+        if self.plan_only: raise BinqError('This script needs a result before it is finished, so its plan cannot be shown without running it.')
         # a live lambda may run another plan while this one is running
         outer = {k: getattr(self.engine, k, None) for k in ('nodes', 'keys', 'stack', 'bound')}
         self.engine.bound = {}
@@ -87,6 +88,10 @@ class Host:
         return hashlib.sha256(json.dumps([VERSION, key]).encode()).hexdigest()
 
     def do_report(self, r):
+        if self.plan_only:
+            self.reports.append(r['plan'])
+            self.out('\n'.join(outline(r['plan'])))
+            return None
         value = self.do_run(r)
         self.reports.append(value)
         self.out(json.dumps(value, indent=2, ensure_ascii=False))
@@ -132,6 +137,7 @@ class Host:
         return {'path': str(path), 'text': path.read_text()}
 
     def do_write(self, r):
+        if self.plan_only: raise BinqError('Nothing is written while showing a plan.')
         path = self.may_write(r['path'])
         self.engine.nodes, self.engine.keys = r['plan']['nodes'], {}
         from .engine import Evidence
@@ -145,6 +151,7 @@ class Host:
     def do_session(self, r):
         from . import printer
         what = r['what']
+        if self.plan_only: raise BinqError('The printer is not used while showing a plan.')
         if what == 'sleep':
             time.sleep(min(10, max(0, r['seconds'])))
             return None
@@ -199,6 +206,39 @@ def first_line(stack):
         if line > 0: return None if before in ('get', 'set', 'toPrimitive', 'iterator') else line
         before = m.group(1)
     return None
+
+
+def outline(plan):
+    """A plan as indented text. A part used twice is shown once."""
+    lines, seen = [], set()
+
+    def short(a):
+        text = json.dumps(a['v'], ensure_ascii=False) if a['k'] in ('lit', 'pattern') else ''
+        return text if len(text) <= 100 else text[:97] + '...'
+
+    def show(label, a, depth):
+        pad, k = '  ' * depth + (label + ': ' if label else ''), a['k']
+        if k == 'ref':
+            n = plan['nodes'][a['id']]
+            again = a['id'] in seen and n['args']
+            lines.append(f"{pad}{n['op']} #{a['id']}" + (' (see above)' if again else ''))
+            if again: return
+            seen.add(a['id'])
+            for name, x in n['args'].items():
+                if not (x['k'] == 'lit' and x['v'] is None): show(name, x, depth + 1)
+        elif k in ('arr', 'obj'):
+            items = list(enumerate(a['v'])) if k == 'arr' else list(a['v'].items())
+            lines.append(pad + (('list' if items else '[]') if k == 'arr' else ('table' if items else '{}')))
+            for name, x in items: show(str(name), x, depth + 1)
+        elif k == 'lambda':
+            lines.append(f"{pad}recorded lambda {a['id']}")
+            show('', a['body'], depth + 1)
+        elif k == 'live':
+            lines.append(pad + 'live lambda')
+        else:
+            lines.append(pad + (short(a) or k))
+    show('', plan['root'], 0)
+    return lines
 
 
 def big(v):

@@ -56,8 +56,8 @@ class Lifter:
         if m in ('cbz', 'cbnz'): return 'branch', ops[1].imm
         if m in ('tbz', 'tbnz'): return 'branch', ops[2].imm
         if m == 'bl': return 'call', ops[0].imm
-        if m in ('blr', 'blraa', 'blraaz'): return 'icall', None
-        if m in ('br', 'braa', 'braaz'): return 'ijump', None
+        if m in ('blr', 'blraa', 'blraaz', 'blrab', 'blrabz'): return 'icall', None
+        if m in ('br', 'braa', 'braaz', 'brab', 'brabz'): return 'ijump', None
         if m in ('ret', 'retab', 'retaa'): return 'ret', None
         if m in ('brk', 'udf', 'hlt'): return 'stop', None
         return 'next', None

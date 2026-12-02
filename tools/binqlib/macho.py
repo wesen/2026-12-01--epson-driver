@@ -12,6 +12,7 @@ from pathlib import Path
 
 import lief
 
+from . import chained
 from .errors import BinqError, closest
 
 lief.logging.disable()
@@ -91,12 +92,26 @@ class MachFile:
 class Binary:
     def __init__(self, file, arch, image):
         self.file, self.arch, self.image = file, arch, image
-        if image.has_dyld_chained_fixups:
-            raise BinqError(f'{file.path.name} uses chained pointers, which binq does not read yet')
         self.sections = [(s.virtual_address, s.virtual_address + s.size, s.name, s.segment_name, s) for s in image.sections]
         self.segments = [(s.virtual_address, s.virtual_address + s.virtual_size, s.name, bytes(s.content)) for s in image.segments
                          if s.virtual_size]
+        self.chained_addresses, self.chained_imports = {}, {}
+        if image.has_dyld_chained_fixups: self._unpack_pointers()
         self.flow_cache, self.notes = {}, {}
+
+    def _unpack_pointers(self):
+        """Put real addresses into our copy, as the system does when the program starts."""
+        image, data = self.image, self.file.path.read_bytes()
+        base = image.fat_offset
+        fixups = image.dyld_chained_fixups
+        table = data[base + fixups.data_offset:base + fixups.data_offset + fixups.data_size]
+        raw = [(s.virtual_address, bytearray(data[base + s.file_offset:base + s.file_offset + s.file_size])) for s in image.segments]
+        self.chained_addresses, self.chained_imports = chained.read(table, raw, image.imagebase)
+        for slot, target in [*self.chained_addresses.items(), *((slot, 0) for slot in self.chained_imports)]:
+            start, content = next((a, c) for a, c in raw if a <= slot < a + len(c))
+            struct.pack_into('<Q', content, slot - start, target & (1 << 64) - 1)
+        self.segments = [(s.virtual_address, s.virtual_address + s.virtual_size, s.name, bytes(c))
+                         for s, (_, c) in zip(image.segments, raw) if s.virtual_size]
 
     # --- bytes -------------------------------------------------------------
     def read(self, address, size):
@@ -218,13 +233,14 @@ class Binary:
         """address of a pointer slot -> imported name."""
         out = {}
         names = []
-        for b in self.image.bindings:
-            if b.has_symbol:
-                names.append((b.address, b.symbol.name))
+        if self.image.has_dyld_chained_fixups:
+            names += [(slot, name) for slot, (name, _) in self.chained_imports.items()]
+        else:
+            names += [(b.address, b.symbol.name) for b in self.image.bindings if b.has_symbol]
         table = self._indirect()
         for start, end, name, seg, sec in self.sections:
             kind = sec.type.value
-            if kind in (6, 7):     # pointer slots to other libraries
+            if kind in (6, 7) and not self.image.has_dyld_chained_fixups:     # pointer slots to other libraries
                 for i in range((end - start) // 8):
                     index = sec.reserved1 + i
                     if index < len(table) and table[index]:
@@ -232,8 +248,10 @@ class Binary:
         readable = demangle(n for _, n in names)
         for (address, raw), name in zip(names, readable):
             out[address] = name[1:] if name.startswith('_') and not raw.startswith('__Z') else name
+        for slot, (_, addend) in self.chained_imports.items():
+            if addend: out[slot] += f'+{addend}'
         # a pointer slot may also refer to something defined right here
-        return {a: n for a, n in out.items()}
+        return out
 
     def _indirect(self):
         dynamic = self.image.dynamic_symbol_command

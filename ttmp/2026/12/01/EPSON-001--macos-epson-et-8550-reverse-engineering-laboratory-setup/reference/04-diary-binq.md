@@ -108,3 +108,80 @@ Start with `outside()` and `State.store()` in `tools/binqlib/state.py`, then run
 ### Technical details
 
 A13 now says only: an index stays inside its array.
+
+## Step B2: Read chained pointers, test Epson's program, show plans
+
+binq can now read programs that use chained pointers. Two smaller gaps are closed
+too.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Close the gaps listed in spec section 16.
+
+**Inferred user intent:** Friends can try binq on their own programs.
+
+### What I did
+
+- Added `tools/binqlib/chained.py`. It reads pointer formats 1, 2, 6 and 12, the
+  only ones found in this Mac's apps and commands. Others still give an error.
+- Added `tests/test_binq_chained.py`, which compares with Apple's `dyld_info`.
+- Added `tests/test_binq_oracle.py` for scripts 31, 40 and 49–52. It runs only with
+  `BINQ_ORACLE=1`, because it starts Epson's program.
+- Added `binq.py plan`, which shows what a script would ask without running it.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Almost all of macOS's own commands use chained pointers.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Pointers in macOS commands, 1,821 program versions | All 4 differences came from my check (see below) |
+| Pointers in 11 chosen programs, 16 versions | 279,518 pointers, 0 different |
+| README example without the special build option | Right answer |
+| Functions of `ls`, `ssh` and `file` | None failed |
+| Tests that run Epson's program | 7 passed |
+| Full suite | 482 passed, 7 skipped |
+
+### What didn't work
+
+- Four macOS commands seemed to differ. They hold an arm64 and an arm64e version,
+  and I compared one with the other. A corrected check found no difference in those
+  four. I did not repeat the run on all 1,821.
+- `/bin/ls` (Intel) crashed the analysis when a branch led to unreadable code. Fixed.
+- I expected script 40's setting to stick. Epson's engine answers color type 0 even
+  when 2 was chosen: both its answers are identical. Python gets the same.
+- Only 12 of the 31 scripts can show a plan. The others need a result midway.
+
+### What I learned
+
+LIEF's targets for arm64e pointers can't be used as they are. They still contain
+other bits, as in `0x2000049f3`.
+
+### What was tricky to build
+
+Each pointer format packs its bits differently. Comparing with Apple's tool found
+no mistake in them.
+
+### What warrants a second pair of eyes
+
+If a file holds both arm64 and arm64e, binq uses the first of the two.
+
+### What should be done in the future
+
+Script 31's paper question still fails, in Python too.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_binq_chained.py tests/test_binq_plan.py`.
+
+### Technical details
+
+Epson's settings questions ran a few times during this work. They name a print
+queue, `EPSON_ET_8550_Series`, which an earlier check did not find on this Mac. No
+print job was sent.
