@@ -120,7 +120,8 @@ class Explorer:
             insn = flow.decode(path.pc) if flow.inside(path.pc) else None
             if insn is None:
                 return self._cut(path, f'code at {path.pc:#x} could not be read')
-            s.addr = insn.address
+            turns = sum(path.turns.values())        # the second time round a loop is another moment
+            s.addr = (insn.address, turns) if turns else insn.address
             kind, target = self.lift.flow(insn)
             nxt = insn.address + insn.size
             if kind == 'next':
@@ -163,6 +164,7 @@ class Explorer:
             elif kind == 'ijump':
                 where = rewrite(self.lift.target(insn, s), lambda e: path.subst.get(e))
                 if where.is_const and flow.inside(where.value):
+                    if where.value <= insn.address: path.turns[insn.address] = path.turns.get(insn.address, 0) + 1
                     path.pc = where.value
                     continue
                 if flow._looks_like_table(where):
@@ -174,6 +176,7 @@ class Explorer:
                             other = path.fork()
                             self._learn(other, make('eq', 1, index, const(k, index.w)))
                             other.pc = t
+                            if t <= insn.address: other.turns[insn.address] = other.turns.get(insn.address, 0) + 1
                             todo.append(other)
                     return
                 if self._call(path, insn, where, tail=True): return

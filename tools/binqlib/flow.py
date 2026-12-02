@@ -241,7 +241,7 @@ class Flow:
 
     @staticmethod
     def _same(a, b):
-        return (a.mem is b.mem and a.regs == b.regs and a.stack == b.stack and a.regions == b.regions and a.flags == b.flags
+        return (a.mem is b.mem and a.local is b.local and a.regs == b.regs and a.stack == b.stack and a.regions == b.regions and a.flags == b.flags
                 and a.escaped == b.escaped and a.heap == b.heap)
 
     def _enter(self, b):
@@ -311,6 +311,9 @@ class Flow:
         if (b, ('m',)) in self.phis or any(x.mem is not s.mem for x in states):
             self.phis.add((b, ('m',)))
             s.mem = leaf('mem', 0, 'phi', b)
+        if (b, ('l',)) in self.phis or any(x.local is not s.local for x in states):
+            self.phis.add((b, ('l',)))
+            s.local = leaf('mem', 0, 'phi', b)
         s.heap = {a: v for a, v in s.heap.items() if all(x.heap.get(a) is v for x in states)}
         if any(x.flags != s.flags for x in states) or (b, ('f',)) in self.phis:
             self.phis.add((b, ('f',)))
@@ -328,13 +331,15 @@ class Flow:
             return [x.load_stack(loc[1], loc[2] * 8) for x in states]
         if loc[0] == 'm':
             return [x.mem for x in states]
+        if loc[0] == 'l':
+            return [x.local for x in states]
         return None
 
     def _trivial(self, phi):
         b, loc = phi
         values = self._inputs(b, loc)
         if values is None: return False
-        me = leaf('mem', 0, 'phi', b) if loc[0] == 'm' else leaf('phi', values[0].w, b, loc)
+        me = leaf('mem', 0, 'phi', b) if loc[0] in 'ml' else leaf('phi', values[0].w, b, loc)
         return len({v for v in values if v is not me}) <= 1
 
     def phi_options(self, e):

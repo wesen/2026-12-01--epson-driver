@@ -5,7 +5,7 @@ import capstone
 from capstone import arm64 as A
 
 from .state import condition
-from .values import const, extract, leaf, make, mask, resize
+from .values import SP0, const, extract, leaf, make, mask, resize
 
 CONDS = {'eq': 'eq', 'ne': 'ne', 'hs': 'uge', 'cs': 'uge', 'lo': 'ult', 'cc': 'ult', 'hi': 'ugt', 'ls': 'ule', 'ge': 'sge',
          'lt': 'slt', 'gt': 'sgt', 'le': 'sle', 'mi': 'neg', 'pl': 'pos', 'vs': 'ovf', 'vc': 'novf'}
@@ -160,7 +160,6 @@ class Lifter:
     # --- instructions ---------------------------------------------------------------
     def step(self, insn, s):
         """Apply one non-control instruction. Returns a store (addr, value, w) list."""
-        s.addr = insn.address
         m, ops = insn.mnemonic, insn.operands
         handler = getattr(self, 'op_' + m.replace('.', '_'), None)
         if handler is not None:
@@ -212,7 +211,10 @@ class Lifter:
 
     def give_up(self, insn, s):
         """Unknown instruction: forget everything it may change."""
-        _, written = insn.regs_access()
+        read, written = insn.regs_access()
+        for r in read:              # an address of a local variable may live on in a value we can't follow
+            name, w = reg_name(insn, r)
+            if name and name in s.regs and s.regs[name] is not SP0: s.give_away(s.regs[name])
         memory = False
         for op in insn.operands:
             if op.type == A.ARM64_OP_MEM:

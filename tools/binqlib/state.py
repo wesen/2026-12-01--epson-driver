@@ -2,13 +2,52 @@
 from __future__ import annotations
 
 from .ctypes_ import write_sizes
-from .values import (E, FALSE, SP0, TRUE, const, extract, leaf, make, mask, resize, signed, stack_offset, walk)
+from .values import (E, FALSE, LEAVES, SP0, TRUE, children, const, extract, leaf, make, mask, resize, signed, stack_offset, walk)
 
 ARM_ARGS = [f'x{i}' for i in range(8)]
 X86_ARGS = ['rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9']
 ARM_SAVED = {f'x{i}' for i in range(19, 30)} | {'sp', 'x18'}
 X86_SAVED = {'rbx', 'rbp', 'rsp', 'r12', 'r13', 'r14', 'r15'}
 NOT1 = lambda c: make('not', 1, c)
+
+
+def outside(e):
+    """True if this address cannot point to a local variable of the running function.
+
+    The function's own variables did not exist before it started. So its
+    arguments, fixed addresses and memory read before it changed anything
+    cannot point to them.
+    """
+    if e.op in ('const', 'import', 'fn'): return True
+    if e.op == 'reg': return e is not SP0
+    if e.op == 'load': return e.args[1].args[0] == 'start'
+    if e.op == 'stack0': return e.args[0] >= 0          # handed over by the caller
+    if e.op == 'ite': return outside(e.args[1]) and outside(e.args[2])
+    if e.op in ('add', 'sub', 'and', 'or'):             # a base and perhaps an index
+        bases = [a for a in e.args if not a.is_const and a.op not in INDEX]
+        return bool(bases) and all(outside(a) for a in bases)
+    return False
+
+
+def local_base(e):
+    """Where a local array starts, if this is the address of one of its items.
+
+    None means that the address is not made from the stack pointer.
+    ANYWHERE means that it is, but in a way that hides the start.
+    """
+    if e is SP0: return 0
+    if e.op in LEAVES: return None
+    if e.op not in ('add', 'or'): return ANYWHERE if any(local_base(a) is not None for a in children(e)) else None
+    a, b = e.args
+    if b.is_const:
+        inner = local_base(a)
+        return inner if inner in (None, ANYWHERE) or e.op == 'or' else inner + signed(b.value, 64)
+    found = [x for x in map(local_base, (a, b)) if x is not None]
+    return None if not found else found[0] if len(found) == 1 else ANYWHERE
+
+
+ANYWHERE = -1 << 20
+INDEX = ('mul', 'shl', 'lshr', 'ashr', 'zext', 'sext', 'udiv', 'sdiv')
 
 
 class Convention:
@@ -38,6 +77,7 @@ class State:
         self.regions = ()     # (start, end, callkey, arg): stack memory a call may have filled
         self.heap = {}        # address E -> value, recent writes through pointers
         self.mem = leaf('mem', 0, 'start')
+        self.local = self.mem        # version of the local variables whose address was given away
         self.flags = None
         self.addr = 0         # current instruction
         self.escaped = frozenset()   # stack addresses that calls may have kept
@@ -80,7 +120,11 @@ class State:
         hit = self.heap.get(addr)
         if hit is not None and hit.w >= w:
             return resize(hit, w)
-        return self.name(leaf('load', w, addr, self.mem))
+        if local_base(addr) is not None: return self.unknown(w, 'an item of a local array')
+        mem = self.mem
+        if self.escaped and not outside(addr):      # it may read a local variable, which can change without a write to other memory
+            mem = leaf('mem', 0, 'local', self.mem, self.local)
+        return self.name(leaf('load', w, addr, mem))
 
     def load_fixed(self, address, w):
         b = self.binary
@@ -111,6 +155,8 @@ class State:
                         take = min(stop, end) - pos
                         if arg == 'phi':
                             found = (leaf('phi', take * 8, key, ('s', pos, take)), take)
+                        elif arg == 'lost':
+                            found = (leaf('unknown', take * 8, 'a write through a pointer may have changed it', key, pos), take)
                         else:
                             found = (self.name(leaf('out', take * 8, key, arg, pos - origin)), take)
                         break
@@ -137,7 +183,18 @@ class State:
             self.give_away(value)
         if off is not None:
             self.store_stack(off, value)
+            if any(o <= off < self.extent(o) for o in self.escaped):
+                self.local = leaf('mem', 0, 'store', self.addr)
+                self.heap = {a: v for a, v in self.heap.items() if outside(a)}
             return
+        base = local_base(addr)
+        if base is not None:            # an item of a local array: any of its bytes may change
+            self.fill_region(base, 0 if base == ANYWHERE else self.extent(base), self.addr, 'lost')
+            self.local = leaf('mem', 0, 'store', self.addr)
+            self.heap = {a: v for a, v in self.heap.items() if outside(a)}
+            return
+        if self.escaped and not outside(addr):
+            for o in sorted(self.escaped): self.fill_region(o, self.extent(o), self.addr, 'lost')
         base, at = self._parts(addr)
         end, heap = at + w // 8, {}
         for a, v in self.heap.items():
@@ -236,7 +293,7 @@ class State:
                 self.regs[reg] = leaf('unknown', 128, 'register changed by call', key, reg)
         self.regs[conv.ret] = self.name(leaf('result', 64, key))
         self.heap = {}
-        self.mem = leaf('mem', 0, 'call', key)
+        self.mem = self.local = leaf('mem', 0, 'call', key)
         self.flags = None
 
     def fill_region(self, start, end, key, arg):
@@ -260,7 +317,8 @@ class State:
 
     def havoc_memory(self, why):
         self.heap = {}
-        self.mem = leaf('mem', 0, why, self.addr)
+        self.mem = self.local = leaf('mem', 0, why, self.addr)
+        self.regions = tuple((start, end, self.addr, 'lost', start) for start, end, *_ in self.regions)
         for off, value in list(self.stack.items()):
             self.stack[off] = leaf('unknown', value.w, why, self.addr, off)
 

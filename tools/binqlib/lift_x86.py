@@ -4,7 +4,7 @@ from __future__ import annotations
 import capstone
 from capstone import x86 as X
 
-from .values import const, extract, leaf, make, mask, resize
+from .values import SP0, const, extract, leaf, make, mask, resize
 
 CONDS = {'e': 'eq', 'z': 'eq', 'ne': 'ne', 'nz': 'ne', 'b': 'ult', 'c': 'ult', 'nae': 'ult', 'ae': 'uge', 'nb': 'uge', 'nc': 'uge',
          'a': 'ugt', 'nbe': 'ugt', 'be': 'ule', 'na': 'ule', 'l': 'slt', 'nge': 'slt', 'ge': 'sge', 'nl': 'sge', 'g': 'sgt', 'nle': 'sgt',
@@ -112,7 +112,6 @@ class Lifter:
         return ()
 
     def step(self, insn, s):
-        s.addr = insn.address
         m, ops = insn.mnemonic, insn.operands
         if insn.prefix[0] in (0xf2, 0xf3, 0xf0) and m.split()[0] in ('rep', 'repe', 'repne', 'lock'):
             stores = self.block(insn, s)
@@ -161,7 +160,10 @@ class Lifter:
         Capstone does not reliably say that a memory operand is written, so a
         memory operand in first place counts as written unless listed here.
         """
-        _, written = insn.regs_access()
+        read, written = insn.regs_access()
+        for r in read:              # an address of a local variable may live on in a value we can't follow
+            p = self.place(insn, r)
+            if p and p[0] in s.regs and s.regs[p[0]] is not SP0: s.give_away(s.regs[p[0]])
         name = insn.mnemonic.split()[-1]
         mems = [o for o in insn.operands if o.type == X.X86_OP_MEM]
         string = name.startswith(STRING) and (not insn.operands or len(mems) == 2 or name[:3] in ('ins', 'sto', 'out', 'lod', 'sca'))

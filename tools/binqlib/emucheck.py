@@ -169,6 +169,7 @@ def run(arch, insns, rounds=4, seed=1):
                 continue
             s = Numbers(conv, start, vec, memory, DATA)
             s.flags = ('nzcv', flags >> 28) if arch == 'arm64' else ('bits', flags)
+            s.addr = insn.address
             lift.step(insn, s)
             problems, fuzzy = [], s.forgot
             for group, table in ((regs, regs), (vectors, vectors)):
