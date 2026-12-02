@@ -3530,3 +3530,55 @@ captures, or controlled printer observations.
 
 - Run `uv run pytest tests/test_epson_native.py tests/test_escprctl.py`.
 - Run `uv run python tools/escprctl.py --input artifacts/linux-escpr2-baseline/20261201-02/output.escpr inspect-page`; it should print `[]`.
+
+## Step 46: Expose installed Epson ticket-schema mappings in the CLI
+
+Added a read-only view of the macOS driver's private ticket schema, so the
+CLI can report what the installed driver declares about Epson controls without
+claiming an unobserved wire encoding.
+
+### What I did
+
+- Added `epsonctl ticket`, backed by
+  `PrintingDataToDisplayInfo.plist` in the installed Epson framework.
+- It joins each schema `IDInfo`/`OptionID` entry to the public PPD choice,
+  preserving the ticket field, item ID, byte length, and declared value map.
+- It emits a separate list of PPD options that the schema does not map.
+- Added a unit fixture that covers direct slider and shared color-control
+  mappings, then ran the command against the installed driver.
+- Restricted pytest discovery to the repository's `tests/` directory after a
+  broad run descended into ignored `artifacts/uv-cache` dependency tests.
+
+### What worked
+
+- The installed ET-8550 driver reports 22 ticket-backed control groups.
+- `EPIJ_Brit`, `EPIJ_Cont`, `EPIJ_Satu`, `EPIJ_Cyan`, `EPIJ_Mage`,
+  `EPIJ_Yell`, `EPIJ_ShTo`, and `EPIJ_HiTo` are all one-byte fields with a
+  declared `0_Base = -25`.
+- The command is read-only: it creates no queue, process, job, or network
+  connection.
+
+### What I learned
+
+- The ticket schema establishes the UI/control representation for all eight
+  manual sliders, including shadows and highlights. It does not by itself
+  identify the final ESC/P-R command for shadows/highlights or the complete
+  LUT/color-management frame.
+- The report lists rather than guesses the many PPD controls that do not
+  appear in this schema, keeping future work separated into evidence-backed
+  groups.
+- Generated artifacts can contain vendored test suites; test discovery must be
+  explicit so a project-level run validates this repository rather than cached
+  dependencies.
+
+### What should be done in the future
+
+- Use the temporary loopback Print Layout capture path to collect a neutral
+  and single-slider stream. Compare the ticket and final printer-language
+  records before extending native encoders beyond statically proven CMY.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Run `uv run python tools/epsonctl.py --pretty ticket`; confirm the eight
+  manual slider fields show one-byte `0_Base: -25` mappings.

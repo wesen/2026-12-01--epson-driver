@@ -352,3 +352,14 @@ Documented native CMY evidence boundary and missing Linux p-setq frame
 
 - analysis/02-escpr2-control-record-map.md — third-party research boundary
 - reference/01-diary.md — Step 45 offline finding and correction
+
+## 2026-12-01
+
+Expose installed Epson ticket-schema mappings in CLI
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — ticket mapping status
+- pyproject.toml — repository test discovery
+- reference/01-diary.md — Step 46 ticket schema evidence
+- tools/epsonctl.py — read-only ticket command

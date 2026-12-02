@@ -39,6 +39,27 @@ def test_parse_ppd_keeps_vendor_option_values_and_ignores_localizations(tmp_path
     ]
 
 
+def test_ticket_schema_reports_public_option_mapping_and_unmapped_controls(tmp_path):
+    import plistlib
+    schema = tmp_path / "PrintingDataToDisplayInfo.plist"
+    schema.write_bytes(plistlib.dumps({"IDInfo": {
+        "EPIJ_Cyan": {"ItemID": 12, "ByteLength": 1, "OptionID": {"EPIJ_Cyan": {"0_Base": -25}}},
+        "@ColorControl": {"ItemID": 7, "ByteLength": 1, "OptionID": {"EPIJ_CMat": {"0": 2, "3": 4}}},
+    }}))
+    options = {
+        "EPIJ_Cyan": {"default": "0", "choices": [{"value": "0", "label": "0"}]},
+        "EPIJ_CMat": {"default": "0", "choices": [{"value": "0", "label": "Manual"}]},
+        "EPIJ_Unmapped": {"default": "1", "choices": []},
+    }
+    result = epsonctl.ticket_schema(schema, options)
+    cyan = next(item for item in result["controls"] if item["ticket_field"] == "EPIJ_Cyan")
+    assert cyan["item_id"] == 12
+    assert cyan["sources"][0]["ticket_value_map"] == {"0_Base": -25}
+    color = next(item for item in result["controls"] if item["ticket_field"] == "@ColorControl")
+    assert color["sources"][0]["ppd_option"] == "EPIJ_CMat"
+    assert result["ppd_options_without_ticket_mapping"] == ["EPIJ_Unmapped"]
+
+
 def test_print_plan_validates_epson_option_and_does_not_submit(tmp_path):
     image = tmp_path / "image.png"
     image.write_bytes(b"not decoded during planning")

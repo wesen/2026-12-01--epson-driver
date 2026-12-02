@@ -6,6 +6,10 @@ Start with the ticket diary and setup analysis. Investigation scripts live in th
 
 Source context: https://chatgpt.com/c/6b0b2be4-46e4-83e9-a20d-aaffcfc53a40 (planning context; protocol claims require independent verification).
 
+`python3 tools/epsonctl.py ticket --pretty` cross-references the installed
+Epson ticket schema with public PPD options. It reports item IDs, byte lengths,
+and declared value maps without generating a job or touching the printer.
+
 ## Reproduce inventory
 
 ```sh

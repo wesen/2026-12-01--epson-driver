@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import plistlib
 import re
 import subprocess
 import sys
@@ -21,6 +22,10 @@ from PIL import Image, ImageCms, ImageEnhance
 
 DEFAULT_PPD = Path("/etc/cups/ppd/EPSON_ET_8550_Series.ppd")
 DEFAULT_PROFILE_DIR = Path("/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles")
+DEFAULT_TICKET_SCHEMA = Path(
+    "/Library/Printers/EPSON/InkjetPrinter2/Libraries/EPConvertManager.framework/"
+    "Versions/A/Resources/PrintingDataToDisplayInfo.plist"
+)
 TICKET_CHOICES = {
     "EPIJ_PageRegion": {"Letter"},
     "EPIJ_PageSize": {"Letter"},
@@ -65,6 +70,60 @@ def parse_ppd(path: Path) -> dict[str, object]:
                 option["choices"].append({"value": value, "label": label})
                 break
     return {"ppd": str(path), "options": options}
+
+
+def ticket_schema(path: Path, options: dict[str, object]) -> dict[str, object]:
+    """Cross-reference Epson's private ticket fields with public PPD options.
+
+    This reports the installed driver's schema without constructing, modifying,
+    or submitting a private ticket.  A ``0_Base`` entry is presented verbatim:
+    it is a schema fact, while the complete serializer remains separately
+    evidenced by the driver analysis.
+    """
+    with path.open("rb") as source:
+        document = plistlib.load(source)
+    id_info = document.get("IDInfo") if isinstance(document, dict) else None
+    if not isinstance(id_info, dict):
+        raise ValueError("ticket schema is missing IDInfo")
+
+    controls: list[dict[str, object]] = []
+    mapped: set[str] = set()
+    for ticket_field, entry in id_info.items():
+        if not isinstance(ticket_field, str) or not isinstance(entry, dict):
+            continue
+        option_ids = entry.get("OptionID", {})
+        if not isinstance(option_ids, dict):
+            continue
+        sources: list[dict[str, object]] = []
+        for option_name, value_map in option_ids.items():
+            if not isinstance(option_name, str) or option_name not in options or not isinstance(value_map, dict):
+                continue
+            option = options[option_name]
+            if not isinstance(option, dict):
+                continue
+            mapped.add(option_name)
+            sources.append({
+                "ppd_option": option_name,
+                "ppd_default": option.get("default"),
+                "ppd_choices": option.get("choices", []),
+                "ticket_value_map": value_map,
+            })
+        if sources:
+            controls.append({
+                "ticket_field": ticket_field,
+                "item_id": entry.get("ItemID"),
+                "byte_length": entry.get("ByteLength"),
+                "sources": sources,
+            })
+
+    return {
+        "ticket_schema": str(path),
+        "controls": controls,
+        "ppd_options_without_ticket_mapping": sorted(
+            name for name in options if name.startswith("EPIJ_") and name not in mapped
+        ),
+        "note": "schema only; unmapped PPD options require separate driver evidence",
+    }
 
 
 def installed_profiles(directory: Path) -> list[str]:
@@ -190,6 +249,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ppd", type=Path, default=DEFAULT_PPD)
     parser.add_argument("--profile-dir", type=Path, default=DEFAULT_PROFILE_DIR)
+    parser.add_argument("--ticket-schema", type=Path, default=DEFAULT_TICKET_SCHEMA,
+                        help="installed Epson PrintingDataToDisplayInfo.plist for the ticket command")
     parser.add_argument("--pretty", action="store_true", help="indent JSON output")
     parser.add_argument("--queue", default="EPSON_ET_8550_Series", help="target queue used only in a print plan")
     parser.add_argument("--input", type=Path, help="image or document for a print plan; never submitted")
@@ -202,7 +263,7 @@ def main() -> int:
     parser.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE", help="validated Epson PPD setting; repeat as needed")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
         parser.add_argument(f"--{name}", type=int, default=0, help="local RGB adjustment (-25..25) for render")
-    parser.add_argument("command", choices=("capabilities", "color", "profiles", "plan", "render", "submit"))
+    parser.add_argument("command", choices=("capabilities", "color", "profiles", "ticket", "plan", "render", "submit"))
     args = parser.parse_args()
     if not args.ppd.is_file():
         parser.error(f"PPD not found: {args.ppd}")
@@ -219,6 +280,11 @@ def main() -> int:
             parser.error(str(exc))
     elif args.command == "profiles":
         output: object = {"profiles": installed_profiles(args.profile_dir)}
+    elif args.command == "ticket":
+        try:
+            output = ticket_schema(args.ticket_schema, manifest["options"])
+        except (OSError, ValueError, plistlib.InvalidFileException) as exc:
+            parser.error(str(exc))
     elif args.command in {"plan", "submit"}:
         if args.input is None:
             parser.error(f"{args.command} requires --input")

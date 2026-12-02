@@ -94,14 +94,14 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 
 | Print Layout/macOS control | ESC/P-R2 record and field | Evidence | Status |
 | --- | --- | --- | --- |
-| Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | decoder plus native differential captures | `q-setq` confirmed as signed `i8`; Linux `-25`, `0`, and `25` captured. macOS path unverified |
-| Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
-| Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | decoder plus native differential capture | `q-setq` confirmed at Linux `25`; macOS path unverified |
+| Brightness (`EPIJ_Brit`) | `p-setq.Brightness`; also `q-setq.Brightness` | Installed ticket schema plus Linux differential captures | One-byte ticket field, declared base `-25`; Linux `q-setq` is confirmed as signed `i8`. macOS runtime frame unverified |
+| Contrast (`EPIJ_Cont`) | `p-setq.Contrast`; also `q-setq.Contrast` | Installed ticket schema plus Linux differential capture | One-byte ticket field, declared base `-25`; Linux `q-setq` confirmed at `25`. macOS runtime frame unverified |
+| Saturation (`EPIJ_Satu`) | `p-setq.Saturation`; also `q-setq.Saturation` | Installed ticket schema plus Linux differential capture | One-byte ticket field, declared base `-25`; Linux `q-setq` confirmed at `25`. macOS runtime frame unverified |
 | Cyan (`EPIJ_Cyan`) | `p-setq.R_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
 | Magenta (`EPIJ_Mage`) | `p-setq.G_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
 | Yellow (`EPIJ_Yell`) | `p-setq.B_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
-| Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` | `EscprCommandQSetb` | Field known; encoding and scale unverified |
-| Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` | same | Field known; encoding and scale unverified |
+| Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` candidate | Installed ticket schema; third-party field-name hypothesis | One-byte ticket field, declared base `-25`; wire record and encoding unverified |
+| Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` candidate | Installed ticket schema; third-party field-name hypothesis | One-byte ticket field, declared base `-25`; wire record and encoding unverified |
 | Maximum optical density | `q-setb.MaxOpticalDensity` | same | Field known; encoding and scale unverified |
 | Gamma/LUT/color matching | `p-setq.GammaCorrect`, `p-setq.LUT` | `EscprCommandPSetq` | Field known; enum values unverified |
 | Media and quality | `q-setq.MediaTypeID`, `q-setq.PrintQuality` | `EscprCommandQSetq`; Linux ET-8550 PPD | Record fields known; ET-8550 IDs need capture |
@@ -175,6 +175,17 @@ select that branch, so the fixture is not an ET-8550 submission candidate.
 `scripts/25-analyze-macos-cmy-path.py` retains the generic S04 trace;
 `scripts/26-analyze-et8550-command-path.py` reproduces why the ET-8550 uses
 the ESC/P-R Lv5 path instead.
+
+### Installed ticket schema report
+
+`tools/epsonctl.py ticket --pretty` reads the installed
+`PrintingDataToDisplayInfo.plist` and cross-references its `IDInfo` records
+with PPD choices. It currently finds 22 ticket-backed control groups. It
+reports item IDs, byte lengths, declared base offsets, and enum mappings as
+schema facts; it explicitly lists PPD options without a ticket mapping rather
+than assigning them a protocol field. This makes the one-byte `-25` bases for
+brightness, contrast, saturation, CMY, shadows, and highlights reproducible
+without producing a job.
 
 The Linux public header describes brightness, contrast, and saturation as
 signed 8-bit job attributes with range `-50..50`. That is compatible with
