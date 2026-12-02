@@ -954,3 +954,7 @@ Add exact IPP job status and cancellation commands and preserve returned job ide
 ## 2026-12-02
 
 List active IPP jobs and expose exact URIs during uploads
+
+## 2026-12-02
+
+Write textbook reports for the investigation and ESC/P-R2 B&W; record firmware update and interrupted Letter attempt

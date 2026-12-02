@@ -9376,3 +9376,180 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_job.py -q` w
 Real read-only evidence is at `artifacts/escpr-contrast-test/active-jobs-check/`.
 The listing uses IPP Get-Jobs operation 0x000a; cancellation remains 0x0008
 and requires a separately supplied job URI.
+
+## Step 136: Write the textbook guides and start the post-update comparison
+
+The user asked for two detailed vault reports in a textbook-authoring style,
+reported that they had updated the firmware, and authorized the Letter
+comparison after the reports were written. I assembled the reports from the
+existing investigation evidence, synchronized and updated the vault, and
+started the first Letter job. The submission remained open at this checkpoint.
+
+### Prompt Context
+
+**User prompts (verbatim):** "while i'm updating the firmware, write a detailed vault report for ~/code/wesen/go-go-golems/go-go-parc (see skills, pull rebase the vault) about the whole process of reverse engineering as a deep dive technical guide. Also write a detailed report on the epson protocol ESC-P/R2 commands and how it is used for advanced black and white and all that."; "in a textbook authoring style"; "ok and then the printer is firmware updated."; and "once the reportd are written, you can print the letter pages. i'm going on an errand so i expect to have a few printouts when I come back. Continue with diary".
+
+### What I did
+
+- Read the vault research-report, textbook-authoring, diary and docmgr skills;
+  inspected the protocol map, diary milestones, scripts and project source.
+- Consulted Epson's ET-8550 manual, CUPS documentation and RFC 8011 for
+  publicly documented behavior, while keeping our native claims tied to
+  recorded Epson-driver, differential and physical evidence.
+- Ran `git -C /Users/manuel/code/wesen/go-go-golems/go-go-parc pull --rebase`;
+  it fast-forwarded the clean vault from `4073f54d` to `b3f8d60e`.
+- Wrote two full reports in the ticket's `analysis/` directory and copied them
+  into the vault's `Research/2026/12/02/`, with Obsidian metadata.
+- Committed the two vault reports as `e9b1660b`. Attempted `git push`, but
+  automatic approval rejected it because publishing the report contents to
+  the remote was not explicitly authorized. The local commit remains intact.
+- Recorded the user's report that firmware was updated; did not independently
+  identify the version or infer that it affected print behavior.
+- Submitted the previously prepared neutral Letter ESC/P-R2 job in a new
+  evidence directory. Validate-Job completed; the Print-Job upload remained
+  open. A separate IPPS listing failed with TLS error `-9806`; a plain IPP
+  listing returned `No route to host`. No second job was submitted at this
+  checkpoint, and the original submission was not retried.
+
+### Why
+
+The reports preserve the complete technical history and distinguish observed
+bytes from static paths, experimental hypotheses and physical results. The
+user explicitly requested a physical comparison after the reports were written.
+
+### What worked
+
+The vault pull succeeded; the two reports are approximately 32 KB and 34 KB
+and were committed locally. `docmgr doctor` passed. The report text explains
+the 4×6 physical results, incomplete B&W parity, protocol commands and
+firmware timing rather than treating old observations as post-update evidence.
+
+### What didn't work
+
+The vault push was rejected by automatic approval review because it would
+externally disclose the reports without explicit authorization. Concurrent
+printer status checks failed after submission began; no physical Letter result
+was established at this checkpoint.
+
+### What I learned
+
+The original upload remained a live process after status checks failed, so a
+transient connection error did not justify restarting the submission or
+assuming it was terminal. The user completed the firmware update, but its
+version and the printer's post-update state still require independent checks.
+
+### What was tricky to build
+
+Earlier summary files predate later native physical prints; the reports rely on
+later diary entries for current state. The third-party `escpr2-tools` project
+is identified as a hypothesis source, not an authoritative protocol reference.
+
+### What warrants a second pair of eyes
+
+Review the reports' source distinctions and check whether the neutral print
+actually emerges and the device reconnects before sending the contrast job.
+
+### What should be done in the future
+
+Poll the existing upload and query the exact printer job when reachable; then
+send the contrast sheet only after the neutral outcome is established. Obtain
+explicit user authorization if the reports should also be pushed remotely.
+
+### Code review instructions
+
+Read the two `analysis/03-*` and `analysis/04-*` reports and compare their
+claims to `analysis/02-escpr2-control-record-map.md` and the physical-test diary.
+The full vault copies are under `Research/2026/12/02/` in `go-go-parc`.
+
+### Technical details
+
+The post-update neutral submission evidence is at
+`artifacts/escpr-contrast-test/20261202-letter/post-update-neutral/`;
+failed status queries are in `post-update-jobs-1/` and
+`post-update-jobs-plain.txt`. The original prepared neutral and contrast
+streams differ in only the byte at offset 130, from 0 to 25.
+
+## Step 137: Resolve the post-update submission process
+
+The neutral Letter submission process ended after the printer became
+unreachable. Its final response contained no job identifier, so I did not
+assume whether the printer had accepted any part of the job and did not send
+the adjusted sheet.
+
+### Prompt Context
+
+The user authorized the Letter pages after the reports and said they would be
+away. This continues the two preceding requests recorded in Step 136.
+
+### What I did
+
+- Polled the same live upload until it terminated; did not restart it.
+- Inspected `post-update-neutral/submission.json` and `print-job.txt`.
+  Print-Job returned no response bytes and
+  `server-error-service-unavailable (No route to host)`.
+- Checked the configured CUPS device addresses; both ET-8550 queues still
+  identify the same Bonjour printer service. An address-discovery probe
+  produced no result within the observation window and was stopped.
+- Kept the contrast page unsent because the neutral job's physical outcome
+  and the printer's queue state were unknown.
+
+### Why
+
+A failed connection response does not show whether a device accepted bytes or
+started a job before becoming unreachable. A blind retry could produce a
+duplicate or put sheets in an unknown order.
+
+### What worked
+
+The submission process reached a terminal failure and preserved its logs and
+SHA-256 receipt. The two requested reports remain committed in the local vault.
+
+### What didn't work
+
+The printer could not be reached to query its jobs. The neutral page's
+physical outcome is unknown; no contrast page was sent. The attempted vault
+push remains rejected by automatic approval pending explicit authorization.
+
+### What I learned
+
+The user's report that the firmware update completed and the later network
+failure are separate observations. The evidence does not establish whether
+one caused the other, what version is installed, or whether the printer has a
+pending job or a local display prompt.
+
+### What was tricky to build
+
+The Print-Job response had zero received bytes, so no exact job URI was
+available from that attempt. The CLI correctly records the result as failed or
+outcome unknown rather than silently repeating the request.
+
+### What warrants a second pair of eyes
+
+When the printer returns to the network, inspect its active and completed jobs
+and the physical output before issuing any new print. Ask whether a local
+screen or network change is visible if the device remains unreachable.
+
+### What should be done in the future
+
+Reconcile the neutral job before proceeding with the contrast sheet, and push
+the local vault commit only if the user explicitly authorizes remote sharing.
+
+### Code review instructions
+
+Review the receipt and full response at
+`artifacts/escpr-contrast-test/20261202-letter/post-update-neutral/` and the
+status failures recorded in the previous step.
+
+### Technical details
+
+The neutral stream SHA-256 is
+`be4426e1a87ff4f0b90cd618208e1b93ea2ba4343237c36856e456993b10c3fc`.
+The IPP client reported `RECEIVED: 0 bytes in response`; the receipt has no
+job URI and says `failed or outcome unknown; inspect print-job.txt before retrying`.
+
+A later read-only retry again failed to resolve `EPSON5ADBED.local.`. The Mac
+had an IPv4 address and a default route on `en0`, which does not establish the
+printer's network state. A first exact body-comparison assertion for the
+vault copies failed solely because docmgr added an extra leading blank line;
+comparing after stripping frontmatter and leading blank lines confirmed that
+both complete report bodies match their vault copies.
