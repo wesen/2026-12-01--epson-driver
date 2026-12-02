@@ -169,6 +169,12 @@ When `PageSize` is specified, the plan also reports its PPD paper dimensions
 and imageable rectangle in points, when available. These values do not verify
 the printer's physical borderless expansion or image placement.
 
+Calculate a centered fit, in PPD points, without rendering or printing:
+
+```sh
+uv run python tools/eplinux.py layout --input photo.jpg --ppd /etc/cups/ppd/Epson_ET8550.ppd --page-size T4X6FULL --pretty
+```
+
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
 selects the ICC intent (0–3); `--no-blackpoint` disables black-point

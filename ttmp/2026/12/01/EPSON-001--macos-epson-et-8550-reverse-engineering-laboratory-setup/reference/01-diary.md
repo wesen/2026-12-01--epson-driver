@@ -6221,3 +6221,65 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
 
 Values are PPD points and bounds are reported in their original order; no
 coordinate conversion or physical output claim is made.
+
+## Step 92: Calculate centered photo placement
+
+### Prompt Context
+
+The Linux Print Layout CLI needs actual layout behavior. Step 91 exposed PPD
+page bounds; this step calculates a first centered, aspect-preserving fit.
+
+### What I did
+
+- Added a `layout` command using the image's EXIF-oriented dimensions and the
+  selected PPD's imageable rectangle.
+- Returned image placement as x, y, width, height in bottom-left-origin PPD
+  points, along with the original geometry and an explicit calculation-only
+  limitation.
+- Tested 4×6 portrait fitting against the real Epson Linux PPD's borderless
+  and bordered areas.
+
+### Why
+
+The tool needs explicit photo placement before it can generate a page for
+printing; paper size alone does not determine the image rectangle.
+
+### What worked
+
+The focused portable CLI suite passed 14 tests. A 2:3 photo fills the declared
+4×6 borderless area, and the bordered placement remains within its PPD bounds.
+
+### What didn't work
+
+No page image or PDF is produced yet, and the calculation is not evidence of
+Epson Print Layout's borderless expansion or physical placement.
+
+### What I learned
+
+The PPD rectangle supports a deterministic fit calculation without assuming
+printer-specific borderless bleed.
+
+### What was tricky to build
+
+EXIF orientation changes the effective aspect ratio, so the calculation uses
+the oriented image dimensions rather than raw file dimensions.
+
+### What warrants a second pair of eyes
+
+Verify PPD coordinate conventions and output geometry on the target Linux
+CUPS pipeline and physical paper.
+
+### What should be done in the future
+
+Render an actual page with fit, fill, positioning, margins and color profile
+handling; compare it against Print Layout and physical prints.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`
+and inspect `layout_fit` and its CLI arguments.
+
+### Technical details
+
+Scale is the smaller of imageable width/image width and imageable height/image
+height. The resulting rectangle is centered and expressed in PPD points.

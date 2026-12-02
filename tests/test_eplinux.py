@@ -107,6 +107,20 @@ def test_linux_et8550_borderless_page_size_and_constraints(tmp_path):
         eplinux.plan("ET8550", image, ["Resolution=720x720dpi"], ppd)
 
 
+def test_layout_fit_centers_photo_inside_ppd_imageable_bounds(tmp_path):
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    image = tmp_path / "photo.png"
+    Image.new("RGB", (400, 600)).save(image)
+    borderless = eplinux.layout_fit(image, ppd, "T4X6FULL")
+    assert borderless["placement_points"] == pytest.approx([0, 0, 288, 432])
+    normal = eplinux.layout_fit(image, ppd, "4X6FULL")
+    x, y, w, h = normal["placement_points"]
+    assert x == pytest.approx(8.4)
+    assert y >= 8.4
+    assert x + w == pytest.approx(279.6)
+    assert h == pytest.approx(w * 1.5)
+
+
 def test_matching_uses_embedded_profile_and_explicit_override(tmp_path):
     from PIL import ImageCms
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

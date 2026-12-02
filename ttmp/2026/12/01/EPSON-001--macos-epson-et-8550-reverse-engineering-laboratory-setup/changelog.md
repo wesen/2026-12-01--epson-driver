@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Added a centered photo fit calculation using Linux PPD imageable bounds; see
+diary Step 92. This is a calculation, not a rendered or printed page.
+
+## 2026-12-01
+
 Report selected Linux PPD paper dimensions and imageable bounds; see diary
 Step 91.
 

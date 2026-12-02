@@ -182,6 +182,27 @@ def paper_geometry(ppd: Path, page_size: str) -> dict[str, object] | None:
             "note": "PPD geometry; physical borderless expansion and positioning are not verified"}
 
 
+def layout_fit(input_file: Path, ppd: Path, page_size: str) -> dict[str, object]:
+    """Calculate centered aspect-preserving placement in PPD coordinates."""
+    geometry = paper_geometry(ppd, page_size)
+    if geometry is None:
+        raise ValueError(f"missing PPD geometry for {page_size}")
+    with Image.open(input_file) as source:
+        image = ImageOps.exif_transpose(source)
+        width, height = image.size
+    left, bottom, right, top = geometry["imageable_bounds"]
+    if width <= 0 or height <= 0 or right <= left or top <= bottom:
+        raise ValueError("invalid image or imageable dimensions")
+    scale = min((right - left) / width, (top - bottom) / height)
+    placed_width, placed_height = width * scale, height * scale
+    x = left + (right - left - placed_width) / 2
+    y = bottom + (top - bottom - placed_height) / 2
+    return {"input": str(input_file), "page_size": page_size, "geometry": geometry,
+            "image_pixels": [width, height], "placement_points": [x, y, placed_width, placed_height],
+            "coordinate_system": "PPD points, origin at bottom left",
+            "limitation": "calculation only; no page is rendered or submitted"}
+
+
 def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) -> dict[str, object]:
     if not input_file.is_file():
         raise ValueError(f"input file not found: {input_file}")
@@ -223,7 +244,7 @@ def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("modes", "capabilities", "render", "plan", "submit"))
+    result.add_argument("command", choices=("modes", "capabilities", "render", "layout", "plan", "submit"))
     result.add_argument("--pretty", action="store_true")
     result.add_argument("--input", type=Path)
     result.add_argument("--output", type=Path)
@@ -234,6 +255,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--blackpoint", action=argparse.BooleanOptionalAction, default=True)
     result.add_argument("--queue", default="EPSON_ET_8550_Series")
     result.add_argument("--ppd", type=Path, help="optional Linux Epson PPD used to validate --set values")
+    result.add_argument("--page-size", help="PPD page-size choice for layout")
     result.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE")
     result.add_argument("--confirm-submit", action="store_true")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
@@ -256,6 +278,10 @@ def main() -> int:
             if args.input is None or args.output is None:
                 parser().error("render requires --input and --output")
             output = render(args.input, args.output, args)
+        elif args.command == "layout":
+            if args.input is None or args.ppd is None or args.page_size is None:
+                parser().error("layout requires --input, --ppd and --page-size")
+            output = layout_fit(args.input, args.ppd, args.page_size)
         else:
             if args.input is None:
                 parser().error(f"{args.command} requires --input")
