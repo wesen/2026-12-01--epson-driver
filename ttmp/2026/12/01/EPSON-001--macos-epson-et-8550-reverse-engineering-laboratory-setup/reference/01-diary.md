@@ -11584,7 +11584,7 @@ Job 9: `completed-successfully`, 1 page reported, idle after 74.0 s.
 
 ### What didn't work
 
-Nothing failed. The user has not yet compared the sheets.
+Nothing failed. The user compared the sheets (verbatim): "it is brighter!"
 
 ### What I learned
 
@@ -11610,3 +11610,59 @@ Read `artifacts/abw-full/20261202-split/print-abw-4x6-brightness25/`.
 ### Technical details
 
 Job 9 SHA-256 starts with `06fefb7e78a07195`.
+
+## Step 165: Brightness confirmed on paper, contrast page printed
+
+### Prompt Context
+
+**User prompt (verbatim):** "it is brighter!"
+
+**Assistant interpretation:** The printer follows brightness in `q-setb`. Test contrast.
+
+**Inferred user intent:** Find out which settings work.
+
+### What I did
+
+- Sent the contrast +25 page once as job 10. It differs from the gray page (job 8)
+  in one byte: the contrast in `q-setb` is 25, not 0.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Our layout has contrast at offset 16. The third-party layout has shadow tone there.
+
+### What worked
+
+Brightness +25 made the print brighter. One byte changed, so the printer reads that
+byte. Job 10: `completed-successfully`, 1 page reported, idle after 69.8 s.
+
+### What didn't work
+
+Nothing failed. The user has not yet compared the contrast sheet.
+
+### What I learned
+
+The printer follows at least one number in `q-setb`. That has not shown that the
+result matches Epson's own Advanced B&W prints.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Contrast should change both dark and light areas. Shadow tone should mainly change
+dark areas. A phone photo may not show that difference well.
+
+### What should be done in the future
+
+If the result is unclear, print contrast -25 and compare the two extremes.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-abw-4x6-contrast25/`.
+
+### Technical details
+
+Job 10 SHA-256 starts with `4388fe69c2b5ac8a`.
