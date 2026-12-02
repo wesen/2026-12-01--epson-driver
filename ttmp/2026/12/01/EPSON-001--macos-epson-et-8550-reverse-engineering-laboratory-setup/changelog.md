@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Traced one macOS conversion path that sets `ColorID = 3` and checked local
+ET-8550 machine Gestalt data; see diary Step 112 and script 39.
+
+## 2026-12-01
+
 Recovered the macOS Advanced B&W sender's internal ColorID=3 guard and added a
 static verifier; see diary Step 111.
 

@@ -139,12 +139,15 @@ RelatedFiles:
       Note: Linux driver adjustment input trace
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/38-analyze-command-order.py
       Note: ARM64 job and page virtual dispatch order
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/39-analyze-abwp-colorid.py
+      Note: static Epson ColorID conversion path and machine flag
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7434,3 +7437,79 @@ and run script 38 on the reference Mac.
 
 The sender calls `CSettingManager::GetData` for `ColorID`, compares it to 3,
 and branches beyond `CIOManager::SendCommand` on inequality.
+
+## Step 112: Trace one ColorID conversion path
+
+### Prompt Context
+
+The user wants a Linux CLI close to Epson Print Layout and asked how Advanced
+B&W works. Step 111 established that the macOS driver sends a B&W command only
+when internal `ColorID` equals 3. This step traces a potential source of it.
+
+### What I did
+
+- Inspected the ET-8550 macOS PPD: `EPIJ_Ink_` value 3 is labelled Black and
+  White Photo. The installed ticket schema maps that option value to ticket
+  value 1, demonstrating that these number domains need not match.
+- Disassembled `CERCMColorMode::OnConvertColorMode` and its helper in the
+  installed EPConvertManager framework.
+- Added script 39 and a basic test; ran the script against the local A-bundle
+  `PrinterInfo.xml` and checked the locally installed W bundle as well.
+
+### Why
+
+Knowing the driver guard is not enough: we need to identify the app settings
+and machine-specific data that can put the driver in that mode.
+
+### What worked
+
+One code path checks `HalftoneIntent == 7` and a machine Gestalt flag
+`CopyMonochromeAdjustmentToABWP == 1`, then writes `ColorID = 3` and copies
+gamma, brightness and contrast to ABWP-named settings. Script 39 reports this
+path and the A-bundle flag as absent; the W-bundle `PrinterInfo.xml` also has
+no such key in `GestaltInfo`.
+
+### What didn't work
+
+This does not establish the live value of the flag or prove that the A bundle
+is always the active bundle; the helper obtains data via a machine plugin.
+Other code paths may set `ColorID` directly. No Epson code was executed and
+no printer job was sent.
+
+### What I learned
+
+There is a specific compatibility path that promotes monochrome adjustments
+to Advanced B&W, but the locally inspected static machine data does not show
+that flag enabled. PPD option 3 and internal ColorID 3 are numerically equal,
+but the intervening ticket conversion means that equality is not proof of
+the runtime mapping.
+
+### What was tricky to build
+
+The `GetData`/`SetValue` calls work through CoreFoundation dictionaries and
+the machine plugin, so the disassembly's static labels and values need to be
+read alongside the actual bundle data and not treated as live settings.
+
+### What warrants a second pair of eyes
+
+Verify the active machine bundle and inspect all writers of `ColorID`; trace
+the `EPIJ_Ink_` PPD option to the exact filter setting dictionary.
+
+### What should be done in the future
+
+Capture the running driver's dictionary and complete ESC/P-R2 stream for a
+controlled Print Layout Black and White Photo job, then map its sliders.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_macos_abwp_colorid.py -q`
+and `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/39-analyze-abwp-colorid.py`
+on the reference Mac.
+
+### Technical details
+
+ARM64 `OnConvertColorMode` checks `HalftoneIntent` and calls
+`IsCopyMonochromeAdjustmentToABWPMode`; the helper reads the Gestalt dictionary
+via `CERCMPrinterInfoManager` and returns true only on a successful lookup of
+value 1. The analyzer uses temporary files for an ARM64 slice and does not
+modify the installed library or its machine bundles.

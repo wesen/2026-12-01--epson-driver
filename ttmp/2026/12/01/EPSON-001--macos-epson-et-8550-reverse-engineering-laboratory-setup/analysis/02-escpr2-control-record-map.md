@@ -528,6 +528,15 @@ The inherited `SendABWPSettingCommand` reads internal `ColorID` and initializes
 and sends the ABW command only when `ColorID == 3`. This driver-internal guard
 does not establish how a Print Layout UI selection maps to that value.
 
+The installed `EPConvertManager` framework has one separate path that sets
+`ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
+`CopyMonochromeAdjustmentToABWP` equals 1, it also copies `HalftoneGamma`,
+`Brightness`, and `Contrast` to `ABWPGamma`, `ABWPBrightness`, and
+`ABWPContrast`. The locally installed ET-8550 A and W machine bundles have no
+such key in their `GestaltInfo` dictionaries. The checker in
+`scripts/39-analyze-abwp-colorid.py` verifies the code and the A-bundle data;
+it does not verify runtime state or exclude other ways to set `ColorID`.
+
 The selected ET-8550 Lv5 command manager derives from
 `CConsumerESCPRLv1CommandManager`, which owns the ABW sender. The installed
 `CESCPRABWPSetting::InitializeClass` constructs a 46-byte command:
