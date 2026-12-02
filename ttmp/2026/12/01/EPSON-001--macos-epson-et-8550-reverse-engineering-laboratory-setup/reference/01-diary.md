@@ -9961,3 +9961,102 @@ and the earlier `artifacts/escpr-contrast-test/20261202-letter/neutral-after-pow
 The AirPrint command used the existing script `12-airprint-image.py` with
 `--submit`. Its result was `request id is EPSON_ET_8550_Series_2-2947`;
 `lpstat -p EPSON_ET_8550_Series_2 -l` reported `Looking for printer`.
+
+## Step 143: Investigate the cassette 2 paper-out prompt
+
+The ordinary AirPrint job reached the printer, which displayed a cassette 2
+paper-out message. The user loaded paper but could not press the on-screen
+Next control because the touchscreen is broken. I inspected IPP and Web Config,
+then canceled the waiting job at the user's explicit request so the cassette
+could be reloaded.
+
+### Prompt Context
+
+**User prompts (verbatim):** "it says it needs paper, i put paper in, but i can't press next on the screen since the touchscreen is broken"; "Lower cassette (cassette 2)"; and `"paper out of cassette 2"`. The user confirmed the message remained after pushing the cassette in and authorized canceling the waiting AirPrint job.
+
+### What I did
+
+- Queried the printer over IPP: processing with `media-needed-warning` and
+  `media-empty-warning`. Its active printer job 1 was the AirPrint image.
+  Advertised operations did not include a resume operation.
+- Consulted Epson's ET-8550 documentation. Paper Configuration can suppress
+  automatic paper setup display, but Epson says doing so disables AirPrint.
+- The in-app browser reported a certificate warning. Automatic review rejected
+  opening HTTP as a way around that warning. The user personally opened the
+  HTTPS printer page and proceeded through the warning, allowing inspection.
+- Signed into the printer's administrator interface with a user-supplied
+  device credential, inspected System Settings, Administrator Settings,
+  Services, Product Status and Hardware Status, and signed out. No password
+  or serial number is recorded in this diary. No setting was changed.
+- Observed firmware `05.55.OP09QA`, cassette 2 configured as Letter plain
+  paper, and a general error. No remote control panel or Next action was
+  visible in the inspected menus. This does not prove no unsupported remote
+  control interface exists.
+- At the user's request, ran `cancel EPSON_ET_8550_Series_2-2947`; the CUPS
+  queue became idle and the printer job reported canceled by user. Requested
+  physical confirmation and a reload following Epson's cassette guidance.
+
+### Why
+
+The user's normal-path test cannot complete while the printer is waiting for
+paper and its touchscreen is unusable. A targeted cancellation stops the job
+before the user removes the cassette, as Epson's loading guidance advises.
+
+### What worked
+
+The normal AirPrint job reached the printer, providing a stronger control than
+CUPS queue acceptance. The admin web interface identified the configured
+paper type and firmware. CUPS job 2947 stopped and the queue returned to idle.
+
+### What didn't work
+
+Pushing the lower cassette in did not clear the reported paper-out message.
+No supported remote Next control was found in the inspected web menus, and
+IPP did not advertise a resume operation. The user's physical observation of
+whether a sheet emerged is still pending at this checkpoint.
+
+### What I learned
+
+Printer job 1 reported `canceled`, `job-canceled-by-user`, and one completed
+impression, which is insufficient by itself to establish the physical sheet
+outcome. A working network and a correctly configured tray do not prove that
+the paper sensor or feed succeeded. Epson documents an optional remote control
+panel for supported models, but its availability on this model was not shown.
+
+### What was tricky to build
+
+The printer's self-signed HTTPS warning required user handoff; the agent did
+not bypass it. A separate attempted HTTP opening was rejected by automatic
+review and was not repeated. Credentials were used only on the user's local
+printer page, and the administrator session was closed afterward.
+
+### What warrants a second pair of eyes
+
+Verify the physical stack position, edge guides and cassette seating with the
+job stopped, and ask whether a page came out before interpreting the printer's
+impression counter.
+
+### What should be done in the future
+
+If the sensor detects paper, run a deliberate normal AirPrint test and record
+its physical result. If the prompt persists, investigate feed or sensor
+behavior and touchscreen repair rather than assuming a protocol issue.
+
+### Code review instructions
+
+Inspect `artifacts/normal-airprint-test/printer-paper-prompt.txt`,
+`printer-after-paper-load.txt`, and `20261202-03-cancel-status/` for the
+reported status and job result. Review Epson's ET-8550 cassette 2 loading
+instructions at https://files.support.epson.com/docid/cpd5/cpd59879/source/printers/source/paper_loading/tasks/et8500_8550_l8160_l8180/loading_paper_cassette2_et8500_l8180.html.
+
+### Technical details
+
+The CUPS job was `EPSON_ET_8550_Series_2-2947`, corresponding to printer URI
+`ipps://EPSON5ADBED.local.:631/jobs/1`. The printer reported the canceled
+job's `job-impressions-completed` as 1. Its Web Config Product Status showed
+cassette 2 as Letter and plain paper; no job or printer settings were changed.
+
+A subsequent read-only IPP check after cancellation reported the printer
+idle, `printer-state-reasons=none`, and zero queued jobs. This is not proof
+that a later feed will succeed. Physical sheet and reload feedback remain
+pending.

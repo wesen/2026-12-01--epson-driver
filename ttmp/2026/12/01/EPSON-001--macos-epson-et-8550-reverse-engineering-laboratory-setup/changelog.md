@@ -978,3 +978,7 @@ Add and validate Epson Linux native monochrome input mode
 ## 2026-12-02
 
 Record printer power interruption and normal AirPrint control job
+
+## 2026-12-02
+
+Investigate cassette 2 paper-out prompt and cancel waiting AirPrint job
