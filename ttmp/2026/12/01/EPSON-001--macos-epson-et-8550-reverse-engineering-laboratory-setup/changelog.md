@@ -444,3 +444,12 @@ Record privileged filter-sampling boundary
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Opt-in noninteractive root sample attempt
+
+## 2026-12-01
+
+Read compressed Epson PPD capabilities
+
+### Related Files
+
+- tests/test_epsonctl.py — Compressed PPD capability coverage
+- tools/epsonctl.py — Compressed vendor PPD support

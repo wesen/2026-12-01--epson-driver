@@ -9,6 +9,7 @@ submitter can validate settings before it hands work to CUPS.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import plistlib
 import re
@@ -48,7 +49,14 @@ DEFAULT = re.compile(r"^\*Default(?P<name>[^:]+): (?P<value>.+)$")
 def parse_ppd(path: Path) -> dict[str, object]:
     """Return vendor options and choices while ignoring localized duplicates."""
     options: OrderedDict[str, dict[str, object]] = OrderedDict()
-    for line in path.read_text(encoding="latin-1").splitlines():
+    # macOS installs Epson's PPD either expanded under /etc/cups/ppd or as the
+    # vendor's compressed Resources copy. Both describe the same public
+    # controls and must produce an identical capability/ticket inventory.
+    with path.open("rb") as source:
+        payload = source.read()
+    if payload.startswith(b"\x1f\x8b"):
+        payload = gzip.decompress(payload)
+    for line in payload.decode("latin-1").splitlines():
         opened = OPEN_UI.match(line)
         if opened:
             name = opened["name"]

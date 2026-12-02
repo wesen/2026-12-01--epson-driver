@@ -1,4 +1,5 @@
 import importlib.util
+import gzip
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,6 +38,20 @@ def test_parse_ppd_keeps_vendor_option_values_and_ignores_localizations(tmp_path
         {"value": "0", "label": "Manual Settings"},
         {"value": "3", "label": "Off (No Color Adjustment)"},
     ]
+
+
+def test_parse_ppd_accepts_the_compressed_vendor_ppd_form(tmp_path):
+    ppd = tmp_path / "sample.ppd.gz"
+    ppd.write_bytes(gzip.compress(
+        b'*OpenUI *EPIJ_CCor/Color Mode: PickOne\n'
+        b'*DefaultEPIJ_CCor: 6\n'
+        b'*EPIJ_CCor 6/Adobe RGB: ""\n'
+    ))
+    parsed = epsonctl.parse_ppd(ppd)
+    assert parsed["options"]["EPIJ_CCor"] == {
+        "label": "Color Mode", "kind": "PickOne", "default": "6",
+        "choices": [{"value": "6", "label": "Adobe RGB"}],
+    }
 
 
 def test_ticket_schema_reports_public_option_mapping_and_unmapped_controls(tmp_path):

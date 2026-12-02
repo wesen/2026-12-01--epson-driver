@@ -3863,3 +3863,15 @@ Added a non-interactive privileged-sampling mode to the loopback harness.
   availability failure in the same evidence layout. It did not change system
   configuration, execute an interactive privilege prompt, or send a printer
   job.
+
+## Step 55: Make the CLI inventory work with Epson's compressed PPD
+
+- Fixed `tools/epsonctl.py` so `parse_ppd` detects and decompresses the
+  vendor PPD form installed in macOS Resources, in addition to CUPS' expanded
+  copy.
+- The real compressed ET-8550 PPD now yields 22 ticket-backed controls and
+  36 public Epson controls without a ticket-schema mapping. The report
+  correctly includes the public `EPIJ_CCor`/`EPIJ_CMat` sources for ticket
+  item 7 (`@ColorControl`).
+- Added unit coverage for the compressed PPD form. This is read-only CLI
+  inventory work; it does not submit or render a job.
