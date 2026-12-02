@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Traced Linux Epson adjustment values from CUPS through job attributes into
+the driver library; see diary Step 96 and script 37.
+
+## 2026-12-01
+
 Exposed PPD-validated Epson Linux driver brightness, contrast and saturation
 controls in portable print plans; see diary Step 95.
 

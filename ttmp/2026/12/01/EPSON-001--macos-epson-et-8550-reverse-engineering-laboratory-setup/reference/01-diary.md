@@ -133,12 +133,15 @@ RelatedFiles:
       Note: static APF Film/Vibrant image-route verifier
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/36-analyze-epl-apf.py
       Note: static verifier for PPD-selected ECXVp APF backend
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/37-analyze-linux-adjustments.py
+      Note: Linux driver adjustment input trace
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -6463,3 +6466,61 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
 
 Driver settings are passed as validated CUPS `-o` options and do not change
 the local image. A PPD is mandatory for those settings.
+
+## Step 96: Trace Linux driver adjustment inputs
+
+### Prompt Context
+
+The Linux CLI should use the recovered Epson options faithfully. Step 95
+exposed three Linux driver controls; this step traces their source-level path.
+
+### What I did
+
+- Inspected the pinned Epson ESC/P-R2 wrapper, filter and library headers.
+- Added read-only script 37 to verify the three CUPS option reads, integer
+  conversion into job attributes and the `SetupJobAttrib` handoff.
+- Ran the script against the checked-in submodule.
+
+### Why
+
+Following these values establishes what the CLI actually asks the Epson Linux
+driver to do, without claiming its image transformation matches Print Layout.
+
+### What worked
+
+All three options are read by `cupsGetOption`, converted with `atoi` into
+`jobAttr.brightness`, `contrast` and `saturation`, then passed to
+`SetupJobAttrib`. Script 37 reported all checks true.
+
+### What didn't work
+
+The downstream implementation is in Epson's bundled library; this source
+trace does not identify the color transform or its wire representation.
+
+### What I learned
+
+The Linux options pass numeric values into the driver job structure. Their
+visual equivalence to Print Layout remains an experimental question.
+
+### What was tricky to build
+
+The PPD advertises -25..25 while the library header documents a broader
+-50..50 attribute range; the CLI correctly uses the selected PPD's range.
+
+### What warrants a second pair of eyes
+
+Trace the bundled library and compare output with controlled driver jobs.
+
+### What should be done in the future
+
+Capture Linux driver output at multiple adjustment values and compare both
+protocol records and rendered results with the macOS reference.
+
+### Code review instructions
+
+Run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/37-analyze-linux-adjustments.py`.
+
+### Technical details
+
+The script checks source signatures, not execution order or semantic
+equivalence; the `SetupJobAttrib(&jobAttr)` call is separately verified.
