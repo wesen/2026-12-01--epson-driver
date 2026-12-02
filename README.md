@@ -268,6 +268,18 @@ only when the initial command sequence matches the observed Linux stream.
 It does not convert the raster to grayscale or submit it. The resulting job,
 its print quality and its relationship to Print Layout remain unverified.
 
+To prepare a controlled offline B&W field comparison using the same source
+stream and candidate frame settings:
+
+```sh
+uv run python tools/escpr_abwp_compare.py --input color.escpr --output-dir artifacts/bw-shadow-pair \
+  --control shadow --baseline 0 --variant 10 --gamma 220
+```
+
+The two candidates differ only in the chosen four-byte `q-setb` field. The
+receipt records their hashes and offsets. Neither candidate converts the
+raster or establishes printer support for this experimental construction.
+
 The same experimental step can be included in the image-to-stream workflow:
 
 ```sh

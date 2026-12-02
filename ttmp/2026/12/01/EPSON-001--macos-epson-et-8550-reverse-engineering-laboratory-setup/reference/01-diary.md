@@ -9709,3 +9709,84 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_compare.py t
 The comparison uses the existing `quality_record` and `patch_quality` code;
 it never opens a printer connection. The two input settings use signed byte
 encoding, with −25 represented by 231 and +25 by 25.
+
+## Step 140: Prepare reproducible Advanced B&W field comparisons
+
+The printer was still unreachable after the firmware update, so I continued
+with a nonprinting Advanced B&W experiment. The new tool prepares two
+experimental `q-setb` candidates from one native stream and verifies that
+only a chosen four-byte B&W control field differs between them.
+
+### Prompt Context
+
+The active objective is to reproduce Epson Print Layout functionality on
+Linux; the user asked specifically about native Advanced B&W and authorized
+a physical comparison. Step 137 records the unresolved printer job. No new
+printer job was sent in this step.
+
+### What I did
+
+- Checked the printer's active-job endpoint; it remained unreachable by its
+  Bonjour name. Preserved the failed query as `reconnect-check-04/`.
+- Added `tools/escpr_abwp_compare.py` for brightness, contrast, shadow,
+  highlight and optical-density field pairs. Both candidates use the same
+  input stream and explicit shared gamma; neither is submitted.
+- Checked that removing each 46-byte inserted frame reproduces the original
+  stream, that all bytes outside the selected four-byte field are identical,
+  and that the decoded signed field values match the requested values.
+- Added tests for all five fields, negative encoding, invalid values and
+  existing evidence directories; prepared a real Letter shadow 0/+10 pair.
+
+### Why
+
+The `q-setb` frame remains experimental. A controlled byte-level pair is
+needed to study one setting at a time without silently changing raster data
+or other parameters.
+
+### What worked
+
+Fourteen focused tests passed. On the retained Letter stream, both candidates
+were 32,693,675 bytes, with the inserted frame at offset 155 and the shadow
+field at offset 185: `00000000` versus `0000000a`. Their source stream hash
+was `be4426e1a87ff4f0b90cd618208e1b93ea2ba4343237c36856e456993b10c3fc`.
+
+### What didn't work
+
+The physical printer remained unreachable. No output validates the candidate
+frame, its gamma, its color raster, its print mode or its visual effect.
+
+### What I learned
+
+The pair can be generated and independently decoded while preserving the
+entire original native job outside the inserted frame. This is a useful
+experiment fixture, not evidence of Print Layout equivalence.
+
+### What was tricky to build
+
+An inserted frame changes overall stream length and downstream absolute
+positions, so the tool compares the two candidates at matching frame offsets
+and independently strips each frame to verify the original byte sequence.
+
+### What warrants a second pair of eyes
+
+Review the default experimental gamma and range choices against a captured
+Mac B&W job before using the pair physically. Confirm raster color-plane and
+`ColorID` behavior rather than assuming insertion alone selects B&W.
+
+### What should be done in the future
+
+Capture a complete authentic Mac Advanced B&W job, compare its frame and
+raster to these candidates, and run a controlled physical matrix when the
+printer and earlier job state are known.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_abwp_compare.py tests/test_escpr_abwp_candidate.py -q` and inspect `artifacts/abwp-comparison/20261202-letter-shadow/comparison.json` on the original host.
+
+### Technical details
+
+The two candidates have SHA-256 values
+`e9b7c36bb52cebf8f11d2fb5d4720fed121efb9ceff2465d29e0b2e056a292d6`
+and `fb94425e9d88004f9d2e1915938e3099fdc9173cd53344a70c9bdfb9dd2b8296`.
+The command only reads and writes local files and never opens a printer
+connection.
