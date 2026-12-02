@@ -25,6 +25,9 @@ COMMON_API = "_PIC_SetToDriver"
 COMMON_IMPL = "__ZN10CPicCommon15PIC_SetToDriverEv"
 PIC3_API = "_PIC_SetToDriver"
 PIC3_IMPL = "__ZN4CPic15PIC_SetToDriverEv"
+PIC_SETTING_SYNC = "__ZN11CPICSetting31SyncPICDataWithPrintSessionDataEv"
+CACAO_SETTING_SYNC = "__ZN16CCacaoPICSetting31SyncPICDataWithPrintSessionDataEv"
+CACAO_PRINT_SETTING_SYNC = "__ZN18CCacaoPrintSetting21SetToPrintSessionDataER12CPICDataInfoP20OpaquePMPrintSessionP18OpaquePMPageFormatP21OpaquePMPrintSettings"
 
 
 def function_body(disassembly: str, symbol: str) -> str:
@@ -81,6 +84,32 @@ def pic3_evidence(disassembly: str) -> dict[str, bool]:
     }
 
 
+def ticket_sync_evidence(disassembly: str) -> dict[str, bool]:
+    """Verify PIC3's per-setting ticket conversion contract structurally."""
+    base_sync = function_body(disassembly, PIC_SETTING_SYNC)
+    cacao_sync = function_body(disassembly, CACAO_SETTING_SYNC)
+    required_base = ("ldr\tx8, [x8, #0x98]", "blr\tx8")
+    required_cacao = (
+        "__ZN16CCacaoPICSetting27FindPrintSettingByKeyStringEPK10__CFString",
+        "__ZN12CPICDataInfo11GetDataInfoER11PIC_DATAINFh",
+        "blr\tx8",
+    )
+    missing = {
+        "base_sync": [item for item in required_base if item not in base_sync],
+        "cacao_sync": [item for item in required_cacao if item not in cacao_sync],
+        "per_setting_signature": [] if CACAO_PRINT_SETTING_SYNC in disassembly else [CACAO_PRINT_SETTING_SYNC],
+    }
+    missing = {name: values for name, values in missing.items() if values}
+    if missing:
+        raise ValueError(f"incomplete PIC3 per-setting ticket evidence: {missing!r}")
+    return {
+        "base_pic_setting_uses_virtual_ticket_sync": True,
+        "cacao_sync_resolves_print_setting_by_key": True,
+        "cacao_sync_delegates_per_setting_conversion": True,
+        "per_setting_converter_accepts_macos_session_page_and_settings": True,
+    }
+
+
 def disassemble_arm64(binary: Path, otool: str) -> str:
     if not binary.is_file():
         raise ValueError(f"installed PIC binary is unavailable: {binary}")
@@ -107,7 +136,9 @@ def main() -> int:
     args = parser.parse_args()
     try:
         common = common_evidence(disassemble_arm64(args.pic_common, args.otool))
-        pic3 = pic3_evidence(disassemble_arm64(args.pic3, args.otool))
+        pic3_disassembly = disassemble_arm64(args.pic3, args.otool)
+        pic3 = pic3_evidence(pic3_disassembly)
+        ticket_sync = ticket_sync_evidence(pic3_disassembly)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
@@ -116,6 +147,7 @@ def main() -> int:
         "pic3": str(args.pic3),
         "pic_common_dispatcher": common,
         "pic3_driver_bridge": pic3,
+        "pic3_per_setting_ticket_contract": ticket_sync,
         "evidence_level": "static installed Epson PIC framework analysis",
         "limitation": (
             "This establishes PIC-to-macOS print-session synchronization, not a "

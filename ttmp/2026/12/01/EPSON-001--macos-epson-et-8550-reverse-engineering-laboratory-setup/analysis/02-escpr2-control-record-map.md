@@ -317,6 +317,16 @@ read-only verifier `scripts/32-analyze-pic-driver-bridge.py` checks both
 frameworks. This proves the interface boundary, but not a complete ticket or
 any printer-language byte mapping.
 
+The PIC3 static contract is granular: its base setting class dispatches ticket
+synchronization virtually; the Cacao implementation resolves an individual
+print setting by key, fetches its `PIC_DATAINF`, and dispatches that setting's
+conversion. The concrete `CCacaoPrintSetting::SetToPrintSessionData` signature
+accepts the PIC data plus `PMPrintSession`, `PMPageFormat`, and
+`PMPrintSettings`. This identifies a sound future observation point for a
+ticket inspector: compare the macOS print settings after setting one named PIC
+value, before running `rastertoescpII`. It still does not demonstrate a
+specific ET-8550 value or a final printer byte.
+
 ### Dynamic, non-printing Print Layout capability query
 
 `NativeEngine`'s `CreatePrintSettingList` handler resolves the installed

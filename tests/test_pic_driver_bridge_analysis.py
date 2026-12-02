@@ -67,3 +67,42 @@ next:
 """
     with pytest.raises(ValueError, match="implementation"):
         analysis.pic3_evidence(disassembly)
+
+
+def test_ticket_sync_evidence_recovers_per_setting_contract():
+    disassembly = f"""{analysis.PIC_SETTING_SYNC}:
+ ldr\tx8, [x8, #0x98]
+ blr\tx8
+next:
+{analysis.CACAO_SETTING_SYNC}:
+ bl\t__ZN16CCacaoPICSetting27FindPrintSettingByKeyStringEPK10__CFString
+ bl\t__ZN12CPICDataInfo11GetDataInfoER11PIC_DATAINFh
+ blr\tx8
+next:
+{analysis.CACAO_PRINT_SETTING_SYNC}:
+ ret
+next:
+"""
+    assert analysis.ticket_sync_evidence(disassembly) == {
+        "base_pic_setting_uses_virtual_ticket_sync": True,
+        "cacao_sync_resolves_print_setting_by_key": True,
+        "cacao_sync_delegates_per_setting_conversion": True,
+        "per_setting_converter_accepts_macos_session_page_and_settings": True,
+    }
+
+
+def test_ticket_sync_evidence_rejects_missing_key_lookup():
+    disassembly = f"""{analysis.PIC_SETTING_SYNC}:
+ ldr\tx8, [x8, #0x98]
+ blr\tx8
+next:
+{analysis.CACAO_SETTING_SYNC}:
+ bl\t__ZN12CPICDataInfo11GetDataInfoER11PIC_DATAINFh
+ blr\tx8
+next:
+{analysis.CACAO_PRINT_SETTING_SYNC}:
+ ret
+next:
+"""
+    with pytest.raises(ValueError, match="cacao_sync"):
+        analysis.ticket_sync_evidence(disassembly)

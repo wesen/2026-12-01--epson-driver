@@ -4259,3 +4259,40 @@ useful label to a verified control-flow boundary.
 - Run `uv run pytest tests/test_pic_driver_bridge_analysis.py
   tests/test_epl_native_bridge_analysis.py tests/test_epl_capability_query.py
   tests/test_epl_colorctl.py` from the repository root.
+
+## Step 69: Recover PIC's per-setting ticket conversion contract
+
+Extended the PIC verifier beyond the broad framework handoff, using only
+static disassembly of the installed PIC3 binary. The result identifies how an
+individual setting becomes macOS ticket data without asserting an unobserved
+printer-language value.
+
+### What I did
+
+- Traced `CPICSetting::SyncPICDataWithPrintSessionData`; it dispatches through
+  the installed setting object's virtual table.
+- Traced the Cacao implementation available in PIC3. It resolves each named
+  setting with `FindPrintSettingByKeyString`, retrieves its `PIC_DATAINF`, and
+  dispatches that setting's converter.
+- Verified the concrete converter symbol
+  `CCacaoPrintSetting::SetToPrintSessionData` accepts a `PIC_DATAINF` together
+  with `PMPrintSession`, `PMPageFormat`, and `PMPrintSettings`.
+- Added two focused fixture tests to `scripts/32-analyze-pic-driver-bridge.py`.
+  The installed-framework verifier and the focused suite passed: `27 passed`.
+
+### What it means
+
+- PIC ticket conversion is per named setting. A safe next dynamic experiment
+  is to create an isolated print session, apply one resolved PIC value, and
+  inspect its resulting macOS print-settings representation before any CUPS
+  filter runs.
+- This is still structural evidence. It does not establish which Cacao
+  implementation the ET-8550 selects at runtime, nor a mapping from a named
+  setting to an `EPIJ_*` value or ESC/P-R field.
+
+### Review
+
+- Run `python3 scripts/32-analyze-pic-driver-bridge.py` from the ticket root;
+  inspect `pic3_per_setting_ticket_contract`.
+- Run `uv run pytest tests/test_pic_driver_bridge_analysis.py` from the repo
+  root.

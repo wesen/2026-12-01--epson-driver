@@ -549,3 +549,12 @@ Verify PIC-to-macOS ticket handoff
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tests/test_pic_driver_bridge_analysis.py — Unit tests for dispatcher and ticket-sync evidence
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — Reproducible PICCommon/PIC3 static bridge verifier
+
+## 2026-12-01
+
+Map PIC per-setting ticket conversion contract
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md — Documents the ticket-inspector observation point
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py — Verifier now checks the per-setting Cacao ticket conversion contract
