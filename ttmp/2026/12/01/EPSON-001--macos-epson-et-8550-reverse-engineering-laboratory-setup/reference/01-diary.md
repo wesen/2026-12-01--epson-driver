@@ -4086,3 +4086,52 @@ needed for per-media profile resolution.
   ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/31-query-epl-settings.py
   --operation media --media-id 12 --output-dir
   artifacts/epl-media-query/review`, then inspect `media-settings.json`.
+
+## Step 63: Expose Print Layout's exact pure grayscale transform as a CLI
+
+Found and exercised an application-side color adjustment that can be used
+without a page, driver ticket, or printer job.
+
+### What I did
+
+- Identified the `ColorChange` public functions in NativeEngine. The update
+  functions consume image paths, but `GetAppliedGrayScale` consumes only a
+  JSON color list and returns a JSON map.
+- The first input trial used an array of serialized JSON strings and returned
+  `RESULT_KEY: 67108864`; it established that the public handler executed but
+  rejected that shape. A second trial used an array of JSON objects, returned
+  `RESULT_KEY: 0`, and produced a source-to-destination color map.
+- Extended the static NativeEngine analyzer to require the source-list,
+  source-color, destination-map, JSON-array, and JSON-object operations in
+  this handler. It also rejects an image path, image write, or `PrintPage`
+  reference.
+- Added `tools/epl_colorctl.py`, a local CLI that permits only
+  `GetAppliedGrayScale` and accepts `RRGGBB` samples. It has no image path,
+  output path, queue, or submission options.
+
+### What worked
+
+- A five-color app query produced exact Print Layout results:
+  `#000000→#000000`, `#0000FF→#1C1C1C`, `#00FF00→#969696`,
+  `#FF0000→#4C4C4C`, and `#FFFFFF→#FFFFFF`.
+- The output proves the grayscale mode uses the app’s integer transform with
+  blue=28, green=150, and red=76. The CLI returns those same app-generated
+  packed RGB values rather than independently reimplementing a lookalike.
+- Twelve focused tests passed: six static-bridge checks and six pure CLI
+  parser/reply checks.
+
+### Evidence boundary
+
+- This is a pre-driver image transformation. It does not map to a `p-setq` or
+  `q-setq` field, and it does not establish how the app’s CMM, Direct, Vibrant,
+  or Advanced Black and White modes transform colors.
+- The rejected serialized-string input is preserved in ignored artifacts as a
+  protocol-shape failure; no native application state was changed. The
+  successful probe has no image or printer side effect.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_native_bridge_analysis.py
+  tests/test_epl_colorctl.py`.
+- Run `python3 tools/epl_colorctl.py 000000 0000FF 00FF00 FF0000 FFFFFF` and
+  compare the returned packed RGB colors with the values above.

@@ -496,3 +496,12 @@ Resolve Print Layout media profile without printing
 
 - scripts/30-analyze-epl-native-bridge.py — Static media-query verification
 - scripts/31-query-epl-settings.py — Whitelisted media capability query
+
+## 2026-12-01
+
+Expose Print Layout grayscale transform without printing
+
+### Related Files
+
+- scripts/30-analyze-epl-native-bridge.py — Static grayscale-query boundary
+- tools/epl_colorctl.py — Guarded in-memory Print Layout grayscale CLI

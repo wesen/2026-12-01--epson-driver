@@ -1,0 +1,40 @@
+"""Pure helpers for Epson Print Layout's guarded grayscale converter."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+
+SCRIPT = Path(__file__).parents[1] / "tools/epl_colorctl.py"
+SPEC = importlib.util.spec_from_file_location("epl_colorctl", SCRIPT)
+assert SPEC and SPEC.loader
+colorctl = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(colorctl)
+
+
+def test_rgb_parser_and_request_use_packed_rgb_values():
+    assert colorctl.parse_rgb("#FF0000") == 0xFF0000
+    assert colorctl.parse_rgb("00ff1c") == 0x00FF1C
+    assert colorctl.packed_hex(0x4C4C4C) == "#4C4C4C"
+    request = colorctl.request_for([0xFF0000, 0x00FF00])
+    assert request == {"JKEY_CONVERT_SRC_COLOR_LIST": [
+        {"JKEY_CONVERT_SRC_COLOR": 0xFF0000}, {"JKEY_CONVERT_SRC_COLOR": 0x00FF00},
+    ]}
+    assert colorctl.stdin_for(request).decode().startswith("GetAppliedGrayScale,")
+    assert "PrintPage" not in colorctl.stdin_for(request).decode()
+
+
+@pytest.mark.parametrize("value", ["", "ABC", "ABCDEG", "1234567"])
+def test_rgb_parser_rejects_invalid_values(value: str):
+    with pytest.raises(ValueError):
+        colorctl.parse_rgb(value)
+
+
+def test_reply_decoder_requires_successful_color_map():
+    reply = colorctl.decode_reply(b'%7B%22JKEY_CONVERT_DST_COLOR_INFO%22%3A%7B%2216711680%22%3A5000268%7D%2C%22RESULT_KEY%22%3A0%7D')
+    assert reply == {"16711680": 5000268}
+    with pytest.raises(ValueError, match="failed"):
+        colorctl.decode_reply(b'%7B%22RESULT_KEY%22%3A67108864%7D')

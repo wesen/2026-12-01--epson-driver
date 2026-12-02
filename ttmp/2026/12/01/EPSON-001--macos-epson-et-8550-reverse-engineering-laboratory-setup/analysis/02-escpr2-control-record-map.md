@@ -327,8 +327,24 @@ The second verified handler, `GetMediaParam`, accepts a cache folder, queue,
 and app-side media ID, then writes `JKEY_PRINTER_MEDIA_USERDEF_INFO` to a
 caller JSON path. A successful dynamic query of media ID 12 returned base-media
 ID 12 and the installed `EPSON ET-8550 L8180 Series Matte` ICC profile. That
-confirms the application’s media-ID-to-profile resolution dynamically, while
+confirms the application's media-ID-to-profile resolution dynamically, while
 still stopping short of claiming a q-setq media byte.
+
+### Print Layout's pure grayscale transform
+
+Some Print Layout color modes are applied to image colors before the driver
+sees a page, rather than being settings in an ESC/P-R control record.
+`ColorChange::GetAppliedGrayScale` is a pure NativeEngine query: it accepts a
+JSON list of packed RGB values under `JKEY_CONVERT_SRC_COLOR_LIST` and returns
+a source-to-destination packed RGB object under `JKEY_CONVERT_DST_COLOR_INFO`.
+Its selected function body has no image-path, image-write, or `PrintPage`
+reference. A live five-color probe returned black→black, blue→`#1C1C1C`,
+green→`#969696`, red→`#4C4C4C`, and white→white—i.e. the app’s integer
+grayscale weights 28, 150, and 76 for blue, green, and red respectively.
+
+`tools/epl_colorctl.py` exposes this exact app operation as a guarded local
+CLI. It is evidence for a pre-driver image transformation, not an ESC/P-R
+setting and not a claim that every Print Layout color mode works this way.
 
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 

@@ -101,3 +101,33 @@ next:
 '''
     with pytest.raises(ValueError, match="PrintPage"):
         analysis.media_query_evidence(disassembly)
+
+
+def test_grayscale_query_evidence_checks_pure_color_converter():
+    disassembly = f'''{analysis.GRAYSCALE_QUERY}:
+ literal pool for: "JKEY_CONVERT_SRC_COLOR_LIST"
+ literal pool for: "JKEY_CONVERT_SRC_COLOR"
+ literal pool for: "JKEY_CONVERT_DST_COLOR_INFO"
+ __ZN13JsonParameter12GetJSONArray
+ __ZN13JsonParameter13SetJSONObject
+next:
+'''
+    assert analysis.grayscale_query_evidence(disassembly) == {
+        "accepts_packed_rgb_list": True,
+        "returns_packed_rgb_map": True,
+        "image_and_print_references_absent": True,
+    }
+
+
+def test_grayscale_query_evidence_rejects_image_write():
+    disassembly = f'''{analysis.GRAYSCALE_QUERY}:
+ literal pool for: "JKEY_CONVERT_SRC_COLOR_LIST"
+ literal pool for: "JKEY_CONVERT_SRC_COLOR"
+ literal pool for: "JKEY_CONVERT_DST_COLOR_INFO"
+ __ZN13JsonParameter12GetJSONArray
+ __ZN13JsonParameter13SetJSONObject
+ WriteDstRawImageToFile
+next:
+'''
+    with pytest.raises(ValueError, match="WriteDstRawImageToFile"):
+        analysis.grayscale_query_evidence(disassembly)
