@@ -611,3 +611,11 @@ Step 75: proved Advanced B&W brightness is live Print Layout state, not a persis
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/34-analyze-epl-color-mode-cache.py — Snapshot comparison for workflow persistence and live-control negative evidence
+
+## 2026-12-01
+
+Step 76: recovered NativeEngine Advanced B&W live JSON schema and recorded its incomplete direct-query boundary
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/30-analyze-epl-native-bridge.py — Static verifier for Advanced B&W live schema

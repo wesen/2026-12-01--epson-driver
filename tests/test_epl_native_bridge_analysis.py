@@ -166,3 +166,16 @@ next:
         "accepts_packed_rgb_list": True,
         "image_and_print_references_absent": True,
     }
+
+
+def test_abwp_query_evidence_recovers_live_named_value_object():
+    query = f'''{analysis.ABWP_QUERY}:
+literal pool for: "JKEY_CONVERT_SRC_COLOR_LIST"
+literal pool for: "JKEY_CONVERT_SRC_COLOR"
+bl\t__ZN11ColorChange23GetAppliedABWPColorImplER13JsonParameterRKiRi
+next:
+{analysis.ABWP_INFO}:
+'''
+    keys = ("JKEY_ABWP_VALUE", "JKEY_ABWP_CIRCLE_X", "JKEY_ABWP_CIRCLE_Y", "JKEY_ABWP_GAMMA", "JKEY_ABWP_BRIGHTNESS", "JKEY_ABWP_CONTRAST", "JKEY_ABWP_SHADOW", "JKEY_ABWP_HIGHLIGHT", "JKEY_ABWP_MAX_OD", "JKEY_ABWP_HIGHLIGHT_POINT")
+    disassembly = query + "\n".join(f'literal pool for: "{key}"' for key in keys) + "\nnext:\n"
+    assert analysis.abwp_query_evidence(disassembly) == {"accepts_packed_rgb_list": True, "accepts_named_abwp_value_object": True}

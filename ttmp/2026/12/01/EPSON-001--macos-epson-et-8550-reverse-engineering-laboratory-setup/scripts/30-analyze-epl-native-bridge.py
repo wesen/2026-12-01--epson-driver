@@ -30,6 +30,8 @@ MEDIA_QUERY = "__ZN12PrintSetting13GetMediaParamER13JsonParameter"
 GRAYSCALE_QUERY = "__ZN11ColorChange19GetAppliedGrayScaleER13JsonParameter"
 VIBRANT_QUERY = "__ZN11ColorChange22GetAppliedVibrantColorER13JsonParameter"
 MATCHING_QUERY = "__ZN11ColorChange23GetAppliedMatchingColorER13JsonParameter"
+ABWP_QUERY = "__ZN11ColorChange19GetAppliedABWPColorER13JsonParameter"
+ABWP_INFO = "__ZN11ColorChange16GetABWPColorInfoER13JsonParameterP13AbwpColorInfo"
 
 
 def function_body(disassembly: str, symbol: str) -> str:
@@ -178,6 +180,19 @@ def matching_query_evidence(disassembly: str) -> dict[str, object]:
     }
 
 
+def abwp_query_evidence(disassembly: str) -> dict[str, object]:
+    """Recover the live Advanced B&W JSON schema, not a protocol mapping."""
+    query = function_body(disassembly, ABWP_QUERY)
+    info = function_body(disassembly, ABWP_INFO)
+    required_query = ('literal pool for: "JKEY_CONVERT_SRC_COLOR_LIST"', 'literal pool for: "JKEY_CONVERT_SRC_COLOR"', "__ZN11ColorChange23GetAppliedABWPColorImpl")
+    keys = ("JKEY_ABWP_VALUE", "JKEY_ABWP_CIRCLE_X", "JKEY_ABWP_CIRCLE_Y", "JKEY_ABWP_GAMMA", "JKEY_ABWP_BRIGHTNESS", "JKEY_ABWP_CONTRAST", "JKEY_ABWP_SHADOW", "JKEY_ABWP_HIGHLIGHT", "JKEY_ABWP_MAX_OD", "JKEY_ABWP_HIGHLIGHT_POINT")
+    missing = {"query": [item for item in required_query if item not in query], "info": [f'literal pool for: "{key}"' for key in keys if f'literal pool for: "{key}"' not in info]}
+    missing = {name: values for name, values in missing.items() if values}
+    if missing:
+        raise ValueError(f"incomplete NativeEngine ABW query evidence: {missing!r}")
+    return {"accepts_packed_rgb_list": True, "accepts_named_abwp_value_object": True}
+
+
 def disassemble_x86_64(engine: Path, objdump: str) -> str:
     if not engine.is_file():
         raise ValueError(f"Epson Print Layout NativeEngine is unavailable: {engine}")
@@ -206,6 +221,7 @@ def main() -> int:
         grayscale_query = grayscale_query_evidence(disassembly)
         vibrant_query = vibrant_query_evidence(disassembly)
         matching_query = matching_query_evidence(disassembly)
+        abwp_query = abwp_query_evidence(disassembly)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
@@ -216,6 +232,7 @@ def main() -> int:
         "grayscale_query": grayscale_query,
         "vibrant_query": vibrant_query,
         "matching_query": matching_query,
+        "abwp_query": abwp_query,
         "evidence_level": "static Epson Print Layout NativeEngine analysis",
         "limitation": "PIC data fields are not ESC/P-R records; numeric value mapping still requires a trace or capture.",
     }, indent=2, sort_keys=True))

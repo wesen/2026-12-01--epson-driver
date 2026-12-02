@@ -428,6 +428,15 @@ This is a useful negative result: the cache can map workflow selection but is
 not the capture point for Advanced B&W slider values. The next observation
 must remain in the live NativeEngine/PIC/ticket path.
 
+Static NativeEngine analysis now identifies that live app-side boundary. Its
+`GetAppliedABWPColor` operation accepts packed RGB samples plus a nested
+`JKEY_ABWP_VALUE` object containing circle X/Y, gamma, brightness, contrast,
+shadow, highlight, maximum optical density, and highlight-point values. That
+operation is an application color-transform route, not the PIC ticket route.
+A direct query with the recovered visible slider fields currently exits 255,
+so the schema is verified but not yet a working CLI call; the unobserved
+additional process or color-context requirement remains to be recovered.
+
 ### Print Layout's pure grayscale transform
 
 Some Print Layout color modes are applied to image colors before the driver

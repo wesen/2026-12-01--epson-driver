@@ -4871,3 +4871,65 @@ then independently confirmed that no persistent setting was left behind.
   `artifacts/epl-ui-probe/20261201-02/`.
 - No print button, CUPS command, filter, ticket synchronization, or printer
   connection was used.
+
+## Step 76: Recover the live Advanced B&W NativeEngine schema
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1; the requested CLI must reproduce
+Print Layout color controls. **Assistant interpretation:** follow the
+non-persisted Brightness value into NativeEngine without submitting a page.
+
+### What I did
+
+- Located `ColorChange::GetAppliedABWPColor` and its `GetABWPColorInfo`
+  parser in the installed x86_64 NativeEngine.
+- Extended the static verifier and fixtures to prove the packed-RGB input and
+  full nested Advanced B&W JSON object schema.
+- Tried the guarded local query with recovered values. NativeEngine exited 255;
+  the working CLI was restored unchanged and its existing tests passed.
+
+### Why
+
+The cache does not hold the slider values. This gives their concrete live
+application representation before any PIC/ticket/filter experiment.
+
+### What worked
+
+- The verifier proved keys `JKEY_ABWP_VALUE`, circle X/Y, gamma, brightness,
+  contrast, shadow, highlight, max OD, and highlight point.
+- `uv run pytest tests/test_epl_native_bridge_analysis.py` passed with 9 tests.
+
+### What didn't work
+
+The direct `GetAppliedABWPColor` request returned process status 255. The
+known object is not sufficient to initialize its transform context.
+
+### What I learned
+
+The live B&W transform has a recoverable JSON schema, but it is a separate
+application renderer path, not proof of a PIC or ESC/P-R value mapping.
+
+### What was tricky to build
+
+The named handler exists alongside pure color-list handlers, but its internal
+conversion allocates an ABW processor with additional unobserved state.
+
+### What warrants a second pair of eyes
+
+Recover the missing context from `ConvertABWPColor` or from the application’s
+actual UI-to-NativeEngine request before exposing it as a working CLI mode.
+
+### What should be done in the future
+
+Trace the handler's required context, then compare a ticket-only setting
+handoff against the protocol `q-setb` record.
+
+### Code review instructions
+
+Run `python3 scripts/30-analyze-epl-native-bridge.py` and inspect
+`abwp_query`; run its focused pytest file.
+
+### Technical details
+
+No print, CUPS, filter, ticket write, or network operation occurred.
