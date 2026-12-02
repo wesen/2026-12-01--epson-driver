@@ -3888,3 +3888,27 @@ Added a non-interactive privileged-sampling mode to the loopback harness.
 - Corrected the record map's signed types for Linux q-setq B/C/S and macOS
   p-setq PrintDuty. Media dictionary output IDs and application inputs remain
   capture targets, so no new frame-synthesis feature was added.
+
+## Step 57: Make the selected q-setq trace reproducible
+
+- Added `scripts/29-analyze-et8550-print-quality.py`, a read-only verifier
+  that extracts the installed ARM64 `ESCPLib` slice into a temporary directory
+  and checks the actual `CESCPRPrintQuality` setter instructions. It creates
+  no queue, does not invoke the printer filter, and does not contact the
+  printer.
+- The verifier ran successfully against the installed driver and reported the
+  `ESC q 09 00 00 00 setq` layout: media type uses parameter 10/payload 0;
+  print quality 11/1; monochrome 12/2; color plane 16/6; and palette size
+  17/7--8. The binary shows media is derived from `MediaID` plus `PaperSizeID`
+  through `CMICommandMediaDictionary`; quality reads `PrintQuality`; mono
+  reads `ColorID`; and color plane reads `ColorID` plus `RasterCompressType`.
+- Static instructions prove `SetColor` writes one for `ColorID=0` and zero for
+  IDs 1 or 3. `SetPaletteSize` writes a zero u16. The color-plane branch is
+  deliberately recorded only as a dependency/field-location result because
+  the semantic values have not been captured.
+- Added fixture-based parser tests. The focused test run passed: `4 passed`.
+  The first sandboxed `uv run` attempt could not read uv's cache; the approved
+  cache-capable run completed normally.
+- This strengthens selected-driver evidence without changing the CLI's safety
+  boundary: it still does not synthesize a q-setq record from untraced media
+  or application values.

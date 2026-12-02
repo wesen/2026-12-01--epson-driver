@@ -462,3 +462,7 @@ Confirm selected q-setq setter path
 
 - analysis/02-escpr2-control-record-map.md — Selected media quality serializer evidence
 - reference/01-diary.md — Step 56 q-setq static trace
+
+## 2026-12-01
+
+Add reproducible selected q-setq static verifier

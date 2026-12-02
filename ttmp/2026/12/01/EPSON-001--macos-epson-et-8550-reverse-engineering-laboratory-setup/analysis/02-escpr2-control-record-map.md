@@ -40,6 +40,8 @@ RelatedFiles:
       Note: Reproducible ARM64 static CMY command-path analysis
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/26-analyze-et8550-command-path.py
       Note: Reproducible ET-8550 PPD, machine bundle, and ESC/P-R Lv5 selection trace
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/29-analyze-et8550-print-quality.py
+      Note: Reproducible selected q-setq setter trace from the installed ARM64 driver
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
@@ -248,6 +250,14 @@ Epson's `CMICommandMediaDictionary`, and writes its one-byte result as command
 parameter 10 (payload 0). `SetPrintQuality` copies the one-byte
 `PrintQuality` value as parameter 11 (payload 1). `SetColor` maps `ColorID=0`
 to `ColorMono=1` and ColorID 1 or 3 to zero at parameter 12 (payload 2).
+`SetColorPlane` derives parameter 16 (payload 6) from `ColorID` and
+`RasterCompressType`; the branch exists but its complete semantic mapping is
+not yet claimed. `SetPaletteSize` unconditionally writes zero as the big-endian
+u16 parameter 17 (payloads 7--8). The read-only
+`scripts/29-analyze-et8550-print-quality.py` checks all five selected setter
+signatures against the installed binary. This confirms the serializer's byte
+layout but does not make media IDs or application input conversions safe to
+synthesize.
 The media-dictionary result and application inputs still need a native capture
 before the CLI may synthesize a `q-setq` frame.
 
