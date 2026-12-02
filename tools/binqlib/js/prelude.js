@@ -298,6 +298,7 @@
     why: self => make('Value', 'why', { of: self }, self),
     plan: self => planOf(self),
     fingerprint: self => ask({ do: 'fingerprint', plan: planOf(self) }),
+    strict: self => make(raw(self).kind, 'strict', { of: self }, self, { item: raw(self).item }),
     expect: (self, wanted) => make(raw(self).kind, 'expect', { of: self, wanted }, self, { item: raw(self).item }),
     use: (self, fragment) => {
       if (!fragment || !fragment.tables) throw new BinqError('use() needs a fragment.')

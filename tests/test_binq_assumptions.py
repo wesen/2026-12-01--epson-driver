@@ -14,7 +14,7 @@ import pytest
 
 pytest.importorskip('lief'), pytest.importorskip('quickjs'), pytest.importorskip('capstone')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from binqlib.engine import Summary  # noqa: E402
+from binqlib.engine import Summary, Unknown  # noqa: E402
 from binqlib.macho import MachFile  # noqa: E402
 
 pytestmark = pytest.mark.skipif(platform.system() != 'Darwin' or not shutil.which('c++'), reason='needs a Mac C++ compiler')
@@ -111,9 +111,9 @@ def test_pointers_from_outside_change_nothing(programs, arch, name):
 
 @both
 @pytest.mark.parametrize('name,truth', [('const_write', 9), ('kept_number', 5)])
-def test_listed_assumptions_still_matter(programs, arch, name, truth):
-    """A11 and A12 are not checked by binq. If this fails because binq improved, update the spec."""
+def test_visible_calls_are_checked(programs, arch, name, truth):
+    """A11 and A12 are wrong here. The called code is in the same file, so binq sees that."""
     found = real(programs[arch, '-O1'], arch)
     if found is None: pytest.skip(f'this Mac cannot run {arch}')
     assert found[name] == truth
-    assert ask(programs[arch, '-O1'], arch, name) == 7
+    assert isinstance(ask(programs[arch, '-O1'], arch, name), Unknown)

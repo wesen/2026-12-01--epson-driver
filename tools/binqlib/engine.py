@@ -132,8 +132,8 @@ class Data:
 
 
 class Summary:
-    def __init__(self, fn, effect, inputs, assume, limits):
-        self.fn, self.effect, self.inputs, self.assume, self.limits = fn, effect, inputs, assume, limits
+    def __init__(self, fn, effect, inputs, assume, limits, strict=False):
+        self.fn, self.effect, self.inputs, self.assume, self.limits, self.strict = fn, effect, inputs, assume, limits, strict
 
     def explore(self, known=None):
         x = Explorer(self.fn.binary, self.fn.address, self.effect, self.inputs, self.assume, known, self.limits).run()
@@ -161,10 +161,14 @@ class Formula:
 class Evidence:
     def __init__(self):
         self.files, self.assumptions, self.warnings, self.basis = {}, {}, [], 'static'
+        self.unchecked = {}         # unchecked calls that the answer relies on -> text
+        self.volatile = False       # might come out differently next time
 
     def merge(self, other):
         self.files.update(other.files)
         self.assumptions.update(other.assumptions)
+        self.unchecked.update(other.unchecked)
+        self.volatile |= other.volatile
         for w in other.warnings:
             if w not in self.warnings: self.warnings.append(w)
         self.lower(other.basis)
@@ -187,8 +191,9 @@ ASSUMPTIONS = {
     'A11': 'A call does not write through a const pointer',
     'A12': 'A call given the address of a plain number writes only that number, and only during that call',
     'A13': 'An index stays inside its array',
+    'A14': 'A call given the address of a variable changes only that variable; an address given to a call is the start of a variable',
 }
-CODE = ('A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A11', 'A12', 'A13')
+CODE = ('A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A11', 'A12', 'A13', 'A14')
 
 
 READS = ('bin.open', 'doc.open', 'doc.list', 'stream.read', 'oracle.color', 'oracle.engine')      # operations that read a file
@@ -199,6 +204,7 @@ class Engine:
         self.host = host          # permissions and live callbacks
         self.files, self.memo, self.stack = {}, {}, []
         self.hashes = {}
+        self.strict = False         # turn answers that rely on unchecked calls into 'unknown'
         self.bound = {}
 
     # --- running -----------------------------------------------------------------------
@@ -310,13 +316,13 @@ class Engine:
         self.nodes, self.keys = plan['nodes'], {}
         key = self._key(plan['root'])
         if key is None: return None
-        return hashlib.sha256(json.dumps([VERSION, key, sorted(self.sources().items())]).encode()).hexdigest()
+        return hashlib.sha256(json.dumps([VERSION, key, sorted(self.sources().items()), self.strict]).encode()).hexdigest()
 
     def node(self, i):
         n = self.nodes[i]
         key = self.key(i)
-        if key is not None and key in self.memo:
-            value, evidence = self.memo[key]
+        if key is not None and (key, self.strict) in self.memo:
+            value, evidence = self.memo[key, self.strict]
             self.stack[-1].merge(evidence)
             return value
         if n['op'] == 'bound':
@@ -329,7 +335,7 @@ class Engine:
         finally:
             evidence = self.stack.pop()
         self.stack[-1].merge(evidence)
-        if key is not None: self.memo[key] = (value, evidence)
+        if key is not None: self.memo[key, self.strict] = (value, evidence)
         return value
 
     def value(self, a):
@@ -377,6 +383,17 @@ class Engine:
     def assume(self, *names):
         for n in names: self.evidence.assumptions[n] = ASSUMPTIONS[n]
 
+    def rely(self, value, *used, strict=False):
+        """An answer that relies on these unchecked calls. In strict mode it becomes unknown."""
+        calls = sorted(set().union(*used), key=lambda c: (c[0], c[2]))
+        if not calls: return value
+        texts = list(dict.fromkeys(call_text(c) for c in calls))
+        self.evidence.unchecked.update((t, t) for t in texts)
+        if self.strict or strict:
+            why = 'it relies on ' + (texts[0] if len(texts) == 1 else f'{len(texts)} calls that were not checked, such as {texts[0]}')
+            return verdict('unknown', why=why, not_checked=texts) if is_verdict(value) else Unknown(why)
+        return {**value, 'not_checked': texts} if is_verdict(value) else value
+
     def flow(self, fn):
         self.uses(fn.binary, *CODE)
         f = fn.flow
@@ -396,6 +413,11 @@ class Engine:
         if hasattr(v, 'isoformat'): return v.isoformat()
         if isinstance(v, E): return text(v)
         raise BinqError(f'A {type(v).__name__} has no printed form', 'Ask it for something, for example .info()')
+
+
+def call_text(c):
+    where, name, arg, assumption, why = c
+    return f"the call to {short(name) if name else 'an unnamed function'} at {where:#x}, argument {arg} ({assumption}: {why})"
 
 
 def verdict(answer, basis=None, **more):
@@ -583,13 +605,14 @@ def _(g, a):
 def _(g, a):
     f = g.value(a['of'])
     flow = g.flow(f)
-    return {'name': f.name, 'address': hex(f.address), 'size': flow.end - flow.start, 'blocks': len(flow.blocks), 'complete': not flow.incomplete}
+    return g.rely({'name': f.name, 'address': hex(f.address), 'size': flow.end - flow.start, 'blocks': len(flow.blocks), 'complete': not flow.incomplete}, flow.shape_used)
 
 
 @op('fn.strings')
 def _(g, a):
     flow = g.flow(g.value(a['of']))
-    return list(dict.fromkeys(e.text for e in flow.events if e.kind == 'string'))
+    found = [e for e in flow.events if e.kind == 'string']
+    return g.rely(list(dict.fromkeys(e.text for e in found)), flow.shape_used, *(e.used for e in found))
 
 
 def hits(g, fn, pattern):
@@ -597,15 +620,35 @@ def hits(g, fn, pattern):
     return [Hit(fn, ev, holes) for ev, holes in Matcher(flow).find(pattern, flow.events)]
 
 
+def relied(flow, p):
+    """The unchecked calls that the answer to 'what matches here?' relies on."""
+    out = set(flow.shape_used)
+
+    def visit(p):
+        if p['e'] == 'seq': visit(p['a']), visit(p['b'])
+        elif p['e'] == 'either': [visit(q) for q in p['of']]
+        else:
+            values = p.get('args', ())
+            if p['e'] in ('call', 'vcall') and all(v['p'] == 'any' for v in values): return
+            kind = {'store': 'store', 'ret': 'ret'}.get(p['e'], 'call')
+            for e in flow.events:
+                if e.kind == kind and not (p['e'] == 'call' and (e.name is None or not name_matches(p['name'], e.name))): out.update(e.used)
+    visit(p)
+    return out
+
+
 @op('fn.calls')
 def _(g, a):
     fn, p = g.value(a['of']), g.value(a['pattern'])
-    if p: return hits(g, fn, p)
-    return [Hit(fn, e, {}) for e in g.flow(fn).events if e.kind == 'call']
+    if p: return g.rely(hits(g, fn, p), relied(fn.flow, p))
+    flow = g.flow(fn)
+    return g.rely([Hit(fn, e, {}) for e in flow.events if e.kind == 'call'], flow.shape_used)
 
 
 @op('fn.find')
-def _(g, a): return hits(g, g.value(a['of']), g.value(a['pattern']))
+def _(g, a):
+    fn, p = g.value(a['of']), g.value(a['pattern'])
+    return g.rely(hits(g, fn, p), relied(fn.flow, p))
 
 
 def pattern_names(p):
@@ -621,21 +664,23 @@ def hidden_calls(flow):
 def _(g, a):
     fn, p = g.value(a['of']), g.value(a['pattern'])
     found = hits(g, fn, p)
-    if found: return verdict('no', 'static', example=found[0].json())
     flow = fn.flow
+    used = relied(flow, p)
+    if found: return g.rely(verdict('no', 'static', example=found[0].json()), used)
     if flow.incomplete: return verdict('unknown', why=f'part of the function could not be followed: {flow.incomplete[0]}')
     if p['e'] in ('call', 'either') and (n := len(hidden_calls(flow))):
         return verdict('unknown', why=f"{n} call{'s go' if n > 1 else ' goes'} through pointers that could not be resolved")
-    return verdict('yes', 'static')
+    return g.rely(verdict('yes', 'static'), used)
 
 
 @op('fn.neverNamed')
 def _(g, a):
     fn, p = g.value(a['of']), g.value(a['pattern'])
     found = hits(g, fn, p)
-    if found: return verdict('no', 'static', example=found[0].json())
+    used = relied(fn.flow, p)
+    if found: return g.rely(verdict('no', 'static', example=found[0].json()), used)
     if fn.flow.incomplete: return verdict('unknown', why=fn.flow.incomplete[0])
-    return verdict('yes', 'static', how='no visible name matches')
+    return g.rely(verdict('yes', 'static', how='no visible name matches'), used)
 
 
 @op('fn.always')
@@ -643,7 +688,8 @@ def _(g, a):
     fn, p = g.value(a['of']), g.value(a['pattern'])
     found = hits(g, fn, p)
     flow = fn.flow
-    if not found: return verdict('no', 'static', why='it never happens')
+    used = relied(flow, p)
+    if not found: return g.rely(verdict('no', 'static', why='it never happens'), used)
     if flow.incomplete: return verdict('unknown', why=flow.incomplete[0])
     blocks = {h.event.block for h in found}
     seen, todo = set(), [flow.start] if flow.start not in blocks else []
@@ -653,13 +699,14 @@ def _(g, a):
         seen.add(b)
         todo += [t for t in flow.blocks[b].succs if t not in blocks]
     ends = [e for e in flow.events if (e.kind == 'ret' or e.tail) and e.block in seen]
-    return verdict('no', 'static', why=f'a path returns at {ends[0].addr:#x} without it') if ends else verdict('yes', 'static')
+    return g.rely(verdict('no', 'static', why=f'a path returns at {ends[0].addr:#x} without it') if ends else verdict('yes', 'static'), used)
 
 
 @op('fn.branches')
 def _(g, a):
     flow = g.flow(g.value(a['of']))
-    return [{'address': hex(e.addr), 'condition': text(e.value, flow)} for e in flow.events if e.kind == 'branch']
+    found = [e for e in flow.events if e.kind == 'branch']
+    return g.rely([{'address': hex(e.addr), 'condition': text(e.value, flow)} for e in found], flow.shape_used, *(e.used for e in found))
 
 
 @op('fn.steps')
@@ -677,41 +724,47 @@ def _(g, a):
     assume = [(p, n) for p, n in g.value(a['assume'])]
     if assume: g.assume('A10')
     inputs = g.value(a['inputs'])
-    return Summary(fn, g.value(a['effect']), inputs, assume, g.value(a['limits']))
+    return Summary(fn, g.value(a['effect']), inputs, assume, g.value(a['limits']), g.strict)
 
 
 # --- matches ----------------------------------------------------------------------------------------
 def guards(g, hit):
     flow = g.flow(hit.fn)
-    return flow, flow.guard_conditions(hit.event.block)
+    used = set(flow.shape_used).union(*(flow.branches[b].used for b, _ in flow.guard_edges(hit.event.block) if b in flow.branches))
+    return flow, flow.guard_conditions(hit.event.block), used
 
 
 @op('match.guard')
 def _(g, a):
-    flow, found = guards(g, g.value(a['of']))
-    return [text(c, flow) for c in found]
+    flow, found, used = guards(g, g.value(a['of']))
+    return g.rely([text(c, flow) for c in found], used)
 
 
 @op('rows.guard')
 def _(g, a):
-    return [{'name': h.name, 'conditions': [text(c, h.fn.flow) for c in guards(g, h)[1]]} for h in need_rows(g.value(a['of']))]
+    out, all_used = [], set()
+    for h in need_rows(g.value(a['of'])):
+        flow, found, used = guards(g, h)
+        out.append({'name': h.name, 'conditions': [text(c, flow) for c in found]})
+        all_used |= used
+    return g.rely(out, all_used)
 
 
 @op('match.guardedBy')
 def _(g, a):
     hit, p = g.value(a['of']), g.value(a['pattern'])
-    flow, found = guards(g, hit)
+    flow, found, used = guards(g, hit)
     if flow.incomplete: return verdict('unknown', why=flow.incomplete[0])
     m = Matcher(flow)
     for c in found:
-        if m.value(p, c, {}): return verdict('yes', 'static')
+        if m.value(p, c, {}): return g.rely(verdict('yes', 'static'), used)
     return verdict('unknown', why='no single required condition matches', conditions=[text(c, flow) for c in found])
 
 
 @op('match.arg')
 def _(g, a):
     hit = g.value(a['of'])
-    return CV(hit.event.args[g.value(a['n'])], hit.fn.flow)
+    return g.rely(CV(hit.event.args[g.value(a['n'])], hit.fn.flow), hit.event.used)
 
 
 @op('matches.resolve')
@@ -731,11 +784,12 @@ def _(g, a):
 
 @op('matches.after')
 def _(g, a):
-    out = []
+    out, used, p = [], set(), g.value(a['pattern'])
     for h in need_rows(g.value(a['of'])):
-        before = hits(g, h.fn, g.value(a['pattern']))
+        before = hits(g, h.fn, p)
+        used |= relied(h.fn.flow, p)
         if any(h.fn.flow.before(b.event, h.event) for b in before): out.append(h)
-    return out
+    return g.rely(out, used)
 
 
 # --- summaries -----------------------------------------------------------------------------------------
@@ -751,7 +805,9 @@ def outcomes(g, s, known):
         o = o.json() if isinstance(o, Unknown) else o
         if o not in out: out.append(o)
     if x.cut: g.evidence.warnings.append(f'{short(s.fn.name)}: {x.cut[0]}')
-    return out[0] if len(out) == 1 else {'either': out}, x
+    if x.timed_out: g.evidence.volatile = True
+    result = out[0] if len(out) == 1 else {'either': out}
+    return g.rely(result, x.used(), strict=s.strict), x
 
 
 @op('summary.over')
@@ -767,6 +823,7 @@ def _(g, a):
         out.append({**known, 'output': result})
     missing = [n for n in names if n not in used]
     if missing: used |= s.explore().depends_on()
+    out = [{**r, 'output': r['output'].json()} if isinstance(r['output'], Unknown) else r for r in out]
     for n in missing:
         if n not in used:
             raise BinqError(f"The input '{n}' is never read", "Check its pattern. The function reads: " + '; '.join(leaves_read(s))[:300])
@@ -792,7 +849,8 @@ def _(g, a):
     for facts, kind, value, path in x.outcomes:
         o = s.outcome(x, kind, value)
         out.append({'when': [text(f, x) for f in facts], 'output': o.why if isinstance(o, Unknown) and kind == 'value' else o})
-    return out
+    if x.timed_out: g.evidence.volatile = True
+    return g.rely(out, x.used(), strict=s.strict)
 
 
 KINDS = {'value': 0, 'throws': 1, 'not written': 2, 'not reached': 3, 'reached': 4}
@@ -826,6 +884,7 @@ def leaf_namer(x, order):
 def compare(g, xa, xb, wa, wb, bits=None):
     """Compare two (explorer, effect) sides or an explorer with a formula."""
     for x in (xa, xb):
+        if x.timed_out: g.evidence.volatile = True
         if x.cut: return verdict('unknown', why=x.cut[0])
     w = max(wa, wb)
     ta, va = as_expression(xa, leaf_namer(xa, {}), w)
@@ -849,7 +908,9 @@ def decide(g, ta, va, tb, vb, bits):
     extra = [make('ult', 1, x, const(1 << n)) for x, n in names.items() if n < 64]
     answer, more = z3_equal(goal, TRUE, extra)
     if answer == 'yes': return verdict('yes', 'proved', how='Z3 solver')
-    if answer == 'unknown': return verdict('unknown', why=more)
+    if answer == 'unknown':
+        g.evidence.volatile = True          # perhaps only for lack of time
+        return verdict('unknown', why=more)
     if leftovers: return verdict('unknown', why='they may differ in values that are not inputs: ' + ', '.join(sorted(x.args[0].split('#')[0] for x in leftovers))[:200])
     return verdict('no', 'proved', example=show(more, ta, va, tb, vb))
 
@@ -877,11 +938,13 @@ def _(g, a):
     if x.later_inputs: g.assume('A7')
     if isinstance(other, Formula):
         if x.cut: return verdict('unknown', why=x.cut[0])
+        if x.timed_out: g.evidence.volatile = True
         ta, va = as_expression(x, leaf_namer(x, {}), 64)
-        return decide(g, ta, va, const(0, 8), other.body, other.bits)
+        return g.rely(decide(g, ta, va, const(0, 8), other.body, other.bits), x.used(), strict=s.strict)
     if not isinstance(other, Summary): raise BinqError('equals() needs another summary or a formula')
     y = other.explore()
-    return compare(g, x, y, 64, 64, {n: max(x.input_bits.get(n, 0), y.input_bits.get(n, 0)) for n in set(x.input_bits) | set(y.input_bits)})
+    return g.rely(compare(g, x, y, 64, 64, {n: max(x.input_bits.get(n, 0), y.input_bits.get(n, 0)) for n in set(x.input_bits) | set(y.input_bits)}), x.used(), y.used(),
+                  strict=s.strict or other.strict)
 
 
 # --- formulas -----------------------------------------------------------------------------------------------
@@ -914,8 +977,9 @@ def _(g, a):
     if isinstance(other, Summary):
         x = other.explore()
         if x.cut: return verdict('unknown', why=x.cut[0])
+        if x.timed_out: g.evidence.volatile = True
         tb, vb = as_expression(x, leaf_namer(x, {}), 64)
-        return decide(g, const(0, 8), f.body, tb, vb, f.bits)
+        return g.rely(decide(g, const(0, 8), f.body, tb, vb, f.bits), x.used(), strict=other.strict)
     if isinstance(other, Formula):
         return decide(g, const(0, 8), f.body, const(0, 8), other.body, {**f.bits, **other.bits})
     raise BinqError('equals() needs a summary or another formula')
@@ -1429,6 +1493,16 @@ def differs(got, want, path=''):
     return None
 
 
+@op('strict')
+def _(g, a):
+    old, g.strict = g.strict, True
+    try: value = g.value(a['of'])
+    finally: g.strict = old
+    if isinstance(value, (MachFile, Cls, VTable, Data, Formula, Fn)) or type(value).__name__ == 'Binary':
+        raise BinqError('strict() comes after the question', "For example: fn.calls('f').strict()")
+    return value
+
+
 @op('expect')
 def _(g, a):
     value = g.value(a['of'])
@@ -1446,7 +1520,7 @@ def _(g, a):
     value = g.value(a['of'])
     e = g.evidence
     return {'value': value, 'basis': value['basis'] if isinstance(value, dict) and value.get('basis') in BASES else e.basis, 'files': list(e.files.values()),
-            'assumptions': sorted(e.assumptions, key=lambda x: int(x[1:])), 'warnings': list(e.warnings)}
+            'assumptions': sorted(e.assumptions, key=lambda x: int(x[1:])), 'not_checked': list(e.unchecked), 'warnings': list(e.warnings)}
 
 
 def is_verdict(v): return isinstance(v, dict) and v.get('answer') in ('yes', 'no', 'unknown')
@@ -1470,7 +1544,7 @@ def _(g, a):
                 want = g.json(g.value(s['expect'])) if checks else 'yes'
                 answer = value['answer'] if want == 'yes' else 'unknown' if value['answer'] == 'unknown' else 'yes' if value['answer'] == want else 'no'
                 out = {'step': name, 'answer': answer, **({'basis': value['basis']} if 'basis' in value else {})}
-                for k in ('how', 'why', 'example'):
+                for k in ('how', 'why', 'example', 'not_checked'):
                     if k in value: out[k] = g.json(value[k])
             elif has_unknown(js):
                 out = {'step': name, 'answer': 'unknown', 'value': js}
@@ -1481,7 +1555,9 @@ def _(g, a):
                 out = {'step': name, 'answer': 'yes' if js else 'no', 'basis': g.evidence.basis}
             else:
                 out = {'step': name, 'answer': 'yes', 'basis': g.evidence.basis, 'value': js, 'note': 'shown, not checked'}
+            if g.evidence.unchecked and 'not_checked' not in out: out['not_checked'] = list(g.evidence.unchecked)
         except BinqError as exc:
+            g.evidence.volatile = True
             out = {'step': name, 'answer': 'unknown', 'why': str(exc)}
         finally:
             evidence = g.stack.pop()

@@ -28,6 +28,7 @@ def options(parser):
     parser.add_argument('--allow-write', action='append', default=[], metavar='PATH')
     parser.add_argument('--swap', action='append', default=[], metavar='NAME=PATH', help='read another file in place of epson:NAME')
     parser.add_argument('--timeout', type=float, default=120, help='seconds')
+    parser.add_argument('--strict', action='store_true', help="answer 'unknown' where an answer relies on a call that was not checked")
 
 
 def child(args):
@@ -36,9 +37,10 @@ def child(args):
     params = dict(p.partition('=')[::2] for p in args.param)
     quiet = args.command == 'params'
     host = Host(args.script, params, args.allow, args.allow_read, args.allow_write, out=(lambda s: None) if quiet else (lambda s: print(s, flush=True)),
-                list_params=quiet, plan_only=args.command == 'plan', swaps=dict(p.partition('=')[::2] for p in args.swap))
+                list_params=quiet, plan_only=args.command == 'plan', strict=args.strict, swaps=dict(p.partition('=')[::2] for p in args.swap))
     problem = host.execute(Path(args.script).read_text(), Path(args.script).name)
     for line in host.logs: print(line, file=sys.stderr)
+    if host.notes: print('Not checked:', *host.notes, sep='\n  ', file=sys.stderr)
     if quiet:
         print(json.dumps(host.declared, indent=2))
         return 0

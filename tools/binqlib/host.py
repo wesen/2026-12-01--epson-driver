@@ -19,7 +19,7 @@ MEMORY = 256 * 1024 * 1024
 
 
 class Host:
-    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None, plan_only=False):
+    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None, plan_only=False, strict=False):
         self.script = Path(script).resolve() if script else None
         self.params, self.allow, self.out = dict(params or {}), set(allow), out
         self.swaps = {name: Path(path).resolve() for name, path in (swaps or {}).items()}
@@ -28,8 +28,10 @@ class Host:
         self.read_roots = [Path(p).resolve() for p in [*epson.READ_ROOTS, *read, *self.swaps.values()]]
         self.write_roots = [Path(p).resolve() for p in write]
         self.reports, self.declared, self.logs, self.evidence = [], [], [], []
+        self.notes = []          # for the person, about the reports
         self.list_params, self.plan_only = list_params, plan_only
         self.engine = Engine(self)
+        self.engine.strict = strict
 
     # --- permissions -------------------------------------------------------------------
     def can_read(self, path):
@@ -98,6 +100,7 @@ class Host:
         value = self.do_run(r)
         self.reports.append(value)
         self.out(json.dumps(value, indent=2, ensure_ascii=False))
+        for line in self.evidence[-1].unchecked: self.notes.append(f'Report {len(self.reports)} relies on {line}')
         return None
 
     def do_log(self, r):

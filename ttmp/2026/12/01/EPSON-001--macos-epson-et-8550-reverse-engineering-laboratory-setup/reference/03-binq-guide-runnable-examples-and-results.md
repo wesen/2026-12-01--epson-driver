@@ -305,7 +305,17 @@ report({
     {"ColorID": 3, "compress": 2, "output": 3},
     {"ColorID": 3, "compress": 3, "output": "throws"}
   ],
-  "sameDecision": {"answer": "yes", "basis": "static", "how": "same structure"}
+  "sameDecision": {
+    "answer": "yes",
+    "basis": "static",
+    "how": "same structure",
+    "not_checked": [
+      "the call to CSettingManager::GetData at 0xa7e90, argument 2 (A12: CPrintSetting::GetData: CCFDictionary::GetValue: CCFNumber::GetValue: the code of CFNumberGetValue is not in this file)",
+      "the call to CSettingManager::GetData at 0xa7eb0, argument 2 (A12: CPrintSetting::GetData: CCFDictionary::GetValue: CCFNumber::GetValue: the code of CFNumberGetValue is not in this file)",
+      "the call to CSettingManager::GetData at 0xa8f7c, argument 2 (A12: CPrintSetting::GetData: CCFDictionary::GetValue: CCFNumber::GetValue: the code of CFNumberGetValue is not in this file)",
+      "the call to CSettingManager::GetData at 0xa8f9c, argument 2 (A12: CPrintSetting::GetData: CCFDictionary::GetValue: CCFNumber::GetValue: the code of CFNumberGetValue is not in this file)"
+    ]
+  }
 }
 ```
 
@@ -562,7 +572,8 @@ report(bin('epson:ESCPLib').arch('arm64').fn('CESCPRABWPSetting::SetGamma').stri
       "sha256": "baba9247..."
     }
   ],
-  "assumptions": ["A1", "A2", "A3", "A4", "A5", "A6", "A11", "A12", "A13"],
+  "assumptions": ["A1", "A2", "A3", "A4", "A5", "A6", "A11", "A12", "A13", "A14"],
+  "not_checked": [],
   "warnings": []
 }
 ```

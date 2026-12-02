@@ -1,7 +1,7 @@
 """Machine state: what each register and memory place holds, as expressions."""
 from __future__ import annotations
 
-from .ctypes_ import write_sizes
+from .ctypes_ import registers, write_sizes
 from .values import (E, FALSE, LEAVES, SP0, TRUE, children, const, extract, leaf, make, mask, resize, signed, stack_offset, walk)
 
 ARM_ARGS = [f'x{i}' for i in range(8)]
@@ -47,6 +47,7 @@ def local_base(e):
 
 
 ANYWHERE = -1 << 20
+RESULTS = {'x1', 'rdx', 'v0', 'v1', 'v2', 'v3', 'xmm0', 'xmm1'}        # besides the first result register
 INDEX = ('mul', 'shl', 'lshr', 'ashr', 'zext', 'sext', 'udiv', 'sdiv')
 
 
@@ -82,7 +83,14 @@ class State:
         self.addr = 0         # current instruction
         self.escaped = frozenset()   # stack addresses that calls may have kept
         self.namer = None     # may rename a fresh leaf, for example to an input
-        self.read_fixed = True
+        self.trust = True     # rely on A11 and A12 where a call can't be checked
+        # unchecked calls: what would change if A11 or A12 were false
+        self.doubts = frozenset()    # (start, end, call): that call might change these bytes, then or later
+        self.fresh = ()              # bytes we wrote ourselves since the last moment they might have changed
+        self.rewritten = frozenset() # calls whose bytes we wrote again
+        self.used = frozenset()      # calls that a value read so far relies on
+        self.last = frozenset()      # the same, for the current instruction only
+        self.returned = frozenset()  # (call, stack address): that call may give this address back
 
     def name(self, e):
         return self.namer(e) if self.namer is not None else e
@@ -112,11 +120,16 @@ class State:
     def load(self, addr, w):
         off = stack_offset(addr)
         if off is not None:
-            return self.load_stack(off, w)
+            value = self.load_stack(off, w)
+            if self.doubts and not (value.op == 'reg' and not value.args[0].startswith('arg')):      # a saved register is only put back
+                self.rely({c for a, b, c in self.doubts if a < off + w // 8 and off < b and not self.is_fresh(max(a, off), min(b, off + w // 8))})
+            return value
         if addr.is_const and self.binary is not None:
             fixed = self.load_fixed(addr.value, w)
             if fixed is not None:
                 return fixed
+        if self.returned: self.give_away(addr)
+        if self.rewritten and not outside(addr): self.rely({c for a, b, c in self.doubts if c in self.rewritten})
         hit = self.heap.get(addr)
         if hit is not None and hit.w >= w:
             return resize(hit, w)
@@ -125,6 +138,24 @@ class State:
         if self.escaped and not outside(addr):      # it may read a local variable, which can change without a write to other memory
             mem = leaf('mem', 0, 'local', self.mem, self.local)
         return self.name(leaf('load', w, addr, mem))
+
+    def rely(self, calls):
+        """Remember that a value is right only if these calls keep A11 and A12."""
+        if not calls <= self.used: self.used |= calls
+        self.last |= calls
+
+    def is_fresh(self, start, end):
+        at = start
+        for a, b in self.fresh:
+            if a <= at < b: at = b
+        return at >= end
+
+    def refresh(self, start, end):
+        out = []
+        for a, b in sorted([*self.fresh, (start, end)]):
+            if out and a <= out[-1][1]: out[-1] = (out[-1][0], max(b, out[-1][1]))
+            else: out.append((a, b))
+        self.fresh = tuple(out)
 
     def load_fixed(self, address, w):
         b = self.binary
@@ -181,6 +212,13 @@ class State:
         off = stack_offset(addr)
         if w == 64 and value is not SP0 and self.conv is not None:
             self.give_away(value)
+        if off is None and self.returned: self.give_away(addr)
+        if self.doubts:
+            if off is not None:
+                self.refresh(off, off + w // 8)
+                self.rewritten |= {c for a, b, c in self.doubts if a < off + w // 8 and off < b}
+            elif not outside(addr):
+                self.fresh = ()             # it may be a write through a pointer that a call kept
         if off is not None:
             self.store_stack(off, value)
             if any(o <= off < self.extent(o) for o in self.escaped):
@@ -239,24 +277,56 @@ class State:
 
     def give_away(self, value):
         """Remember stack addresses inside `value`: later calls may write there."""
+        if self.returned:           # an address that came back from a call
+            for off in self.came_back(value): self.escape(off)
         off = stack_offset(value)
         if off is not None:
-            self.escaped = self.escaped | {off}
+            self.escape(off)
         elif value.args and value.op not in ('load', 'result', 'out', 'reg', 'const', 'unknown', 'stack0', 'phi', 'input'):
             for x in walk(value):
                 off = stack_offset(x)
                 if off is not None:
-                    self.escaped = self.escaped | {off}
+                    self.escape(off)
 
-    def after_call(self, key, name=None, keep=False):
-        """Forget what a call may change (assumptions A1 and A2)."""
-        sizes = write_sizes(name)
+    def came_back(self, value):
+        """Stack addresses that a call may have given back in this value."""
+        out = set()
+        for x in walk(value):
+            if x.op == 'result': out |= {off for key, off in self.returned if key == x.args[0]}
+            elif x.op == 'unknown' and len(x.args) > 2 and x.args[2] in RESULTS: out |= {off for key, off in self.returned if key == x.args[1]}
+        return out
+
+    def escape(self, off):
+        self.escaped = self.escaped | {off}
+
+    def after_call(self, key, name=None, target=None):
+        """Forget what a call may change (assumptions A1 and A2).
+
+        When the name promises that a call changes little (A11, A12), the code
+        of the called function is checked, if it is here.
+        """
+        where = key[0] if isinstance(key, tuple) else key
+        hidden = self.conv.arch == 'x86_64' and stack_offset(self.get('rdi')) is not None
+        plain, careful = write_sizes(name), write_sizes(name, hidden)
+        most = registers(name, self.conv.arch)
+        if most is None: most = len(self.conv.args)
         passed = set()
         earlier = self.escaped
+        self.fresh, fresh, doubts = (), [], []
         for i, value in enumerate(self.arguments()):
             off = stack_offset(value)
-            size = sizes(i) if off is not None else None
+            size = plain(i) if off is not None else None
+            unsure = size is not None and i > 0 and careful(i) is None         # only the code can tell
+            if off is not None and off in earlier or not self.trust: size = None
+            if size is not None:
+                status, why, effect = self.check_call(where, name, target, self.conv.args[i], size)
+                if effect is not None and effect.returns: self.returned |= {(key, off)}
+                if status == 'unsafe' or unsure and status != 'safe':
+                    size = None
+                elif status == 'unchecked':
+                    doubts.append((ANYWHERE, 0, (where, name, i, 'A12' if size else 'A11', why)))
             if off is None:
+                if i >= most and self.returned and self.came_back(value): continue        # an old value: this call does not use the register
                 before = self.escaped
                 self.give_away(value)
                 for extra in sorted(self.escaped - before):
@@ -266,13 +336,50 @@ class State:
                 continue
             passed.add(off)
             if size is None:
-                self.escaped = self.escaped | {off}
-                self.fill_region(off, self.extent(off), key, i)
+                self.escape(off)
+                end = self.extent(off)
+                self.fill_region(off, end, key, i)
+                for a, b in self.known_writes(target, self.conv.args[i]):       # perhaps a larger variable than it seemed
+                    if off + a < off or off + b > end: self.fill_region(off + a, off + b, key, i, off)
             else:
                 self.fill_region(off, off + size, key, i)
+                fresh.append((off, off + size))
+        if self.conv.arch == 'arm64': self.hidden_result(key, where, name, target)
         for off in sorted(earlier - passed):        # a fixed order: the analysis must settle
             self.fill_region(off, self.extent(off), key, None)
+        if doubts:
+            self.doubts |= set(doubts)              # if the assumption is wrong, any local variable may have changed
+        if self.doubts:
+            for a, b in fresh: self.refresh(a, b)
         self.clobber_registers(key)
+
+    def hidden_result(self, key, where, name, target):
+        """On arm64, x8 may hold the address for a large result. Or it may hold something old."""
+        value = self.regs.get('x8')
+        if value is None: return
+        off = stack_offset(value)
+        before = self.escaped
+        if off is not None:
+            if self.trust and self.check_call(where, name, target, 'x8', 0)[0] == 'safe': return
+            self.escape(off)
+        else:
+            self.give_away(value)
+        for new in sorted(self.escaped - before): self.fill_region(new, self.extent(new), key, None)
+
+    def known_writes(self, target, reg):
+        if not self.trust or target is None or self.binary is None: return ()
+        from .callee import checker
+        c = checker(self.binary)
+        inside = c.visible(target)
+        return sorted(c.effect(inside, reg).writes) if inside is not None else ()
+
+    def check_call(self, where, name, target, reg, size):
+        if self.binary is None or target is None: return 'unchecked', 'a call through a pointer gets it', None
+        from .callee import checker
+        c = checker(self.binary)
+        found = c.check(target, reg, size)
+        c.calls[where, reg] = (name, 'A12' if size else 'A11', found[0], found[1])
+        return found
 
     def extent(self, off):
         """Where a variable whose address was given away ends."""
@@ -296,7 +403,7 @@ class State:
         self.mem = self.local = leaf('mem', 0, 'call', key)
         self.flags = None
 
-    def fill_region(self, start, end, key, arg):
+    def fill_region(self, start, end, key, arg, origin=None):
         for off, value in list(self.stack.items()):
             stop = off + value.w // 8
             if off < end and start < stop:
@@ -312,7 +419,7 @@ class State:
                 continue
             if s < start: kept.append((s, start, k, a, o))
             if e > end: kept.append((end, e, k, a, o))
-        kept.append((start, end, key, arg, start))
+        kept.append((start, end, key, arg, start if origin is None else origin))
         self.regions = tuple(sorted(kept, key=lambda r: r[0]))
 
     def havoc_memory(self, why):
