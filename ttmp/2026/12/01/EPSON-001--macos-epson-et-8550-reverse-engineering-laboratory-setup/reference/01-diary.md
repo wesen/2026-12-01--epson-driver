@@ -6705,3 +6705,64 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py tests/t
 
 The portable command delegates to `patch_quality`, which requires exactly one
 complete observed q-setq record and changes only requested signed bytes.
+
+## Step 100: Correct native photo scaling
+
+### Prompt Context
+
+The goal requires generating Linux Epson jobs from user images. Step 99
+integrated native quality patching; this step checks the input preparation.
+
+### What I did
+
+- Inspected the native image builder and its offline Linux filter invocation.
+- Replaced Pillow `thumbnail` with an explicit aspect-preserving fit resize
+  that can enlarge or reduce an image before centering it on the raster.
+- Strengthened the small-image test to verify that the fitted photo reaches
+  the page width, rather than merely checking its center pixel.
+
+### Why
+
+`thumbnail` only shrinks. A small source image could therefore occupy a tiny
+area of the 5952×7752 filter raster instead of fitting the printable page.
+
+### What worked
+
+The native image and native CLI focused tests passed, three in total. The
+synthetic 2×1 photo now fills the width of the 4×4 test raster and remains
+centered with white margins.
+
+### What didn't work
+
+This step did not run the Linux filter or submit a physical print. The native
+capture remains tied to its observed 720-dpi Letter raster geometry.
+
+### What I learned
+
+Image placement must deliberately upscale when the source resolution is
+smaller than the intended filter raster; a thumbnail operation is insufficient.
+
+### What was tricky to build
+
+Rounding must preserve positive dimensions for extreme aspect ratios while
+keeping the fitted image inside the destination raster.
+
+### What warrants a second pair of eyes
+
+Review resampling quality and whether native Letter raster margins match the
+selected Linux PPD and real printer output.
+
+### What should be done in the future
+
+Generalize the native filter geometry to verified media and resolutions, and
+validate a complete generated job and its physical printed placement.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tests/test_epson_native.py -q`.
+
+### Technical details
+
+The scale factor is `min(destination_width/source_width,
+destination_height/source_height)`; Pillow Lanczos resamples to the rounded
+positive target dimensions before the existing centered paste.

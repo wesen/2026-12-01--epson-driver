@@ -19,7 +19,9 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
         raise ValueError("width and height must be positive")
     with Image.open(source) as opened:
         image = ImageOps.exif_transpose(opened).convert("RGB")
-        image.thumbnail((width, height), Image.Resampling.LANCZOS)
+        scale = min(width / image.width, height / image.height)
+        target = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+        image = image.resize(target, Image.Resampling.LANCZOS)
         canvas = Image.new("RGB", (width, height), "white")
         canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
         destination.parent.mkdir(parents=True, exist_ok=True)

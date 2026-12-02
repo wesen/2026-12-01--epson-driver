@@ -19,4 +19,5 @@ def test_filter_input_centers_image_and_writes_observed_marker(tmp_path):
     assert data[:2] == b"\x01\x00"
     pixels = Image.frombytes("RGB", (4, 4), data[2:])
     assert pixels.getpixel((1, 1)) == (255, 0, 0)
+    assert pixels.getpixel((3, 1)) == (255, 0, 0)
     assert pixels.getpixel((0, 0)) == (255, 255, 255)

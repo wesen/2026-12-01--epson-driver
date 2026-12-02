@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Corrected native Linux filter image preparation to enlarge small photos to fit
+the raster; see diary Step 100.
+
+## 2026-12-01
+
 Integrated native q-setq quality patching into the Linux CLI and matched the
 independent retained Linux contrast capture; see diary Step 99.
 
