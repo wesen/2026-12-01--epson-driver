@@ -28,6 +28,8 @@ RelatedFiles:
       Note: Locked renderer dependency
     - Path: repo://tests/test_epl_color_render.py
       Note: Step 80 color-mode request schema and required context coverage
+    - Path: repo://tests/test_eplinux.py
+      Note: portable CLI capability, render, validation, and refusal tests
     - Path: repo://tests/test_epson_native.py
       Note: Step 44 native/local CMY mode guard coverage.
     - Path: repo://tests/test_epsonctl.py
@@ -48,6 +50,8 @@ RelatedFiles:
       Note: Step 43 ET-8550 PPD-to-command-manager selection coverage.
     - Path: repo://tools/epl_color_render.py
       Note: Step 80 local Epson Print Layout direct, grayscale, matching, film, and vibrant image-handler CLI
+    - Path: repo://tools/eplinux.py
+      Note: portable Linux Epson Print Layout-inspired CLI and guarded CUPS plan/submit path
     - Path: repo://tools/epson_native.py
       Note: |-
         Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
@@ -121,12 +125,17 @@ RelatedFiles:
       Note: Reproducible static analysis of the installed macOS CMY command path.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/26-analyze-et8550-command-path.py
       Note: Step 43 reproducible ET-8550 command-manager selection analysis.
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/30-analyze-epl-native-bridge.py
+      Note: static APF Film/Vibrant image-route verifier
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
+
+
 
 
 
@@ -5435,3 +5444,116 @@ inside the installed macOS application. Neither defines the portable printer
 wire format. The stable artifacts to carry forward are documented request
 schemas, decoded/raw image fixtures, resulting PNGs, ICC-profile identifiers,
 and captured protocol/ticket evidence.
+
+## Step 82: Build the portable CLI foundation and recover the APF image boundary
+
+### Prompt Context
+
+**User objective (verbatim):** build a CLI that uses all the reverse
+engineered information to mirror epson print layout so I can then use it to
+print on linux. Use docmgr and keep a detailed dedicadated diar, commit at
+appropriate intervals. **Assistant interpretation:** introduce a Linux-runnable
+front door without claiming that reference-only macOS behavior has already
+been reproduced exactly.
+
+### What I did
+
+- Added `tools/eplinux.py`, a Pillow/CUPS-oriented CLI with `modes`, `render`,
+  `plan`, and guarded `submit` commands. It imports no macOS-only framework.
+- Carried the recovered Print Layout mode taxonomy into the CLI: Direct,
+  Grayscale, ICC Matching, Advanced B&W, Film, and Vibrant.
+- Implemented portable Direct RGB output, standard grayscale, explicit ICC
+  matching, and an explicitly approximate Advanced B&W preparation mode.
+- Added validated Epson PPD option planning and an explicit
+  `--confirm-submit` gate for CUPS submission.
+- Made Film and Vibrant fail clearly instead of silently producing a different
+  image. Their returned explanation names the APF dependency.
+- Extended static script 30 and its fixtures. `UpdateVibrant` is now verified
+  to consume dimensions, page-color type, sRGB state, original image path,
+  printer queue, and EXIF JSON; it gets an embedded ICC path, derives an APF
+  cache path, creates an APF image, and writes a local raw image.
+
+### Why
+
+The user needs an eventual Linux tool, not a wrapper around `NativeEngine`.
+The new CLI gives that tool a stable interface and makes known versus unknown
+behavior machine-readable. The APF check narrows why the two unavailable modes
+cannot responsibly be approximated as ordinary saturation changes.
+
+### What worked
+
+- `uv run pytest tests/test_epl_native_bridge_analysis.py
+  tests/test_epl_color_render.py tests/test_eplinux.py -q` passed with
+  `22 passed`.
+- New tests prove that grayscale output is neutral RGB, the Advanced B&W mode
+  is labelled approximate, Film/Vibrant reject false portable claims, and PPD
+  settings are validated before a CUPS plan is emitted.
+- Static disassembly establishes the exact native APF-handler context and
+  local image-output boundary without running the handler or modifying its
+  cache.
+
+### What didn't work
+
+The APF cache schema and enhancement algorithm remain unknown. Earlier live
+Film/Vibrant calls still fail in the macOS reference engine with `0x04000000`.
+The portable CLI therefore cannot yet render those two modes or claim
+pixel-level Print Layout equivalence for Direct, Grayscale, or Advanced B&W.
+
+### What I learned
+
+The correct portability split is now executable:
+
+- mode support status is a first-class CLI result;
+- portable CUPS planning validates settings against a caller-supplied Linux
+  PPD, rather than a hard-coded macOS path;
+- unsupported proprietary behavior is a recoverable, documented error rather
+  than silent fallback.
+
+The new APF evidence makes the dependency concrete: it is a local image
+enhancement/cache operation, not an ESC/P-R command or an IPP attribute.
+
+### What was tricky to build
+
+The generic `function_body` fixture parser treats a bare mangled C++ symbol at
+the start of a synthetic line as a possible next function label. The APF test
+fixtures now include realistic `callq` prefixes, matching actual disassembly
+and preventing a false truncation.
+
+### What warrants a second pair of eyes
+
+- Review the portable Advanced B&W tone model before using it for color-
+  critical print work; its control names/ranges are recovered, not its exact
+  vendor transform.
+- Compare portable ICC matching against a Print Layout matching-mode golden
+  output with a real embedded-profile photograph.
+- Review the Linux distribution shape (standalone script versus package entry
+  point) once the command surface stabilizes.
+
+### What should be done in the future
+
+- Preserve golden source/output pairs for each macOS mode and score the Linux
+  implementation against them.
+- Recover the APF cache lifecycle and transform for Film/Vibrant, or expose a
+  compatible user-selectable open replacement with distinct naming.
+- Continue mapping printer-specific settings to driverless IPP and ESC/P-R so
+  the portable renderer can preserve media, quality, and ink choices in a
+  Linux submission path.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_native_bridge_analysis.py
+  tests/test_epl_color_render.py tests/test_eplinux.py -q`.
+- Run `uv run python tools/eplinux.py modes --pretty` and verify Film/Vibrant
+  are unavailable while Advanced B&W is approximate.
+- Review `tools/eplinux.py` for any macOS absolute path, framework loading,
+  or hidden submission path. Only `submit --confirm-submit` may invoke `lp`.
+
+### Technical details
+
+The portable renderer uses Pillow's LittleCMS bridge for explicit ICC matching.
+For a PPD-aware plan, every `--set OPTION=VALUE` is parsed through the supplied
+PPD; without `--ppd`, vendor options are rejected rather than sent unchecked.
+The static `UpdateVibrant` evidence requires calls to `CreateSrcImageRep`,
+`GetEmbededICCProfilePath`, `DetemineCMMSettingsWithApfForPreview`,
+`CheckEnableProfiles`, `GetApfCacheFilePath`, `CreateAPFImage`, and
+`WriteDstRawImageToFile`.

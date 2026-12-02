@@ -127,8 +127,39 @@ uv run python tools/epl_color_render.py photo.jpg --output standard.png --mode m
 On this installed app, the direct, grayscale, and ICC-matching routes have
 completed on a test image. `film` and `vibrant` send the recovered Print Layout
 requests but currently fail during NativeEngine's APF-profile setup; they are
-not usable CLI modes yet. Like the ABW renderer, this tool only writes a local
-image and never submits a job.
+not usable CLI modes yet. Static evidence shows their shared handler uses the
+original image path, printer queue, EXIF JSON, embedded profile, and a derived
+APF cache path before rendering. The cache schema is still unknown, so do not
+invent it. Like the ABW renderer, this tool only writes a local image and
+never submits a job.
+
+## Linux-oriented CLI
+
+`tools/eplinux.py` is the portable entry point. It requires Python, Pillow,
+and optionally a Linux-installed Epson PPD when vendor settings need
+validation. It has no macOS framework or application dependency:
+
+```sh
+# See each Print Layout mode's portable support level and recovered boundary.
+uv run python tools/eplinux.py modes --pretty
+
+# Prepare a neutral grayscale or ICC-managed image for review.
+uv run python tools/eplinux.py render --input photo.jpg --output gray.png --mode grayscale
+uv run python tools/eplinux.py render --input photo.jpg --output matched.png --mode matching \
+  --output-profile /usr/share/color/icc/et8550-matte.icc
+
+# Generate a validated CUPS plan without printing; add --confirm-submit only
+# after reviewing the returned `lp_args`.
+uv run python tools/eplinux.py plan --queue Epson_ET8550 --ppd /etc/cups/ppd/Epson_ET8550.ppd \
+  --input matched.png --set EPIJ_CMat=3 --pretty
+```
+
+Direct, Grayscale, and ICC Matching are portable today. Advanced B&W is a
+portable approximation with the recovered control ranges, clearly marked in
+the JSON result. Film and Vibrant remain deliberately unavailable: Print
+Layout's shared handler requires a proprietary APF cache/transform whose
+schema and algorithm have not yet been recovered. `modes` reports that fact so
+a Linux rendering result is never misrepresented as a Print Layout match.
 
 ## Submission
 

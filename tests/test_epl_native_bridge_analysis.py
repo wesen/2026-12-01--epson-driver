@@ -179,3 +179,36 @@ next:
     keys = ("JKEY_ABWP_VALUE", "JKEY_ABWP_CIRCLE_X", "JKEY_ABWP_CIRCLE_Y", "JKEY_ABWP_GAMMA", "JKEY_ABWP_BRIGHTNESS", "JKEY_ABWP_CONTRAST", "JKEY_ABWP_SHADOW", "JKEY_ABWP_HIGHLIGHT", "JKEY_ABWP_MAX_OD", "JKEY_ABWP_HIGHLIGHT_POINT")
     disassembly = query + "\n".join(f'literal pool for: "{key}"' for key in keys) + "\nnext:\n"
     assert analysis.abwp_query_evidence(disassembly) == {"accepts_packed_rgb_list": True, "accepts_named_abwp_value_object": True}
+
+
+def test_vibrant_image_evidence_recovers_apf_context_and_local_output():
+    lines = (
+        'literal pool for: "JKEY_RAW_IMAGE_WIDTH"',
+        'literal pool for: "JKEY_RAW_IMAGE_HEIGHT"',
+        'literal pool for: "JKEY_PAGE_COLOR_TYPE"',
+        'literal pool for: "JKEY_SRGB_MATCHING"',
+        'literal pool for: "JKEY_ORIGINAL_IMAGE_PATH"',
+        'literal pool for: "JKEY_PRINTER_QUEUE_NAME"',
+        'literal pool for: "JKEY_EXIF_JSON_PATH"',
+        "callq\\t__ZN11ColorChange17CreateSrcImageRep",
+        "callq\\t__ZN11ColorChange24GetEmbededICCProfilePath",
+        "callq\\t__ZN17ColorMatchManager36DetemineCMMSettingsWithApfForPreview",
+        "callq\\t__ZN17ColorMatchManager19CheckEnableProfiles",
+        "callq\\t__ZN12CacheUtility19GetApfCacheFilePath",
+        "callq\\t__ZN17ColorMatchManager14CreateAPFImage",
+        "callq\\t__ZN11ColorChange22WriteDstRawImageToFile",
+    )
+    disassembly = f"{analysis.VIBRANT_IMAGE_UPDATE}:\n" + "\n".join(lines) + "\nnext:\n"
+    assert analysis.vibrant_image_evidence(disassembly) == {
+        "shared_film_vibrant_image_handler": True,
+        "requires_original_queue_and_exif_context": True,
+        "derives_apf_cache_path": True,
+        "uses_embedded_profile_and_apf_color_management": True,
+        "writes_local_destination_raw_image": True,
+    }
+
+
+def test_vibrant_image_evidence_rejects_missing_apf_cache_builder():
+    disassembly = f"{analysis.VIBRANT_IMAGE_UPDATE}:\n"
+    with pytest.raises(ValueError, match="Film/Vibrant"):
+        analysis.vibrant_image_evidence(disassembly)

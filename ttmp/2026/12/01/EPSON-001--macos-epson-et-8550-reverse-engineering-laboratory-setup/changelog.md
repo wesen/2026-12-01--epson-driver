@@ -650,6 +650,20 @@ Submitted the recovered Advanced B&W image once to the ET-8550 AirPrint queue; j
 
 ## 2026-12-01
 
+Built the initial Linux-oriented Epson Print Layout CLI, with portable
+Direct/Grayscale/ICC rendering, approximate Advanced B&W, PPD-validated CUPS
+planning, and explicit Film/Vibrant APF limitations. Recovered the shared
+Film/Vibrant native image-handler boundary through reproducible static checks.
+
+### Related Files
+
+- tools/eplinux.py — Portable render, plan, and guarded-submit CLI
+- tests/test_eplinux.py — Portable behavior and safety-boundary coverage
+- scripts/30-analyze-epl-native-bridge.py — APF image-handler verifier
+- reference/01-diary.md — Step 82 implementation and evidence
+
+## 2026-12-01
+
 Set Linux as the product implementation target; documented macOS Epson
 components as a conformance and reverse-engineering harness rather than a
 runtime dependency.

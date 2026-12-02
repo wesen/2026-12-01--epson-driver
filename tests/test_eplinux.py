@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import argparse
+import importlib.util
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+
+SCRIPT = Path(__file__).parents[1] / "tools/eplinux.py"
+SPEC = importlib.util.spec_from_file_location("eplinux", SCRIPT)
+assert SPEC and SPEC.loader
+eplinux = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(eplinux)
+
+
+def render_args(**values):
+    defaults = {"mode": "direct", "source_profile": None, "output_profile": None,
+                "brightness": 0, "contrast": 0, "saturation": 0, "cyan": 0,
+                "magenta": 0, "yellow": 0, "shadows": 0, "highlights": 0,
+                "abwp_brightness": 0, "abwp_contrast": 0, "abwp_shadow": 0,
+                "abwp_highlight": 0, "abwp_gamma": 220}
+    return argparse.Namespace(**(defaults | values))
+
+
+def test_modes_publish_recovered_limitations():
+    assert eplinux.MODE_INFO["matching"]["portable_status"] == "available"
+    assert eplinux.MODE_INFO["abwp"]["portable_status"] == "approximate"
+    assert eplinux.MODE_INFO["vibrant"]["portable_status"] == "unavailable"
+    assert "APF" in eplinux.MODE_INFO["film"]["reference"]
+
+
+def test_grayscale_render_writes_neutral_rgb_image(tmp_path):
+    source, output = tmp_path / "source.png", tmp_path / "output.png"
+    Image.new("RGB", (1, 1), (200, 80, 20)).save(source)
+    result = eplinux.render(source, output, render_args(mode="grayscale"))
+    pixel = Image.open(output).getpixel((0, 0))
+    assert pixel[0] == pixel[1] == pixel[2]
+    assert result["portable_status"] == "available"
+
+
+def test_abwp_is_marked_as_an_approximation(tmp_path):
+    source, output = tmp_path / "source.png", tmp_path / "output.png"
+    Image.new("RGB", (1, 1), (80, 100, 180)).save(source)
+    result = eplinux.render(source, output, render_args(mode="abwp", abwp_brightness=10))
+    assert result["portable_status"] == "approximate"
+    pixel = Image.open(output).getpixel((0, 0))
+    assert pixel[0] == pixel[1] == pixel[2]
+
+
+def test_vibrant_rejects_false_portable_claim(tmp_path):
+    source = tmp_path / "source.png"
+    Image.new("RGB", (1, 1)).save(source)
+    with pytest.raises(ValueError, match="APF"):
+        eplinux.render(source, tmp_path / "output.png", render_args(mode="vibrant"))
+
+
+def test_plan_uses_ppd_to_validate_and_never_submits(tmp_path):
+    image, ppd = tmp_path / "image.png", tmp_path / "epson.ppd"
+    image.write_bytes(b"image")
+    ppd.write_text("*OpenUI *EPIJ_CMat/Color: PickOne\n*EPIJ_CMat 3/Off: \"\"\n", encoding="latin-1")
+    result = eplinux.plan("ET8550", image, ["EPIJ_CMat=3"], ppd)
+    assert result["submission"] == "not submitted (dry run)"
+    assert result["lp_args"] == ["lp", "-d", "ET8550", "-o", "EPIJ_CMat=3", str(image)]
+
+
+def test_plan_requires_ppd_for_vendor_settings(tmp_path):
+    image = tmp_path / "image.png"
+    image.write_bytes(b"image")
+    with pytest.raises(ValueError, match="requires --ppd"):
+        eplinux.plan("ET8550", image, ["EPIJ_CMat=3"], None)

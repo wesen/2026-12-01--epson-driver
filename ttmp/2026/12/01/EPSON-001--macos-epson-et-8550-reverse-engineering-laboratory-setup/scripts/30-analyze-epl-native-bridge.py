@@ -32,6 +32,7 @@ VIBRANT_QUERY = "__ZN11ColorChange22GetAppliedVibrantColorER13JsonParameter"
 MATCHING_QUERY = "__ZN11ColorChange23GetAppliedMatchingColorER13JsonParameter"
 ABWP_QUERY = "__ZN11ColorChange19GetAppliedABWPColorER13JsonParameter"
 ABWP_INFO = "__ZN11ColorChange16GetABWPColorInfoER13JsonParameterP13AbwpColorInfo"
+VIBRANT_IMAGE_UPDATE = "__ZN11ColorChange13UpdateVibrantER13JsonParameter"
 
 
 def function_body(disassembly: str, symbol: str) -> str:
@@ -193,6 +194,42 @@ def abwp_query_evidence(disassembly: str) -> dict[str, object]:
     return {"accepts_packed_rgb_list": True, "accepts_named_abwp_value_object": True}
 
 
+def vibrant_image_evidence(disassembly: str) -> dict[str, object]:
+    """Recover the APF image route shared by Film and Vibrant modes.
+
+    This establishes the native handler's inputs and local operation ordering.
+    It deliberately does not infer the proprietary APF cache-file schema or
+    claim that the cache is portable.
+    """
+    update = function_body(disassembly, VIBRANT_IMAGE_UPDATE)
+    required = (
+        'literal pool for: "JKEY_RAW_IMAGE_WIDTH"',
+        'literal pool for: "JKEY_RAW_IMAGE_HEIGHT"',
+        'literal pool for: "JKEY_PAGE_COLOR_TYPE"',
+        'literal pool for: "JKEY_SRGB_MATCHING"',
+        'literal pool for: "JKEY_ORIGINAL_IMAGE_PATH"',
+        'literal pool for: "JKEY_PRINTER_QUEUE_NAME"',
+        'literal pool for: "JKEY_EXIF_JSON_PATH"',
+        "__ZN11ColorChange17CreateSrcImageRep",
+        "__ZN11ColorChange24GetEmbededICCProfilePath",
+        "__ZN17ColorMatchManager36DetemineCMMSettingsWithApfForPreview",
+        "__ZN17ColorMatchManager19CheckEnableProfiles",
+        "__ZN12CacheUtility19GetApfCacheFilePath",
+        "__ZN17ColorMatchManager14CreateAPFImage",
+        "__ZN11ColorChange22WriteDstRawImageToFile",
+    )
+    missing = [item for item in required if item not in update]
+    if missing:
+        raise ValueError(f"incomplete NativeEngine Film/Vibrant image evidence: {missing!r}")
+    return {
+        "shared_film_vibrant_image_handler": True,
+        "requires_original_queue_and_exif_context": True,
+        "derives_apf_cache_path": True,
+        "uses_embedded_profile_and_apf_color_management": True,
+        "writes_local_destination_raw_image": True,
+    }
+
+
 def disassemble_x86_64(engine: Path, objdump: str) -> str:
     if not engine.is_file():
         raise ValueError(f"Epson Print Layout NativeEngine is unavailable: {engine}")
@@ -222,6 +259,7 @@ def main() -> int:
         vibrant_query = vibrant_query_evidence(disassembly)
         matching_query = matching_query_evidence(disassembly)
         abwp_query = abwp_query_evidence(disassembly)
+        vibrant_image = vibrant_image_evidence(disassembly)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
@@ -233,6 +271,7 @@ def main() -> int:
         "vibrant_query": vibrant_query,
         "matching_query": matching_query,
         "abwp_query": abwp_query,
+        "vibrant_image": vibrant_image,
         "evidence_level": "static Epson Print Layout NativeEngine analysis",
         "limitation": "PIC data fields are not ESC/P-R records; numeric value mapping still requires a trace or capture.",
     }, indent=2, sort_keys=True))

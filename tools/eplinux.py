@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Portable Epson Print Layout-inspired image preparation and CUPS planning.
+
+This program runs on Linux with Python and Pillow.  It deliberately does not
+load PIC3, NativeEngine, a macOS PPD location, or an Epson app.  Its mode
+catalog records what the macOS reference implementation established, while
+the renderer marks each portable implementation as exact, approximate, or
+unavailable.  `submit` invokes CUPS only with an explicit confirmation flag.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageCms, ImageEnhance, ImageOps
+
+from epsonctl import parse_ppd, parse_setting, tonal_lut
+
+
+MODE_INFO: dict[str, dict[str, object]] = {
+    "direct": {
+        "portable_status": "available",
+        "implementation": "preserves decoded RGB pixels",
+        "reference": "Print Layout uses UpdateDirectColor with direct intent 0=auto, 1=sRGB, 2=Adobe RGB",
+    },
+    "grayscale": {
+        "portable_status": "available",
+        "implementation": "standard luminance grayscale",
+        "reference": "Print Layout uses UpdateGrayscale; its exact LUT is not recovered",
+    },
+    "matching": {
+        "portable_status": "available",
+        "implementation": "LittleCMS via Pillow ImageCms with explicit source and output profiles",
+        "reference": "Print Layout uses UpdateCMM with profile, intent, and black-point controls",
+    },
+    "abwp": {
+        "portable_status": "approximate",
+        "implementation": "neutral grayscale with recovered control ranges and a documented local tone model",
+        "reference": "Print Layout uses UpdateABWP; its proprietary per-pixel transform remains an oracle fixture",
+    },
+    "film": {
+        "portable_status": "unavailable",
+        "implementation": None,
+        "reference": "shared UpdateVibrant handler requires a proprietary APF cache derived from original image, queue, and EXIF context",
+    },
+    "vibrant": {
+        "portable_status": "unavailable",
+        "implementation": None,
+        "reference": "shared UpdateVibrant handler requires a proprietary APF cache derived from original image, queue, and EXIF context",
+    },
+}
+
+
+def bounded(value: int, name: str, low: int = -25, high: int = 25) -> int:
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low} and {high}")
+    return value
+
+
+def _apply_common_adjustments(image: Image.Image, args: argparse.Namespace) -> Image.Image:
+    """Apply the portable manual controls shared by color and ABW paths."""
+    for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
+        bounded(getattr(args, name), name)
+    image = ImageEnhance.Brightness(image).enhance(1 + args.brightness / 100)
+    image = ImageEnhance.Contrast(image).enhance(1 + args.contrast / 100)
+    image = ImageEnhance.Color(image).enhance(1 + args.saturation / 100)
+    image = image.point(tonal_lut(args.shadows, args.highlights) * len(image.getbands()))
+    offsets = (-round(args.cyan * 255 / 100), -round(args.magenta * 255 / 100), -round(args.yellow * 255 / 100))
+    return Image.merge("RGB", [
+        channel.point(lambda value, offset=offset: max(0, min(255, value + offset)))
+        for channel, offset in zip(image.split(), offsets)
+    ])
+
+
+def _match_profile(image: Image.Image, source_profile: Path | None, output_profile: Path) -> tuple[Image.Image, bytes]:
+    if not output_profile.is_file():
+        raise ValueError(f"output profile not found: {output_profile}")
+    if source_profile is not None and not source_profile.is_file():
+        raise ValueError(f"source profile not found: {source_profile}")
+    source = ImageCms.getOpenProfile(str(source_profile)) if source_profile else ImageCms.createProfile("sRGB")
+    destination = ImageCms.getOpenProfile(str(output_profile))
+    return ImageCms.profileToProfile(image, source, destination, outputMode="RGB"), destination.tobytes()
+
+
+def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dict[str, object]:
+    """Write a portable image or reject a mode without a recovered algorithm."""
+    status = MODE_INFO[args.mode]["portable_status"]
+    if status == "unavailable":
+        raise ValueError(f"{args.mode} is not portable yet: {MODE_INFO[args.mode]['reference']}")
+    if not input_file.is_file():
+        raise ValueError(f"input image not found: {input_file}")
+    with Image.open(input_file) as source:
+        image = source.convert("RGB")
+    profile_bytes: bytes | None = None
+    if args.mode == "grayscale":
+        image = ImageOps.grayscale(image).convert("RGB")
+    elif args.mode == "abwp":
+        for name in ("abwp_brightness", "abwp_contrast", "abwp_shadow", "abwp_highlight"):
+            bounded(getattr(args, name), name)
+        image = ImageOps.grayscale(image).convert("RGB")
+        image = ImageEnhance.Brightness(image).enhance(1 + args.abwp_brightness / 100)
+        image = ImageEnhance.Contrast(image).enhance(1 + (args.abwp_contrast + args.abwp_shadow - args.abwp_highlight) / 100)
+        gamma = args.abwp_gamma / 100
+        if gamma <= 0:
+            raise ValueError("abwp_gamma must be positive")
+        image = image.point([round(255 * (value / 255) ** (1 / gamma)) for value in range(256)] * 3)
+    image = _apply_common_adjustments(image, args)
+    if args.mode == "matching":
+        if args.output_profile is None:
+            raise ValueError("matching requires --output-profile")
+        image, profile_bytes = _match_profile(image, args.source_profile, args.output_profile)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_file, icc_profile=profile_bytes)
+    return {
+        "input": str(input_file), "output": str(output_file), "mode": args.mode,
+        "portable_status": status, "output_profile": str(args.output_profile) if args.output_profile else None,
+        "limitation": MODE_INFO[args.mode]["reference"],
+    }
+
+
+def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) -> dict[str, object]:
+    if not input_file.is_file():
+        raise ValueError(f"input file not found: {input_file}")
+    options: dict[str, object] | None = None
+    if ppd is not None:
+        if not ppd.is_file():
+            raise ValueError(f"PPD not found: {ppd}")
+        options = parse_ppd(ppd)["options"]
+    if settings and options is None:
+        raise ValueError("--set requires --ppd so Epson values can be validated")
+    selected = dict(parse_setting(item, options or {}) for item in settings)
+    lp_args = ["lp", "-d", queue]
+    for name, value in selected.items():
+        lp_args.extend(["-o", f"{name}={value}"])
+    lp_args.append(str(input_file))
+    return {"queue": queue, "input": str(input_file), "settings": selected, "lp_args": lp_args,
+            "submission": "not submitted (dry run)", "ppd": str(ppd) if ppd else None}
+
+
+def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:
+    if not confirmed:
+        raise ValueError("submit requires --confirm-submit")
+    result = subprocess.run(print_plan["lp_args"], text=True, capture_output=True, check=False)
+    return {**print_plan, "submission": "submitted", "returncode": result.returncode,
+            "stdout": result.stdout, "stderr": result.stderr}
+
+
+def parser() -> argparse.ArgumentParser:
+    result = argparse.ArgumentParser(description=__doc__)
+    result.add_argument("command", choices=("modes", "render", "plan", "submit"))
+    result.add_argument("--pretty", action="store_true")
+    result.add_argument("--input", type=Path)
+    result.add_argument("--output", type=Path)
+    result.add_argument("--mode", choices=tuple(MODE_INFO), default="direct")
+    result.add_argument("--source-profile", type=Path)
+    result.add_argument("--output-profile", type=Path)
+    result.add_argument("--queue", default="EPSON_ET_8550_Series")
+    result.add_argument("--ppd", type=Path, help="optional Linux Epson PPD used to validate --set values")
+    result.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE")
+    result.add_argument("--confirm-submit", action="store_true")
+    for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
+        result.add_argument(f"--{name.replace('_', '-')}", type=int, default=0)
+    for name, default in (("abwp_brightness", 0), ("abwp_contrast", 0), ("abwp_shadow", 0), ("abwp_highlight", 0), ("abwp_gamma", 220)):
+        result.add_argument(f"--{name.replace('_', '-')}", type=int, default=default)
+    return result
+
+
+def main() -> int:
+    args = parser().parse_args()
+    try:
+        if args.command == "modes":
+            output: object = {"modes": MODE_INFO}
+        elif args.command == "render":
+            if args.input is None or args.output is None:
+                parser().error("render requires --input and --output")
+            output = render(args.input, args.output, args)
+        else:
+            if args.input is None:
+                parser().error(f"{args.command} requires --input")
+            print_plan = plan(args.queue, args.input, args.settings, args.ppd)
+            output = submit(print_plan, args.confirm_submit) if args.command == "submit" else print_plan
+    except (OSError, ValueError) as error:
+        parser().error(str(error))
+    json.dump(output, sys.stdout, indent=2 if args.pretty else None, sort_keys=True)
+    print()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
