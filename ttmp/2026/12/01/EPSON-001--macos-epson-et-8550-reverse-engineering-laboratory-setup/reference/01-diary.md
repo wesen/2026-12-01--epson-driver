@@ -12181,3 +12181,76 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 Only `4x6-glossy` is offered, because it is the only paper where these jobs printed.
+
+## Step 174: Highlight Point Shift "On", papers for Advanced B&W, and color choices
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok, add on for highlight point shift. What do we need for color adjustments? i don't think there's any when EPL does \"printer manages colors\". Now as for paper types, what do you think we should do?"
+
+**Assistant interpretation:** Build "On". Check the color claim. Recommend papers.
+
+**Inferred user intent:** Finish the B&W settings and plan the rest.
+
+### What I did
+
+- Added `tools/escpr_photo_rect.py`, and `--highlight-point on` in `tools/epson_print.py`.
+- Asked Epson's software about Advanced B&W for 11 papers. Nothing was printed by this.
+- Sent one "On" test sheet. Its result is not in this entry.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+"On" needs the photo's rectangle in the picture data.
+
+### What worked
+
+- The block header has room for a photo flag (byte 8) and a rectangle (bytes 9-16).
+- Epson's filter counts white parts of a photo as photo, so the rectangle is its frame.
+- `Nup` is 1 only for several pages per sheet. One photo sends 1 for "On".
+- A dry run marked all blocks and sent all 2,076 rows of a full-page chart.
+- 507 tests passed, 7 skipped. Sheet 1 is still built byte for byte the same.
+
+| Paper (Mac number) | Advanced B&W |
+|---|---|
+| Matte 12, Velvet Fine Art 53, Ultra Glossy 92, Premium Glossy 13, Premium Semigloss 15, Photo Paper Glossy 145 | allowed |
+| Plain 0, Letterhead 142, Photo Quality Ink Jet 2, Photo Stickers 75, Thick 1 159 | not allowed |
+
+### What didn't work
+
+- I first read the wrong part of the answer, which was the same for every paper. The
+  paper question (`GetMediaParam`) does not say whether B&W is allowed. Asking with
+  "paper changed" does.
+- A guess at how rows are packed was wrong. That code is in a closed Epson library.
+- A new build option broke one older test. It is now used only for "On".
+
+### What I learned
+
+- Job 6 (plain paper, no page) used a paper where Epson does not allow Advanced B&W.
+  That may be why. Not proven.
+- When the app prints, the settings code passes the color type and, if not B&W, one
+  "color table" value. No brightness-like color value was seen there.
+
+### What was tricky to build
+
+Epson's library leaves out white rows. In "On" mode, each fully white row of the photo
+gets one pixel of 254 so that the row is sent.
+
+### What warrants a second pair of eyes
+
+- Epson's right edge seems to be one pixel further in some cases. We use the exact frame.
+- Epson may leave old rectangle values in blocks without a photo. We write zeros.
+- "Full Page" still leaves out white rows.
+
+### What should be done in the future
+
+Compare "On" with Epson. Map the color table values. Add the six papers.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_escpr_photo_rect.py tests/test_epson_print.py`.
+
+### Technical details
+
+Epson's code: `CESCPRRGBXData`, `SetImageObjectRect`, `CObjectDistinctionManager`.

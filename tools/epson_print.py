@@ -25,6 +25,7 @@ from epson_native import build as build_native
 from epson_submit import send
 from escpr_abwp_full import build as add_commands
 from escpr_image import prepare_rgb
+from escpr_photo_rect import mark
 
 TESTS = Path(__file__).resolve().parent / 'ipp-tests'
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAPERS = {'4x6-glossy': {'page_size': '4X6FULL', 'media_type': 'PMPHOTO_HIGH', 'slot': 'RearPaperFeed',
                          'media': 'na_index-4x6_4x6in'}}
 TONES = {'darkest': 240, 'darker': 220, 'dark': 200, 'normal': 180, 'light': 160}
-HIGHLIGHT_POINT = {'off': 0, 'full-page': 2}
+HIGHLIGHT_POINT = {'off': 0, 'on': 1, 'full-page': 2}
 SLIDERS = {'brightness': (-25, 25, 'brightness'), 'contrast': (-25, 25, 'contrast'),
            'shadow': (-25, 25, 'shadow'), 'highlight': (-25, 25, 'highlight'),
            'max-density': (-50, 0, 'density'), 'horizontal': (-75, 75, 'circle_x'), 'vertical': (-75, 75, 'circle_y')}
@@ -59,7 +60,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--tone', choices=TONES, help='B&W tone (default: darker, as Epson does)')
     for name, (low, high, _) in SLIDERS.items():
         p.add_argument('--' + name, type=whole(low, high), help=f'B&W, {low} to {high}' + (' (tint)' if name in ('horizontal', 'vertical') else ''))
-    p.add_argument('--highlight-point', choices=HIGHLIGHT_POINT, help="B&W; Epson's third choice, \"On\", is not supported yet")
+    p.add_argument('--highlight-point', choices=HIGHLIGHT_POINT, help='B&W; "on" covers the photo only')
     p.add_argument('--printer', default=os.environ.get('EPS_PRINTER_URI'), help='ipps:// address, or set EPS_PRINTER_URI')
     p.add_argument('--dry-run', action='store_true', help='build the job but do not print')
     p.add_argument('--work', type=Path, help='new folder for the job files (default: a new one under artifacts/)')
@@ -101,12 +102,16 @@ def quiet(log: Path):
 def make_job(args: argparse.Namespace, work: Path) -> Path:
     paper = PAPERS[args.paper]
     settings = bw_settings(args)
+    photo_only = settings.get('highlight_point') == HIGHLIGHT_POINT['on']
     os.environ['EPS_MEDIA_TYPE'], os.environ['EPS_INPUT_SLOT'] = paper['media_type'], paper['slot']
     base = build_native(args.photo, work, 0, 0, 0, page_size=paper['page_size'], rotation=rotation_for(args.photo),
-                        sizing='fill' if args.fill else 'fit', preview=True, resolution=360)
+                        sizing='fill' if args.fill else 'fit', preview=True, resolution=360, keep_white_rows=photo_only)
+    data = add_commands(base.read_bytes(), bw=args.bw, **settings)
+    if photo_only:
+        data = mark(data, tuple(json.loads((work / 'raster.json').read_text())['photo_rect']))
     job = work / 'job.escpr'
     with job.open('xb') as handle:
-        handle.write(add_commands(base.read_bytes(), bw=args.bw, **settings))
+        handle.write(data)
     return job
 
 

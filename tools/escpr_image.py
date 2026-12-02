@@ -38,7 +38,8 @@ def prepare_rgb(source: Path) -> tuple[Image.Image, str]:
 
 def render_filter_input(source: Path, destination: Path, width: int = WIDTH, height: int = HEIGHT,
                         inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0,
-                        preview: Path | None = None, ink_mode: str = 'color', dpi: int = 360) -> dict[str, object]:
+                        preview: Path | None = None, ink_mode: str = 'color', dpi: int = 360,
+                        keep_white_rows: bool = False) -> dict[str, object]:
     if width <= 0 or height <= 0:
         raise ValueError("width and height must be positive")
     if not math.isfinite(inset_mm) or inset_mm < 0:
@@ -66,7 +67,14 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
         target = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
         image = image.resize(target, Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", (width, height), "white")
-    canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
+    left, top = (width - image.width) // 2, (height - image.height) // 2
+    if keep_white_rows:
+        # Epson's Linux library leaves out white rows. One almost-white pixel keeps a row of the photo in.
+        row = b'\xff' * (3 * image.width)
+        for y in range(image.height):
+            if image.crop((0, y, image.width, y + 1)).tobytes() == row:
+                image.putpixel((0, y), (254, 254, 254))
+    canvas.paste(image, (left, top))
     if ink_mode == 'mono':
         canvas = grayscale_rgb(canvas)
     if preview is not None:
@@ -79,7 +87,7 @@ def render_filter_input(source: Path, destination: Path, width: int = WIDTH, hei
     return {"input": str(source), "output": str(destination), "width": width, "height": height,
             "bytes": destination.stat().st_size, "format": f"epson-linux-filter-{'gray' if ink_mode == 'mono' else 'rgb'}-v1",
             "color_space": color_space, "dpi": dpi, "inset_mm": inset_mm, "inset_pixels": inset,
-            "sizing": sizing, "rotation": rotation, "ink_mode": ink_mode, "preview": str(preview) if preview else None,
+            "sizing": sizing, "photo_rect": [left, top, image.width, image.height], "rotation": rotation, "ink_mode": ink_mode, "preview": str(preview) if preview else None,
             "limitation": "filter input color-space assumption is not verified against Print Layout"}
 
 
@@ -95,9 +103,14 @@ def main() -> int:
     parser.add_argument('--rotation', type=int, choices=(0, 90, 180, 270), default=0, help='clockwise rotation in degrees')
     parser.add_argument('--preview', type=Path, help='save the pre-filter raster as a PNG')
     parser.add_argument('--ink-mode', choices=('color', 'mono'), default='color')
+    parser.add_argument('--keep-white-rows', action='store_true', help='make the Epson library send white rows of the photo')
+    parser.add_argument('--report', type=Path, help='also save the result as JSON')
     args = parser.parse_args()
-    print(json.dumps(render_filter_input(args.input, args.output, args.width, args.height, args.inset_mm,
-                                         args.sizing, args.rotation, args.preview, args.ink_mode, args.dpi), sort_keys=True))
+    result = json.dumps(render_filter_input(args.input, args.output, args.width, args.height, args.inset_mm, args.sizing, args.rotation,
+                                            args.preview, args.ink_mode, args.dpi, args.keep_white_rows), sort_keys=True)
+    if args.report:
+        args.report.write_text(result + '\n')
+    print(result)
     return 0
 
 

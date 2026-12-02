@@ -23,10 +23,14 @@ def test_bw_settings_need_bw():
         ep.bw_settings(parse('--contrast', '5'))
 
 
-@pytest.mark.parametrize('words', [('--contrast', '26'), ('--max-density', '1'), ('--vertical', '76'), ('--brightness', '1.5'), ('--highlight-point', 'on')])
+@pytest.mark.parametrize('words', [('--contrast', '26'), ('--max-density', '1'), ('--vertical', '76'), ('--brightness', '1.5'), ('--highlight-point', 'maybe')])
 def test_bad_values_are_refused(words):
     with pytest.raises(SystemExit):
         parse('--bw', *words)
+
+
+def test_highlight_point_on_is_1():
+    assert ep.bw_settings(parse('--bw', '--highlight-point', 'on')) == {'highlight_point': 1}
 
 
 def test_zero_is_kept_as_a_setting():

@@ -44,7 +44,7 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
           native_cyan: int = 0, native_magenta: int = 0, native_yellow: int = 0,
           abwp: dict[str, int] | None = None, abw_raster: str = 'color', page_size: str = 'Letter',
           inset_mm: float = 0, sizing: str = 'fit', rotation: int = 0, preview: bool = False,
-          ink_mode: str = 'color', resolution: int = 360) -> Path:
+          ink_mode: str = 'color', resolution: int = 360, keep_white_rows: bool = False) -> Path:
     for name, value in {"brightness": brightness, "contrast": contrast, "saturation": saturation}.items():
         adjustment(value, name)
     raw = evidence / ("filter-input.gray" if ink_mode == 'mono' else "filter-input.rgb")
@@ -92,6 +92,8 @@ def build(input_file: Path, evidence: Path, brightness: int, contrast: int, satu
         image_command += ['--preview', str(evidence / 'raster-preview.png')]
     if ink_mode == 'mono':
         image_command += ['--ink-mode', 'mono']
+    if keep_white_rows:
+        image_command += ['--keep-white-rows', '--report', str(evidence / 'raster.json')]
     subprocess.run(image_command, check=True)
     env = {**os.environ, "EPS_MEDIA_TYPE": os.environ.get("EPS_MEDIA_TYPE", "PMMATT_HIGH"), "EPS_INPUT_SLOT": os.environ.get("EPS_INPUT_SLOT", "RearPaperFeed"), "EPS_PAGE_SIZE": page_size, "EPS_INK": ink_mode.upper(), "EPS_RESOLUTION": str(resolution)}
     subprocess.run([str(CAPTURE), "--filter-input", str(raw), str(output), str(brightness), str(contrast), str(saturation)], check=True, env=env)
