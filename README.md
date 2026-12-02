@@ -200,7 +200,9 @@ with `uv run python tools/epson_submit.py job.escpr artifacts/ipp-check
 submit. `EPS_PRINTER_URI` can provide the URI. IPP Validate-Job checks job
 attributes only and does not validate the stream. A successful Print-Job
 response confirms acceptance, not physical output. If a submission fails or
-times out, inspect its saved log and printer job state before retrying.
+times out, inspect its saved log and printer job state before retrying. Each
+IPP operation requires a new evidence directory so its receipt and logs cannot
+overwrite an earlier attempt.
 The native generator and IPP print request currently assume Letter paper;
 they are not yet equivalent to Print Layout's full media and layout support.
 

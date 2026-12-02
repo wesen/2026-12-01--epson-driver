@@ -886,3 +886,7 @@ Verify x86_64 PIC3 Advanced BW ink mapping and document remaining ticket gap
 ## 2026-12-01
 
 Trace numeric PIC ink setting to Epson vendor key in the x86_64 opener
+
+## 2026-12-01
+
+Preserve existing IPP evidence when checking unfinished print jobs

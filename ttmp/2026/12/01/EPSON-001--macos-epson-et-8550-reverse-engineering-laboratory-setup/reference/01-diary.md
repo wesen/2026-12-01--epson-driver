@@ -64,7 +64,9 @@ RelatedFiles:
         Step 39 media/source CLI choices (commit 1fd5b16).
         Step 44 explicit native p-setq CMY mode.
     - Path: repo://tools/epson_submit.py
-      Note: portable native IPP validation and submission
+      Note: |-
+        portable native IPP validation and submission
+        retain existing IPP evidence and prevent accidental reuse
     - Path: repo://tools/epsonctl.py
       Note: |-
         Read-only ET-8550 vendor PPD capability and profile manifest
@@ -158,6 +160,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -8022,3 +8025,77 @@ On this Mac run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-
 conversion and `CCFString::Create(long long)`, whose format is `%qi`, then
 calls `CSystem::SendMessageToEPIJDataManager` with message `0xd49`. The
 converter creates `EPIJ_`, appends the decoded ID, and attaches the string.
+
+## Step 119: Check B&W display conversion and preserve submission evidence
+
+I continued following `EPIJ_Ink_` into the installed converter and checked
+the physical queue before considering another print. The existing job remains
+unfinished. I also corrected the native IPP helper's handling of reused
+evidence directories so an earlier uncertain submission cannot be overwritten.
+
+### Prompt Context
+
+See Step 114 for the Linux Print Layout CLI goal and Step 118 for the
+`EPIJ_Ink_` key conversion. The user previously authorized physical print
+experiments and described a broken printer touchscreen.
+
+### What I did
+
+- Examined `CERCMPrinterDisplayInfoConverter::GetPrintingDataToDisplayInfoType`
+  in the installed ARM64 EPConvertManager disassembly.
+- Queried `lpstat -W not-completed -o EPSON_ET_8550_Series_2` read-only.
+- Changed `tools/epson_submit.py` to require a new evidence directory; added
+  a regression test that ensures an existing receipt and log are not replaced
+  and no IPP command is invoked.
+
+### Why
+
+Display-info type integers are not automatically driver `ColorID` values.
+An earlier job with unknown completion and overwritten submission logs could
+otherwise lead to a duplicate physical print.
+
+### What worked
+
+The queue query returned `EPSON_ET_8550_Series_2-2944 manuel 10240 Tue Dec 1
+21:50:20 2026`. Ten native submission and CLI tests passed, including a
+synthetic loopback-only IPP server. No new physical job was sent or canceled.
+
+### What didn't work
+
+The inspected function selects a display-info type; it does not establish
+the desired `ColorID` handoff or a complete Advanced B&W job. The unfinished
+CUPS entry alone does not establish whether the physical printer received or
+printed the job.
+
+### What I learned
+
+The display-info converter reads `EPIJ_Ink_` and for integer 3 returns its
+own value 4. That return value belongs to `EPrintingDataToDisplayInfoType`,
+not the separate `ColorID` field required by the `q-setb` sender.
+
+### What was tricky to build
+
+Checking for an existing path and then creating it separately would permit
+another process to race the check. `mkdir(..., exist_ok=False)` performs the
+exclusive creation and rejects a reused directory before invoking `ipptool`.
+
+### What warrants a second pair of eyes
+
+An unfinished CUPS job may persist independently of device state. Check its
+queue and printer state before any intentional retry or cancellation.
+
+### What should be done in the future
+
+Trace the actual ticket-to-`ColorID` conversion and obtain a complete B&W
+stream; investigate the outstanding job when the physical device is ready.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_submit.py tests/test_epson_native.py -q`.
+The real-ipptool test uses only a temporary loopback server.
+
+### Technical details
+
+In the installed ARM64 converter, the display-info function calls
+`CCFString::GetIntValue`, compares against 3, and uses `csel` to return 4 for
+that case. This is a static observation in a display-specific function.

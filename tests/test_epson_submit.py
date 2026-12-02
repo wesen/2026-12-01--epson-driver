@@ -74,6 +74,20 @@ def test_rejects_empty_stream_and_bad_uri_before_invoking_ipp(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
+def test_existing_evidence_is_not_overwritten_or_retried(tmp_path, monkeypatch):
+    ipptool, log = fake_ipptool(tmp_path, monkeypatch)
+    stream = tmp_path / "job.escpr"
+    stream.write_bytes(b"data")
+    evidence = tmp_path / "previous"
+    evidence.mkdir()
+    receipt = evidence / "submission.json"
+    receipt.write_text('{"submission":"outcome unknown"}\n')
+    with pytest.raises(FileExistsError):
+        send(stream, evidence, "ipp://printer.local/ipp/print", submit=True, ipptool=str(ipptool))
+    assert receipt.read_text() == '{"submission":"outcome unknown"}\n'
+    assert not log.exists()
+
+
 @pytest.mark.skipif(shutil.which("ipptool") is None, reason="CUPS ipptool is not installed")
 def test_real_ipptool_sends_validate_then_print_to_loopback(tmp_path):
     requests = []

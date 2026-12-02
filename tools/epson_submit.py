@@ -25,7 +25,9 @@ def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False
         raise ValueError("printer URI must be an ipp:// or ipps:// URI without credentials")
     if not stream.is_file() or stream.stat().st_size == 0:
         raise ValueError("stream must be a nonempty file")
-    evidence.mkdir(parents=True, exist_ok=True)
+    # An existing receipt may describe a Print-Job whose outcome is unknown.
+    # Refuse to overwrite it or its logs with another operation.
+    evidence.mkdir(parents=True, exist_ok=False)
     digest = hashlib.sha256()
     with stream.open("rb") as source:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
