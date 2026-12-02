@@ -11121,3 +11121,100 @@ Python output.
 ### Technical details
 
 Number parameters now accept hex, as in `--param crash=0x50`.
+
+## Step 158: Port the scripts to JavaScript and test the ports
+
+Every script in the plan now has a JavaScript version. Tests compare most of
+them with Python. Other tests damage copies of Epson's files to see if the ports
+notice.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step 153 ("...porting scripts over to JS and validating them. commit at appropriate intervals and keep a detailed diary as you work").
+
+**User prompt (verbatim):** "commit and push plz. i want to show the quickjs side to friends"
+
+**Assistant interpretation:** Finish the ports, test them, commit, push to GitHub.
+
+**Inferred user intent:** Have working JavaScript examples that others can read.
+
+### What I did
+
+- Ported scripts 11, 16, 17, 25–32 and 34–52 to `scripts/js/`. Script 33 was
+  never part of the plan.
+- Added script 53, which has no Python version.
+- Added `tests/test_binq_ports.py` and the `--swap NAME=PATH` option. The option
+  makes a script read another file in place of one of Epson's.
+- Checked the files and history before pushing to the public repository.
+
+**Commits:** `5080352`, `d796e5b`, and the commit that adds this entry
+
+### Why
+
+Copying a script proves little. A useful port must give the same facts, and must
+give a different answer when the program is different.
+
+### What worked
+
+The full suite passed: 402 tests, including 50 for the ports.
+
+| Check | Result |
+|---|---|
+| Same facts as Python | 22 ports agree |
+| Damaged copy of Epson's file | 22 of 22 changes noticed |
+| Changed settings file | 3 of 3 changes noticed |
+| Undamaged copy | Same answer as the original file |
+| Color questions to Epson's program (49–52) | 0 mismatches, run by hand |
+| Saved settings and screen code (34, 35) | Expected values found |
+
+New facts from the ports:
+
+| Finding | Why it matters |
+|---|---|
+| Epson's debug log names 8 Advanced B&W fields but writes 9 values. Contrast has no name | The third-party project has the same 8 names. This likely explains its wrong layout |
+| Command type 3 picks the ET-8550 family only without `RemoteCommandAttributeLFP` | The Python table left this condition out. The ET-8550 file does not have it |
+| Two color questions make 3 calls through pointers | Script 30 said they never print. The right answer is "unknown" |
+| Script 39 reads the files of another printer, EP20C0605A | The ET-8550 is EP20C0605W. The answer is the same for both |
+
+### What didn't work
+
+- Script 44 first gave 186 rows, not 187. I took the start of the last row for
+  the end of the table.
+- Script 37 first answered "no" to everything. I had passed patterns as plain
+  text. They must be real regular expressions.
+- Script 31's paper question fails in both versions (`RESULT_KEY` 32768, exit
+  status 255). The Mac only has `EPSON_ET_8550_Series_2`, but Print Layout asks
+  for `EPSON_ET_8550_Series`. That is the likely cause, not a proven one.
+- `GetAppliedMatchingColor` failed with `values did not settle`. Stack variables
+  were updated in an order that could change. The order is now fixed.
+
+### What I learned
+
+Comparing with Python found my own mistakes. Asking for values, not words, found
+Python's.
+
+### What was tricky to build
+
+Print Layout's data is copied in one block (`rep movsq`), and its letters are
+written one byte at a time. binq now follows both. 240 of 240 block copies match
+the emulator.
+
+### What warrants a second pair of eyes
+
+Some agreement checks compare with a number typed in the test, because the
+Python script only printed "true" (30, 32 and parts of 16 and 17).
+
+### What should be done in the future
+
+- Update the spec, design and guide: new assumptions, new options, port status.
+- Add automatic tests for 31, 40 and 49–52, which need Epson's program.
+
+### Code review instructions
+
+Start with `scripts/js/47-analyze-abwp-direct-values.js`, then run
+`.venv/bin/python -m pytest -q tests/test_binq_ports.py`.
+
+### Technical details
+
+New engine features: block copies, partial writes, decimal results (`float`),
+result size (`bytes`), and a full name wins over a partial one.

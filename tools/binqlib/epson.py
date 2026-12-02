@@ -56,6 +56,7 @@ class Color:
         if mode not in epl_colorctl.COMMANDS:
             raise BinqError(f"The color engine has no mode '{mode}'", 'It has: ' + ', '.join(epl_colorctl.COMMANDS))
         self.mode, self.options = mode, {k: v for k, v in (options or {}).items()}
+        if mode == 'abwp': self.options.setdefault('printer_queue', epl_colorctl.DEFAULT_PRINTER_QUEUE)
 
     def ask(self, colors):
         import subprocess
@@ -81,7 +82,8 @@ class Color:
             image.putdata([(c >> 16, c >> 8 & 255, c & 255) for c in colors])
             image = image.resize((256, 256), Image.Resampling.NEAREST)
             image.save(source)
-            command = [sys.executable, str(ROOT / 'tools/epl_color_render.py'), str(source), '--output', str(target), '--mode', self.mode]
+            command = [sys.executable, str(ROOT / 'tools/epl_abwp_render.py'), str(source), '--output', str(target)] if self.mode == 'abwp' else \
+                [sys.executable, str(ROOT / 'tools/epl_color_render.py'), str(source), '--output', str(target), '--mode', self.mode]
             done = subprocess.run(command, capture_output=True, text=True, timeout=90)
             if done.returncode: raise BinqError('Epson image rendering failed: ' + done.stderr.strip()[-300:])
             with Image.open(target) as opened:
@@ -101,16 +103,21 @@ class Engine:
         self.command, self.options = command, options or {}
 
     def ask(self):
-        import importlib.util, json, subprocess, tempfile
+        import importlib.util, json, shutil, subprocess, tempfile
         script = next(ROOT.glob('ttmp/2026/12/01/EPSON-001*/scripts/31-query-epl-settings.py'))
         spec = importlib.util.spec_from_file_location('epl_settings', script)
         tool = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tool)
         with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder) / 'answer.json'
-            info = tool.load_pic_info(tool.DEFAULT_PIC_FOLDER)
-            if self.command == 'settings': request = tool.build_request(info, tool.DEFAULT_PIC_FOLDER, out, self.options.get('resolution', 360), self.options.get('changed', 0))
-            else: request = tool.build_media_request(info, tool.DEFAULT_PIC_FOLDER, out, self.options['media'])
+            out, cache = Path(folder) / 'answer.json', Path(folder) / 'cache'
+            shutil.copytree(tool.DEFAULT_PIC_FOLDER, cache)          # the app's own files are never touched
+            info = tool.load_pic_info(cache)
+            for key, value in (self.options.get('set') or {}).items():
+                if key not in info['JKEY_PRINTER_CURRENTSET']: raise BinqError(f"The app's settings have no '{key}'")
+                info['JKEY_PRINTER_CURRENTSET'][key] = value
+            (cache / 'picInfo.json').write_text(json.dumps(info, indent=2))
+            if self.command == 'settings': request = tool.build_request(info, cache, out, self.options.get('resolution', 360), self.options.get('changed', 0))
+            else: request = tool.build_media_request(info, cache, out, self.options['media'])
             done = subprocess.run([str(tool.DEFAULT_ENGINE)], input=tool.command_line(self.command, request), stdout=subprocess.PIPE, timeout=60)
             result = tool.decode_result(done.stdout)
             if result.get('RESULT_KEY') != 0 or not out.is_file(): raise BinqError(f'Epson engine answered {result}')
