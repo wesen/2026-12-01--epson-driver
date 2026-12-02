@@ -170,6 +170,8 @@ Static `SetColorOption` analysis found a sign inversion for the CMY controls: a 
 
 The Linux stream examined in the lab contains no `p-setq`; its CMY patcher correctly fails if asked to patch a missing frame. The experimental constructor requires `--lut`, `--gamma`, and `--duty` because their correct neutral values for a real job have not been captured. A constructor can make a syntactically coherent frame while still selecting the wrong color matching, gamma or plane mode. A full comparison requires an authentic baseline or controlled printer experiments, and an inserted frame must not be presented as a recovered Print Layout job.
 
+Subsequent static comparison of the installed ARM64 Mac driver found that the page and job color-plane setters use matching decision blocks for the same `ColorID` and `RasterCompressType`. With ColorID 0, compression types 0, 1 and 2 map to planes 2, 4 and 3; with ColorID 1 or 3 they map to 0, 3 and 3. Script `48-analyze-color-plane-parity.py` verifies the instruction blocks after normalizing calls to the same exception handler. This supports equivalence within the inspected Mac driver; it does not prove that the Linux job used the same internal inputs or that an inserted page-quality frame works.
+
 The selected product's `HT_Intent` table adds useful constraints. Some rules with `ERGB=1` and `ICCProfileSpec=0` select `HalftoneIntent=6` and gamma 180; other rules condition on UI intent and media. Those are internal table results, not evidence that the current application's chosen image, media and UI mode took the rule. They are candidates for a fixture, not universal defaults.
 
 ## 7. `q-setb`: Advanced Black and White parameters

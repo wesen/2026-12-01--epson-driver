@@ -9553,3 +9553,84 @@ printer's network state. A first exact body-comparison assertion for the
 vault copies failed solely because docmgr added an extra leading blank line;
 comparing after stripping frontmatter and leading blank lines confirmed that
 both complete report bodies match their vault copies.
+
+## Step 138: Compare Mac job and page color-plane decisions
+
+The post-update printer was still unreachable, so I continued the protocol
+investigation offline without resubmitting the uncertain Letter job. I
+compared the installed Mac driver's job-level and page-level color-plane
+setters and recovered their shared branch table.
+
+### Prompt Context
+
+The user asked to continue the ESC/P-R2 comparison and authorized Letter
+prints after the reports. Step 137 records the unresolved submission; this
+step did not send or cancel a job.
+
+### What I did
+
+- Retried read-only Get-Jobs using the new CLI; Bonjour name resolution still
+  failed for `EPSON5ADBED.local.`.
+- Compared `CESCPRPageQuality::SetColorPlane` and
+  `CESCPRPrintQuality::SetColorPlane` in the installed ARM64 ESCPLib slice.
+- Added script 48, which extracts both decision blocks, checks they read
+  `ColorID` and `RasterCompressType`, normalizes PC-relative calls to the
+  same exception handler, and checks a fixed normalized instruction hash.
+- Documented the resulting static mapping in the protocol map. Added tests
+  for exception-call normalization, real instruction changes and missing
+  boundaries.
+
+### Why
+
+The experimental page-quality candidate copies color/plane values from a
+Linux job-level frame. Establishing the relation between the selected Mac
+job and page serializers narrows one uncertainty without pretending that
+Linux and Mac used identical internal settings.
+
+### What worked
+
+Both inspected Mac blocks matched over 124 normalized bytes. Their branch
+logic maps ColorID 0 with compression types 0, 1, 2 to planes 2, 4, 3;
+ColorID 1 or 3 maps those types to 0, 3, 3. Two focused tests passed.
+
+### What didn't work
+
+The initial exact-byte comparison failed because the three calls to the same
+exception handler use different PC-relative encodings. Normalizing only
+those verified calls resolved the comparison. The printer remained
+unresolvable, and no physical contrast result was obtained.
+
+### What I learned
+
+The Mac job and page fields use the same decision logic for the same internal
+inputs. This does not establish those inputs in the Linux-generated job,
+validate other driver versions, or prove a synthesized `p-setq` prints.
+
+### What was tricky to build
+
+Machine code equality depends on relocation. Masking every branch would hide
+real differences, so the script normalizes only calls whose disassembly names
+the same exception handler and checks a fixed hash for the remaining block.
+
+### What warrants a second pair of eyes
+
+Review the branch-table derivation and confirm runtime `ColorID` and
+`RasterCompressType` in an authentic Mac ET-8550 job before synthesizing
+page quality automatically.
+
+### What should be done in the future
+
+When the printer reconnects, inspect active and completed jobs before deciding
+whether to rerun the neutral page or print the contrast variant. Capture a
+complete Mac page-quality frame and correlate its settings with the table.
+
+### Code review instructions
+
+Run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/48-analyze-color-plane-parity.py` on the original Mac and `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_macos_color_plane_parity.py -q`.
+
+### Technical details
+
+The normalized block SHA-256 is
+`4026e8cdf736cfb3c50bc22b4139590ae020c8538e5a7111b8053b604314cd66`.
+The failed read-only printer query is in
+`artifacts/escpr-contrast-test/20261202-letter/reconnect-check-01/`.

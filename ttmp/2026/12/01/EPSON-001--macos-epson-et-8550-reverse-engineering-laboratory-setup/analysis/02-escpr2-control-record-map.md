@@ -26,6 +26,8 @@ RelatedFiles:
         Covers p-setq CMY candidate decoding
     - Path: repo://tests/test_macos_cmy_analysis.py
       Note: Regression coverage for static CMY setter evidence
+    - Path: repo://tests/test_macos_color_plane_parity.py
+      Note: Checks normalization and decision-boundary extraction
     - Path: repo://tests/test_macos_command_path.py
       Note: Validates the ET-8550 PPD-to-command-manager selector analysis
     - Path: repo://tests/test_pic_driver_bridge_analysis.py
@@ -64,12 +66,15 @@ RelatedFiles:
       Note: Read-only snapshot differential for Epson Print Layout color-workflow enum
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/35-analyze-epl-air-abwp.py
       Note: Reproducible offline analysis of Print Layout AIR ABW query context
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/48-analyze-color-plane-parity.py
+      Note: Mac page and job color-plane decision comparison
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -135,6 +140,25 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Print density | `p-setq.PrintDuty` | Selected `CESCPRPageQuality::SetPrintDuty` | `PrintDensity` is signed i8 at payload 5. The PPD exposes `EPIJ_IkDt` −50..0; direct setting handoff remains pending |
 | Media and quality | `q-setq.MediaTypeID`, `q-setq.PrintQuality` | Selected `CESCPRPrintQuality` serializer; Linux ET-8550 capture | `MediaID`/`PaperSizeID` resolve through Epson's dictionary to raw media byte; `PrintQuality` is raw byte. IDs need capture |
 | Color/mono and color plane | `p-setq.ColorMono`, `p-setq.ColorPlane`; `q-setq.ColorMono`, `q-setq.ColorPlane` | decoder fields | Values need capture |
+
+### Color-plane parity in the selected macOS serializers
+
+The installed ARM64 `CESCPRPageQuality::SetColorPlane` and
+`CESCPRPrintQuality::SetColorPlane` load `ColorID` and
+`RasterCompressType` and have identical 124-byte decision regions after
+normalizing three PC-relative calls to the same exception handler. Script
+`48-analyze-color-plane-parity.py` checks the normalized bytes against the
+observed instruction fingerprint before reporting this static mapping:
+
+| Internal `ColorID` | `RasterCompressType=0` | `=1` | `=2` |
+| --- | ---: | ---: | ---: |
+| 0 | 2 | 4 | 3 |
+| 1 or 3 | 0 | 3 | 3 |
+
+Other values take error paths in the inspected decision region. This is
+evidence that the two macOS serializer fields agree **for the same internal
+inputs**. It does not show the Linux job and macOS job used those same inputs,
+identify a captured `p-setq`, or validate an inserted frame on the printer.
 
 ## Exact decoded layouts
 

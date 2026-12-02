@@ -958,3 +958,7 @@ List active IPP jobs and expose exact URIs during uploads
 ## 2026-12-02
 
 Write textbook reports for the investigation and ESC/P-R2 B&W; record firmware update and interrupted Letter attempt
+
+## 2026-12-02
+
+Recover matching Mac page and job color-plane decision table
