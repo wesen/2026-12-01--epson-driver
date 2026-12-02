@@ -11555,3 +11555,58 @@ Read `artifacts/abw-full/20261202-split/print-abw-4x6/`.
 ### Technical details
 
 Job 8 SHA-256 starts with `ba9e5b5813bca4a3`.
+
+## Step 164: Print Advanced B&W with brightness +25
+
+### Prompt Context
+
+**User prompts (verbatim):** "yep, printed. gray.", then "ok, you can always print when you need to, and stop when you need feedback"
+
+**Assistant interpretation:** Test prints no longer need a question first. Stop when
+a sheet needs to be looked at.
+
+**Inferred user intent:** Move faster.
+
+### What I did
+
+- Sent the brightness +25 page once as job 9. It differs from the gray page (job 8)
+  in one byte: the brightness in `q-setb` is 25, not 0.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The gray page did not show whether the printer follows the numbers in `q-setb`.
+
+### What worked
+
+Job 9: `completed-successfully`, 1 page reported, idle after 74.0 s.
+
+### What didn't work
+
+Nothing failed. The user has not yet compared the sheets.
+
+### What I learned
+
+The printer does not drop a job with brightness 25.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+A small difference may be hard to see.
+
+### What should be done in the future
+
+If brightness has an effect, test contrast. If not, test a setting with a larger
+effect before concluding that the printer ignores `q-setb`.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-abw-4x6-brightness25/`.
+
+### Technical details
+
+Job 9 SHA-256 starts with `06fefb7e78a07195`.
