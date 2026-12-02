@@ -3819,3 +3819,26 @@ rather than being interrupted by the automation window before its cleanup.
   data write. CUPS' current local log level did not supply per-job details.
 - No native frame, protocol claim, or physical printer result is inferred from
   this failed execution.
+
+## Step 53: Identify the stalled CUPS processes and sampling boundary
+
+Added an opt-in, in-harness process snapshot so diagnostics run before the
+temporary queue is removed.
+
+### What worked
+
+- A baseline loopback job reached both `cgpdftoraster` and Epson's
+  `rastertoescpII`; the job-process snapshot identified both as `_lp` and in
+  sleep state six seconds after submission.
+- The sample attempt was preserved per PID. macOS named the processes from
+  their actual executables even though CUPS had overwritten their command-line
+  title with the queue/job title.
+
+### Limitation found
+
+- `sample` refuses to inspect either `_lp` process from this user and requests
+  administrator privileges. The harness records that denial rather than
+  pretending it obtained a stack trace.
+- Runtime stack diagnosis therefore requires a short privileged observation of
+  the already-safe, loopback-only temporary job. No privilege escalation or
+  physical submission was performed in this step.

@@ -15,6 +15,7 @@ REPO_ROOT=${0:A:h:h:h:h:h:h:h}
 # Keep the default below the automation execution window so the trap can clean
 # up a local-only queue. Set WAIT_SECONDS for an interactive investigation.
 WAIT_SECONDS=${WAIT_SECONDS:-20}
+DIAGNOSTIC_SAMPLE=${DIAGNOSTIC_SAMPLE:-0}
 
 usage() {
   print -u2 "usage: $0 <input-image-or-document> <new-evidence-directory> [OPTION=VALUE ...]"
@@ -82,6 +83,15 @@ while (( elapsed < WAIT_SECONDS )); do
   files=("$TRANSPORT"/*.prn(N)) || files=()
   if (( ${#files[@]} )); then
     break
+  fi
+  if (( DIAGNOSTIC_SAMPLE == 1 && elapsed == 5 )); then
+    ps -axo pid,ppid,user,state,etime,command > "$EVIDENCE/process-snapshot.txt" || true
+    # CUPS replaces the filter command line with the queue/job title, so select
+    # the known temporary queue rather than the original executable basename.
+    pids=($(awk '/ET8550_ESCPR_Capture_Probe/ {print $1}' "$EVIDENCE/process-snapshot.txt"))
+    for pid in "${pids[@]}"; do
+      sample "$pid" 1 1 > "$EVIDENCE/sample-$pid.txt" 2>&1 || true
+    done
   fi
   sleep 1
   (( elapsed += 1 ))

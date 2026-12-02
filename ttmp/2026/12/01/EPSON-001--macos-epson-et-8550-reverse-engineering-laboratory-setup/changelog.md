@@ -428,3 +428,11 @@ Repair native loopback capture harness
 
 - tests/test_vendor_capture_harness.py — Capture safety semantics
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — Bounded local-only native capture
+
+## 2026-12-01
+
+Capture stalled Epson filter process evidence
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/24-capture-vendor-escpr.sh — In-harness process snapshot and safe sampling
