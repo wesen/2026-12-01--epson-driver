@@ -11426,3 +11426,66 @@ Read `artifacts/abw-full/20261202/print-neutral/`.
 ### Technical details
 
 Stream SHA-256 starts with `b00af74f500510e3`.
+
+## Step 162: Four of the five commands work on glossy 4x6
+
+A color page with four of the five added commands reported one page printed.
+
+### Prompt Context
+
+**User prompts (verbatim):** "no sheet came out", then "you can try on the glossy 4x6 in the back feeder"
+
+**Assistant interpretation:** Send the proposed color test once, on 4x6 glossy paper
+from the rear feeder.
+
+**Inferred user intent:** Find out why the Advanced B&W page was dropped.
+
+### What I did
+
+- Built a bordered 4x6 page (`4X6FULL`, `PMPHOTO_HIGH`, `RearPaperFeed`, 360 dpi).
+- Added `m-seti`, `m-setm` (paper size 10), `u-chku` and `p-setq` with LUT 6.
+- Sent it once as job 7, after checking that the printer was idle.
+- Built the matching Advanced B&W page. It has not been sent.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Leaving out `q-setb` shows whether the other four commands cause the failure.
+
+### What worked
+
+Job 7: upload 9.5 s, idle at 76.5 s, `completed-successfully`, 1 page reported.
+The user has not yet confirmed the sheet.
+
+### What didn't work
+
+- The color test was planned for plain Letter with LUT 13. On glossy 4x6 it used
+  LUT 6. Paper, size, feeder and LUT all changed at once, so this does not show
+  which difference from job 6 matters.
+
+### What I learned
+
+The four commands with LUT 6 don't make the printer drop a glossy 4x6 job.
+
+### What was tricky to build
+
+The printer lists the rear feeder as Letter luster. The user said it holds 4x6
+glossy. The job asks for the rear feeder.
+
+### What warrants a second pair of eyes
+
+Which feeder the paper came from.
+
+### What should be done in the future
+
+Send the Advanced B&W page on the same paper. It differs from job 7 only in
+`q-setb` and LUT 7.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202-split/print-color-four-4x6/`.
+
+### Technical details
+
+Job 7 SHA-256 starts with `11d6d0f9ad812feb`.
