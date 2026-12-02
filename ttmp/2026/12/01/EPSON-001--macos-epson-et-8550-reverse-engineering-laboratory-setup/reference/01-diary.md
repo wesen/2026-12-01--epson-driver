@@ -11842,3 +11842,82 @@ Run `lpoptions -p EPSON_ET_8550_Series`.
 ### Technical details
 
 macOS warned that printer drivers will stop working in a future version of CUPS.
+
+## Step 169: Our neutral Advanced B&W matches Epson's print within 0.03
+
+### Prompt Context
+
+**User prompts (verbatim):** "ququality standard or high?", then the densitometer readings of both sheets ("that was yours" and "epson print layout")
+
+**Assistant interpretation:** Compare the two sheets.
+
+**Inferred user intent:** Know whether the Linux pipeline reproduces Epson's B&W.
+
+### What I did
+
+- Told the user to use High and Epson Premium Glossy in Print Layout.
+- Compared the readings patch by patch.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+This is the main goal of the ticket.
+
+### What worked
+
+| Gray value | Ours | Epson | Difference |
+|---|---:|---:|---:|
+| 0 (A1) | 1.86 | 1.87 | -0.01 |
+| 16 (B1) | 1.68 | 1.65 | +0.03 |
+| 32 (C1) | 1.48 | 1.46 | +0.02 |
+| 48 (A2) | 1.32 | 1.29 | +0.03 |
+| 64 (B2) | 1.18 | 1.16 | +0.02 |
+| 80 (C2) | 1.04 | 1.03 | +0.01 |
+| 96 (A3) | 0.92 | 0.91 | +0.01 |
+| 112 (B3) | 0.79 | 0.79 | 0 |
+| 128 (C3) | 0.67 | 0.66 | +0.01 |
+| 144 (A4) | 0.56 | 0.56 | 0 |
+| 160 (B4) | 0.47 | 0.47 | 0 |
+| 176 (C4) | 0.38 | 0.38 | 0 |
+| 192 (A5) | not given | 0.31 | - |
+| 208 (B5) | 0.24 | 0.24 | 0 |
+| 224 (C5) | 0.17 | 0.17 | 0 |
+| 240 (A6) | 0.10 | 0.10 | 0 |
+| 255 (B6) | 0.04 | 0.05 | -0.01 |
+| 128 (C6) | 0.67 | 0.67 | 0 |
+
+17 pairs: largest difference 0.03, average size 0.009. 13 are within 0.01.
+
+### What didn't work
+
+Our A5 reading was missing. The other five A values fit the order A1-A4, A6. A5 was
+left out of the comparison.
+
+### What I learned
+
+With neutral settings, the five commands reproduce the tones of Epson's print on this
+paper closely.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- Only one sheet of each, one reading per patch. C3 and C6 were meant to be read three
+  times each. They differ by 0 (ours) and 0.01 (Epson).
+- Our patches 16 to 80 are darker by 0.01 to 0.03. That is small, but in one direction.
+- Density does not measure tint. Print Layout's exact settings were not recorded.
+
+### What should be done in the future
+
+Measure color tint, test other settings and papers, and record Epson's own job.
+
+### Code review instructions
+
+Recompute from the table.
+
+### Technical details
+
+Readings as sent by the user.
