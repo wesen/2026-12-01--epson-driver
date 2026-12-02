@@ -1,5 +1,6 @@
 import importlib.util
 import sys
+import re
 from pathlib import Path
 
 import pytest
@@ -118,6 +119,24 @@ def test_borderless_photo_geometry_is_passed_to_renderer_and_filter(tmp_path, mo
     module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, page_size='T4X6FULL', inset_mm=5)
     assert calls[0][0][-6:] == ['--width', '2880', '--height', '4320', '--inset-mm', '5']
     assert calls[1][1]['env']['EPS_PAGE_SIZE'] == 'T4X6FULL'
+
+
+@pytest.mark.parametrize(('page_size', 'width', 'height', 'media'), [
+    ('A4', 5784, 8250, 'iso_a4_210x297mm'),
+    ('4X6FULL', 2712, 4152, 'na_index-4x6_4x6in'),
+])
+def test_bordered_sizes_match_et8550_ppd_and_ipp(tmp_path, monkeypatch, page_size, width, height, media):
+    ppd = (ROOT / 'upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd').read_text()
+    area = re.search(r'^\*ImageableArea ' + page_size + r'/[^:]+: "([^"]+)"', ppd, re.MULTILINE)
+    assert area is not None
+    left, bottom, right, top = map(float, area.group(1).split())
+    assert (width, height) == (round((right - left) * 10), round((top - bottom) * 10))
+    calls = []
+    monkeypatch.setattr(module.subprocess, 'run', lambda command, **kw: calls.append((command, kw)))
+    module.build(tmp_path / 'photo.png', tmp_path / 'out', 0, 0, 0, page_size=page_size)
+    assert calls[0][0][-6:] == ['--width', str(width), '--height', str(height), '--inset-mm', '0']
+    assert calls[1][1]['env']['EPS_PAGE_SIZE'] == page_size
+    assert module.PAGE_SIZES[page_size][2] == media
 
 
 def test_photo_cli_submits_matching_ipp_media(tmp_path, monkeypatch, capsys):

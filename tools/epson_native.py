@@ -20,6 +20,8 @@ CAPTURE = ROOT / "ttmp" / "2026" / "12" / "01" / "EPSON-001--macos-epson-et-8550
 MEDIA_TYPES = ("PLAIN_DRAFT", "PLAIN_NORMAL", "PLAIN_HIGH", "SFINE_HIGH", "PMMATT_NORMAL", "PMMATT_HIGH", "PLATINA_NORMAL", "PLATINA_HIGH", "PMPHOTO_HIGH", "PSGLOS_HIGH", "LCPP_HIGH", "VELVET_FINE_HIGH")
 INPUT_SLOTS = ("RearPaperFeed", "Upper", "Lower", "Rear", "DiskTray", "Auto")
 PAGE_SIZES = {"Letter": (5952, 7752, "na_letter_8.5x11in"),
+              "A4": (5784, 8250, "iso_a4_210x297mm"),
+              "4X6FULL": (2712, 4152, "na_index-4x6_4x6in"),
               "T4X6FULL": (2880, 4320, "na_index-4x6_4x6in")}
 
 

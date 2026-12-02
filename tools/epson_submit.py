@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 TESTS = Path(__file__).resolve().parent / "ipp-tests"
 MIME = "application/vnd.epson.escpr"
-MEDIA = ("na_letter_8.5x11in", "na_index-4x6_4x6in")
+MEDIA = ("na_letter_8.5x11in", "na_index-4x6_4x6in", "iso_a4_210x297mm")
 
 
 def send(stream: Path, evidence: Path, printer_uri: str, *, submit: bool = False,

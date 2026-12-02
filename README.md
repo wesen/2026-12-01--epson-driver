@@ -203,10 +203,12 @@ response confirms acceptance, not physical output. If a submission fails or
 times out, inspect its saved log and printer job state before retrying. Each
 IPP operation requires a new evidence directory so its receipt and logs cannot
 overwrite an earlier attempt.
-The native generator supports Letter and `--page-size T4X6FULL` (borderless
-4×6 inches); other sizes are not yet supported in this path. For a standalone
+The native generator supports Letter, `--page-size A4`, `--page-size 4X6FULL`
+(bordered 4×6) and `--page-size T4X6FULL` (borderless 4×6). A4 and bordered
+4×6 have not yet been physically tested in this path. For a standalone
 4×6 stream, pass `--media na_index-4x6_4x6in` to `epson_submit.py` so the
-IPP ticket matches the job. One physical borderless test printed in color but
+IPP ticket matches the job; use `--media iso_a4_210x297mm` for A4. One
+physical borderless test printed in color but
 cropped the chart near its edges. To leave space for borderless expansion,
 use `--inset-mm 5`; this insets the image inside the raster before the Epson
 filter expands it. Physical margins depend on the printer and remain to be

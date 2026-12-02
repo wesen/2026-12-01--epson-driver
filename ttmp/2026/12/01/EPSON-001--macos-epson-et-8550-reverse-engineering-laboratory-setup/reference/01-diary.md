@@ -8896,3 +8896,85 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_native.py te
 ### Technical details
 
 The first job's final status is preserved in `artifacts/physical-photo-test/20261202-01/submission/job-status-4.txt`. The filter output `j-setj` reports paper 2880×4320, printable area 3024×4544, and signed margin fields -84 and -72. These values and the source scaling make overspray a testable hypothesis, not a measured print offset. The second build uses `--page-size T4X6FULL --media-type PMPHOTO_HIGH --input-slot RearPaperFeed --inset-mm 5` and the separate evidence directory `artifacts/physical-photo-test/20261202-02/`.
+
+## Step 130: Extend paper sizes and submit inset comparison
+
+While awaiting confirmation that another glossy sheet was loaded, I added
+A4 and bordered 4×6 to the native path and verified their offline output
+against the ET-8550 PPD and Epson's filter. The user then confirmed a new
+sheet, so I submitted the prepared inset comparison.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Yes, another sheet is loaded" in response to
+whether a second 4×6 glossy sheet was ready for the corrected test.
+The earlier user message said A4 plain paper was in the cassette.
+
+### What I did
+
+- Added A4 and bordered 4×6 paper choices to the renderer, filter script,
+  IPP media selection and README. Matched their raster sizes to Epson's PPD
+  imageable area at 720 dpi, with tests that read the actual pinned PPD.
+- Generated offline A4/PLAIN_NORMAL/Lower and 4X6FULL/PMPHOTO_HIGH/RearPaperFeed
+  jobs using the same color chart. Neither was sent to a printer.
+- Submitted the already prepared borderless 4×6 job with a 5 mm inset after
+  the user confirmed another glossy sheet was loaded. Both Validate-Job and
+  Print-Job returned `successful-ok`; printer job ID is 2.
+
+### Why
+
+A4 matches the user's available plain paper, while bordered 4×6 provides a
+mode without borderless overspray. The inset comparison tests whether edge
+clipping can be mitigated in the existing borderless pipeline.
+
+### What worked
+
+Thirty focused tests passed with loopback access. A4's emitted `j-setj`
+reported printable dimensions 5784×8250, and bordered 4×6 reported
+2712×4152, matching the selected raster dimensions. The printer reported
+job 2 processing with `job-printing` and zero impressions at the first check;
+a later check reported `completed-successfully` and one impression completed.
+
+### What didn't work
+
+The physical results of the two new paper modes have not been tested. The
+inset print's physical result is not yet known at this checkpoint. Existing
+Epson source compiler warnings appeared during both offline builds.
+
+### What I learned
+
+The PPD specifies 8.4-point edges for A4 and bordered 4×6; the filter's
+emitted margin fields were 84 units in both axes, consistent with 720 dpi.
+The 4×6 bordered and borderless sizes use the same IPP media keyword but
+produce different native job geometry.
+
+### What was tricky to build
+
+The raster dimensions are for the PPD imageable rectangle, not the full
+paper; using full paper dimensions would lead the filter to rescale them.
+The IPP ticket describes sheet size while the Epson stream selects layout.
+
+### What warrants a second pair of eyes
+
+Verify A4 cassette selection and physical placement before treating A4 as
+fully supported. Compare the inset chart's margins and labels with the first
+print, and check whether its dark smear repeats.
+
+### What should be done in the future
+
+Record the user's physical feedback and final status for job 2, then pursue
+B&W and broader Linux functionality; assess further paper sizes and layout.
+
+### Code review instructions
+
+Inspect `PAGE_SIZES` in `tools/epson_native.py`, `MEDIA` in
+`tools/epson_submit.py`, script 22 and `tests/test_epson_native.py`.
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_native.py tests/test_epson_submit.py tests/test_capture_linux_portability.py tests/test_escpr_image.py -q` with loopback access.
+
+### Technical details
+
+Offline evidence is in `artifacts/a4-layout-validation/20261202-01/` and
+`artifacts/bordered-photo-validation/20261202-01/`. Job 2's input hash is
+`c0f052c46f2610c63f1a54bb7e795b897ea18aec7d3f9d6d83a67a31329bccb1`;
+its IPP responses are in `artifacts/physical-photo-test/20261202-02/submission/`.
+The filter container ran with `--network none` for both offline builds.
