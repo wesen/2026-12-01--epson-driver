@@ -247,3 +247,63 @@ Read spec sections 4.4, 15 and 16.
 ### Technical details
 
 None.
+
+## Step B4: Correct the note about script 31
+
+Script 31's paper question works. The spec still said that it fails.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Fix the open issues of binq. First correct this note.
+
+**Inferred user intent:** The documents should say what is true today.
+
+### What I did
+
+- Corrected the row about script 31 in spec section 13.
+- Ran the script with `--allow oracle --param media=12`.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The question works now that the Mac's printer entry `EPSON_ET_8550_Series` uses
+Epson's driver again. The main session changed it back.
+
+### What worked
+
+The script ended without an error. For paper 12 it answered with the profile name
+`EPSON ET-8550 L8180 Series Matte`.
+
+### What didn't work
+
+Nothing. But the test of script 31 asks no paper question, so no test covers this.
+
+### What I learned
+
+The answer depends on a setting of this Mac, not only on program files.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Nothing.
+
+### What should be done in the future
+
+Nothing.
+
+### Code review instructions
+
+Read the row about script 31 in spec section 13.
+
+### Technical details
+
+Before any change I ran all 31 scripts and kept their output, to compare later. The
+tests gave 469 passed, 12 failed and 8 skipped. All 12 failures are printing tests.
+They need Epson's Linux sources, which a new worktree doesn't have. I tried to copy
+the sources in. That command was refused, so I left it.

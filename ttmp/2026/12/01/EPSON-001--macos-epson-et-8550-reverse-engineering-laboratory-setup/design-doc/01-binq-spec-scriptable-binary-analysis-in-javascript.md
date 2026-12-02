@@ -475,7 +475,7 @@ Python file numbered 53 is a different, printing script.)
 | 16, 17, 30, 32 | Python printed few exact values to compare with |
 | 30, 32, 37 | No sabotage test |
 | 34, 35 | Tested with made-up input files only, without sabotage |
-| 31 | Its paper question fails, in Python too |
+| 31 | Its paper question needs a Mac printer entry that uses Epson's driver. No test covers it |
 | 40 | Agrees with Python, but shows little: Epson's engine gives the same answer with and without Advanced B&W |
 
 31, 40 and 49–52 start Epson's program. They have their own tests, which run only
