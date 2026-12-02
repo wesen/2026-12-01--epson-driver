@@ -603,3 +603,11 @@ Step 74: recovered Print Layout color-workflow cache enum through a reversible U
 ### Related Files
 
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/34-analyze-epl-color-mode-cache.py — Snapshot-only Epson Print Layout color-mode analyzer
+
+## 2026-12-01
+
+Step 75: proved Advanced B&W brightness is live Print Layout state, not a persisted cache value
+
+### Related Files
+
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/34-analyze-epl-color-mode-cache.py — Snapshot comparison for workflow persistence and live-control negative evidence

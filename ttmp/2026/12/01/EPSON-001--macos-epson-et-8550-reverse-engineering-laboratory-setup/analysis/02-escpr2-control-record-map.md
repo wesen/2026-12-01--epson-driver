@@ -419,6 +419,15 @@ reports that enum without automating the UI or touching a printer. These codes
 select application color workflows—ICC configuration or the UI's Advanced B&W
 controls—not ESC/P-R bytes and not PIC3's data format.
 
+Within the Advanced B&W workflow, those individual fine controls do not persist
+back to `picInfo.json`. A controlled change of the visible Brightness field
+from `0` to `10` changed the Print Layout preview, while the before/after cache
+snapshots were byte-identical. Brightness was returned to `0`, then Printer
+Manages Color was restored, again yielding the original cache byte-for-byte.
+This is a useful negative result: the cache can map workflow selection but is
+not the capture point for Advanced B&W slider values. The next observation
+must remain in the live NativeEngine/PIC/ticket path.
+
 ### Print Layout's pure grayscale transform
 
 Some Print Layout color modes are applied to image colors before the driver

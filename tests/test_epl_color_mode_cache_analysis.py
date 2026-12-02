@@ -44,3 +44,13 @@ def test_mode_evidence_preserves_the_three_ui_choices():
 def test_mode_evidence_rejects_collapsed_differential():
     with pytest.raises(ValueError, match="not distinct"):
         analysis.mode_evidence(0, 0, 3)
+
+
+def test_identical_bytes_reports_unchanged_live_control_snapshots(tmp_path: Path):
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    before.write_text('{"same": true}\n')
+    after.write_text('{"same": true}\n')
+    assert analysis.identical_bytes(before, after) is True
+    after.write_text('{"same": false}\n')
+    assert analysis.identical_bytes(before, after) is False

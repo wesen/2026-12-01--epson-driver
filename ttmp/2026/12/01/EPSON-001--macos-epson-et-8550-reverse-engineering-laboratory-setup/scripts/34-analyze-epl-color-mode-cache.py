@@ -47,6 +47,14 @@ def mode_evidence(printer_manages: int, advanced_bw: int, use_icc: int) -> dict[
     return modes
 
 
+def identical_bytes(before: Path, after: Path) -> bool:
+    """Compare two snapshots without claiming why their live UI differed."""
+    try:
+        return before.read_bytes() == after.read_bytes()
+    except OSError as error:
+        raise ValueError(f"cannot compare snapshots: {error}") from error
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--printer-manages", type=Path, required=True)
@@ -56,6 +64,16 @@ def main() -> int:
         "--restored",
         type=Path,
         help="optional snapshot after restoring Printer Manages Color",
+    )
+    parser.add_argument(
+        "--live-control-before",
+        type=Path,
+        help="optional snapshot before a single non-persisted live UI control change",
+    )
+    parser.add_argument(
+        "--live-control-after",
+        type=Path,
+        help="optional snapshot after a single non-persisted live UI control change",
     )
     args = parser.parse_args()
     try:
@@ -70,12 +88,21 @@ def main() -> int:
                 "restored snapshot does not return to Printer Manages Color: "
                 f"{restored!r} != {modes['printer_manages_color']!r}"
             )
+        supplied_live_snapshots = (args.live_control_before, args.live_control_after)
+        if any(supplied_live_snapshots) and not all(supplied_live_snapshots):
+            raise ValueError("supply both --live-control-before and --live-control-after")
+        live_control_cache_unchanged = (
+            None
+            if not all(supplied_live_snapshots)
+            else identical_bytes(args.live_control_before, args.live_control_after)
+        )
     except ValueError as error:
         parser.error(str(error))
     print(json.dumps({
         "key": COLOR_TYPE_KEY,
         "modes": modes,
         "restoration_verified": restored is not None,
+        "live_control_cache_unchanged": live_control_cache_unchanged,
         "evidence_level": "controlled Epson Print Layout UI/cache differential",
         "limitation": (
             "This maps an app-side persisted enum only. It does not establish "

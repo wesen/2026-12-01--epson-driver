@@ -4773,3 +4773,101 @@ states that limit explicitly.
   `JKEY_PRINTER_CURRENTSET.JKEY_PAGE_COLOR_TYPE`.
 - The snapshot analyzer performs JSON reads only; it has no app automation,
   print, CUPS, filter, or network code.
+
+## Step 75: Establish that Advanced B&W fine controls are live state
+
+The first Advanced B&W slider differential closes a tempting but incorrect
+route: the Print Layout cache selects the color workflow, but it does not hold
+the live slider values themselves. That moves the required capture boundary
+from a static cache file to the running application's NativeEngine/PIC/ticket
+interaction.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1; the requested CLI must cover Epson
+Print Layout's color adjustments and other options.
+**Assistant interpretation:** Determine whether a visible Advanced B&W
+adjustment can be recovered from the same harmless cache mechanism as the
+workflow enum.
+**Inferred user intent:** Make the next tracing step depend on evidence, not
+assume all app controls are serialized together.
+
+### What I did
+
+- Switched to Advanced B&W Photo and saved the resulting `picInfo.json`.
+- Changed only its visible Brightness field from `0` to `10`; the preview
+  visibly updated without pressing Print.
+- Saved a second cache snapshot, restored Brightness to `0` using its track,
+  then restored Printer Manages Color.
+- Extended the committed snapshot analyzer to compare optional live-control
+  snapshots byte-for-byte.
+
+### Why
+
+The known 36-byte `q-setb` protocol frame has an Advanced B&W brightness
+field, but the app-to-that-frame conversion remains unobserved. A cache
+comparison is the least invasive candidate first; a negative cache result
+prevents treating stale persisted data as a slider mapping.
+
+### What worked
+
+- The UI preview changed when Brightness was `10`, establishing that the live
+  adjustment was accepted by Print Layout.
+- The saved before/after `picInfo.json` snapshots had the same SHA-256:
+  `9d3d945a66758d3aa2f4a2cc7f2884f878bc53742d06ab5fe2e74499d5dac33b`.
+- The analyzer reports `live_control_cache_unchanged: true`.
+- Restoring the UI returned the original Printer Manages Color cache exactly.
+- `uv run pytest tests/test_epl_color_mode_cache_analysis.py` passed with
+  `5 passed`.
+
+### What didn't work
+
+No cache key changed for the Brightness adjustment. Therefore there is no
+evidence for an application persisted key, PIC field, ticket option, or
+ESC/P-R byte for this operation from this experiment.
+
+### What I learned
+
+- Print Layout stores the workflow selection but retains at least this Advanced
+  B&W fine control in live process state.
+- The existing cache-differential method is unsuitable for mapping the B&W
+  sliders beyond the workflow enum.
+- The native protocol's ABW frame and the app UI now have a named conceptual
+  overlap, but no numeric bridge can be claimed yet.
+
+### What was tricky to build
+
+Text field focus did not reliably replace the existing value during automated
+UI entry, so Brightness was restored deterministically by clicking the
+centered slider position and visually verifying `0`. The cache comparison
+then independently confirmed that no persistent setting was left behind.
+
+### What warrants a second pair of eyes
+
+- Capture the running NativeEngine's PIC data or macOS ticket around one
+  slider change, before filter execution, to find the actual live state.
+- Check whether the live setting resides in the renderer rather than the
+  driver path, because the UI preview changed immediately.
+
+### What should be done in the future
+
+- Locate the NativeEngine handler that receives Advanced B&W adjustment data
+  and identify its in-process setting object.
+- Use a ticket-only or loopback capture if a live interface proves unavailable;
+  do not infer an ESC/P-R mapping from cache values.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_color_mode_cache_analysis.py`.
+- Run the analyzer with the optional `--live-control-before` and
+  `--live-control-after` snapshot arguments and verify the `true` result.
+- Confirm the map describes this as a negative persistence result, not a
+  protocol mapping.
+
+### Technical details
+
+- The one live control was Advanced B&W Photo → Brightness, `0` to `10`.
+- The cache snapshots are ignored local evidence under
+  `artifacts/epl-ui-probe/20261201-02/`.
+- No print button, CUPS command, filter, ticket synchronization, or printer
+  connection was used.
