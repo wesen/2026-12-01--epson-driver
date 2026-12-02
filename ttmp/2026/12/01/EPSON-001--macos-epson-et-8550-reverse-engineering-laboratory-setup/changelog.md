@@ -1006,3 +1006,8 @@ Recovered the default Advanced B&W preview lookup from local Epson samples and i
 ## 2026-12-02
 
 Created current coding-agent handoff with evidence, file map, printer state, and next steps; user requested goal pause.
+
+## 2026-12-02
+
+Steps 150-151: default native raster to 360 dpi; full Letter page printed; contrast +25 page sent; reviewed ABW command set
+

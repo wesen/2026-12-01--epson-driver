@@ -10547,3 +10547,165 @@ paths and run `docmgr doctor --ticket EPSON-001 --stale-after 30`.
 ### Technical details
 
 Handoff source: `reference/02-coding-agent-handoff-epson-linux-cli-and-protocol-investigation.md`.
+
+## Step 150: Fix the native raster resolution and print a full Letter page
+
+The old Letter test was sent at 720 dpi. Epson's own Linux settings file (PPD)
+asks for 360 dpi on every ET-8550 paper type. I made 360 the default and
+printed the same chart again. It finished in about 30 seconds, and the user
+confirmed that the page came out.
+
+### Prompt Context
+
+**User prompt (verbatim):** "Read /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/02-coding-agent-handoff-epson-linux-cli-and-protocol-investigation.md and continue the work, use diary skill to keep a detailed diary as you work, commit at appropriate intervals. I think we were a bit overcautious in this pass."
+
+**User feedback (verbatim):** "print came out btw"
+
+**Assistant interpretation:** Resume the handoff plan, starting with the slow
+native Letter page, and test on paper more readily.
+
+**Inferred user intent:** Make visible progress toward an Epson Print Layout
+equivalent on the Linux command line.
+
+**Commit (code):** ead2ec3 — "Render native Epson jobs at the PPD's 360 dpi by default"
+
+### What I did
+
+- Compared the hard-coded `720` in script 22 with the ET-8550 PPD. Every
+  `MediaType` line sets `HWResolution[360 360]`; none sets 720.
+- Read `src/filter.c` and `src/wrapper.c`. The wrapper passes the PPD
+  resolution to the filter, and the filter accepts 360 or 720.
+- Added `--resolution {360,720}` to `tools/epson_native.py`, `--dpi` to
+  `tools/escpr_image.py`, and `EPS_RESOLUTION` to script 22. Default: 360.
+- Added script 53. It sends a job and logs printer state and the TCP send
+  queue every few seconds.
+- Shrank the old 720 dpi chart raster to 360 dpi, rebuilt it with
+  `PLAIN_NORMAL` / `Lower` / Letter, and sent it as printer job 4.
+
+### Why
+
+Four times the pixels was the clearest difference between our job and the job
+Epson's own Linux driver would have sent.
+
+### What worked
+
+| | 720 dpi (Step 146) | 360 dpi (job 4) |
+|---|---|---|
+| Stream size | 32,693,629 bytes | 9,735,885 bytes |
+| Upload | unfinished when canceled | 10.9 s |
+| Result | canceled after about 10 min | printer idle at 28 s |
+
+The printer reported `completed-successfully`, 1 impression. The user
+confirmed the page came out. The full suite passed: `232 passed in 4.00s`.
+
+### What didn't work
+
+- Right after the code change, 7 tests failed because they assumed 720 dpi.
+  I updated them.
+- `D=ttmp/.../EPSON-001*/reference/01-diary.md` failed because zsh does not
+  expand globs in assignments. Full paths fixed it.
+
+### What I learned
+
+Earlier work took 720 dpi from a Mac Print Layout capture on matte paper. That
+setting does not carry over to Epson's Linux driver.
+
+### What was tricky to build
+
+The page-size table holds 720 dpi pixel counts. Every entry is even, so the
+360 dpi size is an exact half. A test now checks that, and checks the 360
+default against the PPD.
+
+### What warrants a second pair of eyes
+
+The cause is likely, not proven. Resolution and stream size changed together,
+and 720 dpi 4x6 photos printed earlier. The user has not yet said whether the
+right edge was cut off or white lines appeared.
+
+### What should be done in the future
+
+Test 720 dpi on photo media, since Print Layout uses it there.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q`. Start with `PAGE_SIZES` and `build` in
+`tools/epson_native.py`, then script 22.
+
+### Technical details
+
+Stream SHA-256:
+`dc01c7804fc4549327eecfe9712d3dd5da46ec6426b67e3e98b6f2bc72cd27fb`.
+Local evidence: `artifacts/escpr-contrast-test/20261202-letter-360/`.
+
+## Step 151: Print contrast +25 and review the Advanced B&W commands
+
+I sent the second half of the contrast test, which differs from the first page
+by one byte. I also answered the user's Advanced B&W question, and found that
+our offline test file probably lacks several commands.
+
+### Prompt Context
+
+**User prompts (verbatim):** "tell me i yuour own word what was done, where we
+are, what's the current stuff to do, what's next, what's the overall progress"
+and "did we figure out which commands are used for AB&W?"
+
+**Assistant interpretation:** Summarize progress, then say what is known about
+the Advanced B&W commands and how firmly.
+
+**Inferred user intent:** Decide what to test next.
+
+### What I did
+
+- Built the pair with `escpr_compare.py --control contrast` and sent the +25
+  version as printer job 5.
+- Compared our `q-setb` builder with `upstream/escpr2-tools`
+  (`proxy.py`, `escpr_commands.py`).
+
+### Why
+
+The user had already authorized the neutral versus +25 comparison.
+
+### What worked
+
+`cmp -l` showed one difference: byte 131 (1-based), `0` to octal `31` (+25).
+Job 5 reported `completed-successfully`, 1 impression; upload 10.6 s, printer
+idle at 23.2 s. The user has not yet compared the two sheets.
+
+### What didn't work
+
+Our Advanced B&W builder adds only `q-setb`. No Advanced B&W job has been
+printed.
+
+### What I learned
+
+For Advanced B&W, `escpr2-tools` adds `q-setb` (gamma 220), `p-setq` with
+LUT 7, color plane 3 and gamma 220, plus `m-seti`, `m-setm` (document type
+`0x63`) and `u-chku` (first byte 1). A source comment says the last three work
+only together. They are sent in every mode. Its README says it was tested on
+an ET-8550 and used to study the Windows driver.
+
+### What was tricky to build
+
+The two projects disagree inside `q-setb`. Ours has contrast after brightness;
+theirs has none and an 8-byte final field. Both total 36 bytes. With neutral
+settings and gamma 220 the bytes agree.
+
+### What warrants a second pair of eyes
+
+LUT 7 and the three extra commands have one third-party source. No genuine
+Epson capture here confirms them.
+
+### What should be done in the future
+
+Build the full command set, print it neutral, then with a shifted tone color.
+A color shift in the grays would show that the printer obeys `q-setb`.
+
+### Code review instructions
+
+Review `pair/comparison.json` and `print-contrast25/summary.json` under
+`artifacts/escpr-contrast-test/20261202-letter-360/`.
+
+### Technical details
+
+Variant SHA-256:
+`c6422ac7faa2265b8ef081be6aac07925923bb2a1a1b249426c99daba5b0f1ca`.
