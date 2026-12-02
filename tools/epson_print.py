@@ -139,10 +139,18 @@ def not_ready(state: dict[str, str]) -> str | None:
 
 
 def wait(job_uri: str, work: Path, printer: str, limit: float = 300, step: float = 5) -> dict:
-    start, n, said = time.monotonic(), 0, False
+    start, n, said, failed = time.monotonic(), 0, False, 0
     while True:
         n += 1
-        status = operate(job_uri, work / f'status-{n}')
+        try:
+            status = operate(job_uri, work / f'status-{n}')
+        except (ValueError, OSError, subprocess.SubprocessError):
+            failed += 1
+            if failed >= 6 or time.monotonic() - start > limit:
+                raise
+            time.sleep(step)
+            continue
+        failed = 0
         if status['state'] in ('completed', 'canceled', 'aborted') or time.monotonic() - start > limit:
             return status
         if not said and any(r.startswith(PAPER_PROBLEMS) for r in printer_state(printer).get('printer-state-reasons', '').split(',')):

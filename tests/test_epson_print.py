@@ -92,3 +92,22 @@ def test_every_paper_and_size_is_known_to_the_builder():
 def test_papers_not_offered_are_refused(words):
     with pytest.raises(SystemExit):
         parse(*words)
+
+
+def test_a_few_failed_checks_in_a_row_are_retried(monkeypatch, tmp_path):
+    monkeypatch.setattr(ep.time, 'sleep', lambda s: None)
+    monkeypatch.setattr(ep, 'printer_state', lambda uri: {})
+    for failures, works in ((5, True), (6, False)):
+        answers = iter([ValueError('no answer')] * failures + [{'state': 'completed'}])
+
+        def check(*a):
+            answer = next(answers)
+            if isinstance(answer, Exception): raise answer
+            return answer
+
+        monkeypatch.setattr(ep, 'operate', check)
+        if works:
+            assert ep.wait('ipps://p/jobs/1', tmp_path, 'ipps://p')['state'] == 'completed'
+        else:
+            with pytest.raises(ValueError):
+                ep.wait('ipps://p/jobs/1', tmp_path, 'ipps://p')

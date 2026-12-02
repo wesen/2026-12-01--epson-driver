@@ -12481,3 +12481,61 @@ See `artifacts/prints/cancel-34`.
 ### Technical details
 
 None.
+
+## Step 179: The printer restarted during Photo Paper Glossy
+
+### Prompt Context
+
+**User prompts (verbatim):** "again", "premium gloss, semigloss worked, glossy stopped midway", "yes", "should be back? the main screen is shown, it's blinking on the power button which i think means it's cleaning?"
+
+**Assistant interpretation:** Print Photo Paper Glossy again. Restart the binq agent.
+
+**Inferred user intent:** Get the third sheet.
+
+### What I did
+
+- Checked the printer, sent nothing while it was away, then sent the sheet once more.
+  That result is not in this entry.
+- The print command now retries a failed job check up to 5 times in a row.
+- Skimmed the binq agent's unfinished work and restarted it.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+One failed check made the command give up.
+
+### What worked
+
+Premium Semigloss (job 35) printed 1 page. The user says both it and Premium Glossy worked.
+After the restart the printer was idle, and job 36 was gone.
+
+### What didn't work
+
+- Photo Paper Glossy (job 36) stopped midway, says the user. The next check could not
+  connect, and then the printer's name was not found. Why the printer failed is unknown.
+- The binq agent stopped when it lost its connection to the API server.
+
+### What I learned
+
+When first reached again, the printer had been up for 35 seconds.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Whether this job makes the printer fail. One failure can't show that.
+
+### What should be done in the future
+
+If it fails again at the same place, stop sending it and look at the job.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+Error: "Unable to establish a secure connection to host (-9806)".
