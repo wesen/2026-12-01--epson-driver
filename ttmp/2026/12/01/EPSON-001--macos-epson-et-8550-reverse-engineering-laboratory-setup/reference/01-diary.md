@@ -11355,3 +11355,70 @@ Read spec sections 4.4, 8, 12, 13 and 16.
 Emulator run (`per_shape=3`, `rounds=4`): 20,423 exact, 4,479 unknown, 0 wrong,
 590 not run by Unicorn. The older 24,237 and 5,429 in the README were sums of the
 rows in Step 155.
+
+## Step 161: First Advanced B&W page: accepted, but 0 pages reported
+
+The printer took the whole job and called it successful, but reported 0 pages.
+
+### Prompt Context
+
+**User prompts (verbatim):** "i guess it would be best to then have the binq subagent and the printing agent as main, so i can interact with it more easily?", "push", "print it"
+
+**Assistant interpretation:** Move binq to a background agent. Push `main`. Send the
+neutral Advanced B&W page once.
+
+**Inferred user intent:** Make progress on real printing.
+
+### What I did
+
+- Started a binq agent in its own worktree. It has its own diary file.
+- Pushed `e0a5a97`.
+- Checked that the printer was idle, then sent the page once as job 6.
+- Read the result and compared our commands with `upstream/escpr2-tools`.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+No Advanced B&W page had been sent before.
+
+### What worked
+
+| | Job 5 (contrast +25, worked) | Job 6 (Advanced B&W) |
+|---|---|---|
+| Upload | 10.6 s | 11.3 s |
+| Printer idle again | 23.2 s | 11.3 s |
+| Final state | `completed-successfully` | `completed-successfully` |
+| Pages reported | 1 | 0 |
+
+### What didn't work
+
+Probably no page was printed. The user has not confirmed this yet.
+
+### What I learned
+
+- `completed-successfully` does not mean that a page came out.
+- The picture data is identical to the normal page, so the cause is likely in the
+  five added commands or how they combine with the paper and other settings.
+- Command order, `p-setq` and the added values match the third-party code.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The cause is unknown. The PPD has no rule I could find about Advanced B&W on plain
+paper, so paper type is neither confirmed nor ruled out.
+
+### What should be done in the future
+
+Send the five commands in smaller groups and see which group gives 0 pages.
+
+### Code review instructions
+
+Read `artifacts/abw-full/20261202/print-neutral/`.
+
+### Technical details
+
+Stream SHA-256 starts with `b00af74f500510e3`.
