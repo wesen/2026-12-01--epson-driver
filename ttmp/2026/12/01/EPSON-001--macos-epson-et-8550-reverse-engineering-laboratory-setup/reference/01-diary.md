@@ -12374,3 +12374,56 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 The screenshot of the Media Type list came from the user.
+
+## Step 177: The printer ran out of paper
+
+### Prompt Context
+
+**User prompt (verbatim):** none. The print script from Step 176 ended.
+
+**Assistant interpretation:** Find out why the second sheet did not finish.
+
+**Inferred user intent:** Get the three sheets.
+
+### What I did
+
+- Checked the jobs and the printer. Sent and canceled nothing.
+- Made the print command stop for paper problems and say so while waiting.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The command called the job "processing" for 5 minutes and did not say why.
+
+### What worked
+
+Job 33 (premium-glossy) printed 1 page. The script stopped after job 34, as it should.
+
+### What didn't work
+
+Job 34 (premium-semigloss) waits with 0 pages: "paper out". Photo Paper Glossy was not sent.
+
+### What I learned
+
+This printer reports an empty feeder as `media-empty-warning`, not as an error.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The new paper check was tested with made-up answers, not with the printer.
+
+### What should be done in the future
+
+Add paper, let job 34 finish, then send Photo Paper Glossy.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+State: `media-needed-warning,media-empty-warning`, alert "paper out".

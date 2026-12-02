@@ -47,6 +47,7 @@ def test_landscape_photos_are_turned(tmp_path):
     ({'printer-state': 'idle', 'printer-state-reasons': 'none', 'queued-job-count': '0'}, None),
     ({'printer-state': 'idle', 'printer-state-reasons': 'marker-supply-low-warning', 'queued-job-count': '0'}, None),
     ({'printer-state': 'idle', 'printer-state-reasons': 'none,media-empty-error'}, 'media-empty'),
+    ({'printer-state': 'idle', 'printer-state-reasons': 'media-needed-warning,media-empty-warning'}, 'media-needed'),
     ({'printer-state': 'processing'}, 'processing'),
     ({'printer-state': 'idle', 'queued-job-count': '2'}, '2 job'),
     ({}, 'did not answer')])
@@ -61,11 +62,13 @@ def test_completed_without_a_page_is_not_success():
         assert not ep.verdict(status)[0]
 
 
-def test_waits_until_the_job_ends(monkeypatch, tmp_path):
+def test_waits_until_the_job_ends(monkeypatch, tmp_path, capsys):
     answers = iter([{'state': 'processing'}, {'state': 'completed', 'job_impressions_completed': '1'}])
     monkeypatch.setattr(ep, 'operate', lambda *a: next(answers))
     monkeypatch.setattr(ep.time, 'sleep', lambda s: None)
-    assert ep.wait('ipps://p/jobs/1', tmp_path)['state'] == 'completed'
+    monkeypatch.setattr(ep, 'printer_state', lambda uri: {'printer-state-reasons': 'media-empty-warning'})
+    assert ep.wait('ipps://p/jobs/1', tmp_path, 'ipps://p')['state'] == 'completed'
+    assert 'needs paper' in capsys.readouterr().out
 
 
 def test_nothing_is_built_or_sent_when_the_printer_is_busy(monkeypatch, tmp_path, capsys):

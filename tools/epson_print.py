@@ -35,6 +35,7 @@ PAPERS = {'premium-glossy': 'PMPHOTO_HIGH', 'premium-semigloss': 'PSGLOS_HIGH', 
 SIZES = {'4x6': '4X6FULL', '5x7': '2L', '8x10': '8x10', 'letter': 'Letter', 'a4': 'A4'}
 TESTED = {('premium-glossy', '4x6')}      # printed, and compared with Epson Print Layout
 SLOT = 'RearPaperFeed'
+PAPER_PROBLEMS = ('media-empty', 'media-needed', 'media-jam')      # these stop a job, even when reported as warnings
 TONES = {'darkest': 240, 'darker': 220, 'dark': 200, 'normal': 180, 'light': 160}
 HIGHLIGHT_POINT = {'off': 0, 'on': 1, 'full-page': 2}
 SLIDERS = {'brightness': (-25, 25, 'brightness'), 'contrast': (-25, 25, 'contrast'),
@@ -132,17 +133,21 @@ def not_ready(state: dict[str, str]) -> str | None:
         return 'the printer is ' + state['printer-state']
     if state.get('queued-job-count', '0') != '0':
         return f"the printer already has {state['queued-job-count']} job(s)"
-    bad = [r for r in state.get('printer-state-reasons', 'none').split(',') if r != 'none' and not r.endswith(('-warning', '-report'))]
+    bad = [r for r in state.get('printer-state-reasons', 'none').split(',')
+           if r != 'none' and (r.startswith(PAPER_PROBLEMS) or not r.endswith(('-warning', '-report')))]
     return 'the printer reports ' + ', '.join(bad) if bad else None
 
 
-def wait(job_uri: str, work: Path, limit: float = 300, step: float = 5) -> dict:
-    start, n = time.monotonic(), 0
+def wait(job_uri: str, work: Path, printer: str, limit: float = 300, step: float = 5) -> dict:
+    start, n, said = time.monotonic(), 0, False
     while True:
         n += 1
         status = operate(job_uri, work / f'status-{n}')
         if status['state'] in ('completed', 'canceled', 'aborted') or time.monotonic() - start > limit:
             return status
+        if not said and any(r.startswith(PAPER_PROBLEMS) for r in printer_state(printer).get('printer-state-reasons', '').split(',')):
+            said = True
+            print('The printer needs paper, or paper is jammed. The job is still waiting in the printer.', flush=True)
         time.sleep(step)
 
 
@@ -151,7 +156,7 @@ def verdict(status: dict) -> tuple[bool, str]:
         return True, 'Printed: the printer reports 1 page. Please check the sheet.'
     if status['state'] == 'completed':
         return False, 'The printer says the job is complete, but it reports no page. Check whether a sheet came out before retrying.'
-    return False, f"Not confirmed: the job is {status['state']}. Check the printer before retrying."
+    return False, f"Not confirmed: the job is {status['state']}. It may still print, so check the printer before retrying."
 
 
 def main() -> int:
@@ -202,7 +207,7 @@ def main() -> int:
             print('Sent, but the printer gave no job number. Check the printer before retrying.', file=sys.stderr)
             return 1
         print(f"Sent as job {receipt.get('job_id', '?')}. Waiting...")
-        ok, text = verdict(wait(receipt['job_uri'], work / 'status'))
+        ok, text = verdict(wait(receipt['job_uri'], work / 'status', args.printer))
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f'Not confirmed: {exc}. A page may have printed. Check the printer before retrying.', file=sys.stderr)
         return 1
