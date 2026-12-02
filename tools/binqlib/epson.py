@@ -30,14 +30,15 @@ FILES = {
 READ_ROOTS = [PRINTERS, EPL.parent, ROOT]
 
 
-def resolve(path):
-    """Turn 'epson:Name' or 'epson:machine/File' into a real path."""
+def resolve(path, swaps=None):
+    """Turn 'epson:Name' or 'epson:machine/File' into a real path. A swap replaces one name with another file."""
     if path.startswith('epson:'):
         name, _, rest = path[6:].partition('/')
         if name not in FILES:
             near = closest(name, FILES)
             raise BinqError(f"No Epson file is called '{name}'", 'Did you mean ' + ' or '.join(near) + '?' if near else 'Known: ' + ', '.join(FILES))
-        return FILES[name] / rest if rest else FILES[name]
+        base = Path((swaps or {}).get(name, FILES[name]))
+        return base / rest if rest else base
     return Path(path).expanduser()
 
 

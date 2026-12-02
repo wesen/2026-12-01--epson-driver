@@ -154,6 +154,7 @@ def run(arch, insns, rounds=4, seed=1):
                         full = ('x' + full[1:]) if arch == 'arm64' and full[0] == 'w' and full[1:].isdigit() else full
                         if full in start: start[full] = v
             start[conv.sp] = DATA + SIZE // 2
+            if insn.mnemonic.startswith('rep'): start['rcx'] = rng.randrange(0, 30)
             memory = rng.randbytes(SIZE)
             uc.mem_write(DATA, memory)
             uc.mem_write(CODE, bytes(insn.bytes))
@@ -162,7 +163,7 @@ def run(arch, insns, rounds=4, seed=1):
             flags = rng.getrandbits(4) << 28 if arch == 'arm64' else 0x202 | (rng.getrandbits(1) | rng.getrandbits(1) << 6 | rng.getrandbits(1) << 7 | rng.getrandbits(1) << 11)
             uc.reg_write(flagreg, flags)
             try:
-                uc.emu_start(CODE, CODE + insn.size, count=1)
+                uc.emu_start(CODE, CODE + insn.size, count=0 if insn.mnemonic.startswith('rep') else 1)
             except unicorn.UcError as exc:
                 skipped[insn.mnemonic] += 1
                 continue

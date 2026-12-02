@@ -25,6 +25,7 @@ def options(parser):
     parser.add_argument('--allow', action='append', default=[], choices=ABILITIES)
     parser.add_argument('--allow-read', action='append', default=[], metavar='PATH')
     parser.add_argument('--allow-write', action='append', default=[], metavar='PATH')
+    parser.add_argument('--swap', action='append', default=[], metavar='NAME=PATH', help='read another file in place of epson:NAME')
     parser.add_argument('--timeout', type=float, default=120, help='seconds')
 
 
@@ -34,7 +35,7 @@ def child(args):
     params = dict(p.partition('=')[::2] for p in args.param)
     quiet = args.command == 'params'
     host = Host(args.script, params, args.allow, args.allow_read, args.allow_write, out=(lambda s: None) if quiet else (lambda s: print(s, flush=True)),
-                list_params=quiet)
+                list_params=quiet, swaps=dict(p.partition('=')[::2] for p in args.swap))
     problem = host.execute(Path(args.script).read_text(), Path(args.script).name)
     for line in host.logs: print(line, file=sys.stderr)
     if quiet:

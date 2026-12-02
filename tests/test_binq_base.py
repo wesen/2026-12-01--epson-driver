@@ -75,6 +75,15 @@ def test_lifter_never_disagrees_with_unicorn(arch):
     assert sum(exact.values()) > 2 * sum(unknown.values())
 
 
+def test_block_copies_agree_with_unicorn():
+    from binqlib.lifters import lifter
+    codes = ['f348a5', 'f3a4', 'f366a5', 'f3a5', 'f348ab', 'f3aa']       # rep movsq/b/w/d, rep stosq/b
+    insns = [lifter('x86_64').decode(bytes.fromhex(c), 0) for c in codes]
+    exact, unknown, wrong, skipped = emucheck.run('x86_64', insns, rounds=40)
+    assert wrong == [] and not skipped
+    assert sum(exact.values()) == 240 and not unknown
+
+
 def test_short_names():
     assert name_matches('SetGamma', 'A::SetGamma()')
     assert not name_matches('Gamma', 'A::SetGamma()')

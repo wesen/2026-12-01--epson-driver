@@ -138,20 +138,30 @@ class State:
         if off is not None:
             self.store_stack(off, value)
             return
-        self.heap = {a: v for a, v in self.heap.items() if self._apart(a, v.w // 8, addr, w // 8)}
+        base, at = self._parts(addr)
+        end, heap = at + w // 8, {}
+        for a, v in self.heap.items():
+            if self._apart(a, v.w // 8, addr, w // 8):
+                heap[a] = v
+                continue
+            other, i = self._parts(a)
+            if other is not base: continue
+            # the same object: keep the bytes that this store leaves alone
+            if i < at: heap[a] = extract(v, 0, (at - i) * 8)
+            if i + v.w // 8 > end: heap[make('add', 64, base, const(end)) if base is not None else const(end)] = extract(v, (end - i) * 8, (i + v.w // 8 - end) * 8)
+        self.heap = heap
         self.heap[addr] = value
         self.mem = leaf('mem', 0, 'store', self.addr)
 
     @staticmethod
-    def _apart(a, asize, b, bsize):
+    def _parts(e):
+        """An address as (base, offset). A fixed address has no base."""
+        if e.op == 'add' and e.args[1].is_const: return e.args[0], signed(e.args[1].value, 64)
+        return (None, e.value) if e.is_const else (e, 0)
+
+    def _apart(self, a, asize, b, bsize):
         """Can two addresses never overlap? Only known for the same base."""
-        def parts(e):
-            if e.op == 'add' and e.args[1].is_const:
-                return e.args[0], signed(e.args[1].value, 64)
-            if e.is_const:
-                return None, e.value
-            return e, 0
-        (x, i), (y, j) = parts(a), parts(b)
+        (x, i), (y, j) = self._parts(a), self._parts(b)
         return x is y and (i + asize <= j or j + bsize <= i)
 
     def store_stack(self, off, value):

@@ -5,6 +5,7 @@ import hashlib
 import itertools
 import json
 import random
+import struct
 from pathlib import Path
 
 from . import VERSION, docs, epson
@@ -145,6 +146,7 @@ class Summary:
             if value.op == 'ite': value = strip(value)
             if value.is_const:
                 s = x.binary.string_at(value.value) if value.w == 64 else None
+                if self.effect.get('float'): return struct.unpack('<d', value.value.to_bytes(8, 'little'))[0] if value.w == 64 else struct.unpack('<f', value.value.to_bytes(4, 'little'))[0]
                 n = signed(value.value, value.w) if self.effect.get('signed') else value.value
                 return s if s is not None else n
             return Unknown(text(value, x))
@@ -364,7 +366,7 @@ def need_rows(value):
 # --- program files ---------------------------------------------------------------------------
 @op('bin.open')
 def _(g, a):
-    path = g.host.may_read(epson.resolve(g.value(a['path'])))
+    path = g.host.may_read(epson.resolve(g.value(a['path']), g.host.swaps))
     if path not in g.files:
         if not path.is_file(): raise BinqError(f'{path} does not exist')
         g.files[path] = MachFile(path)
@@ -1001,7 +1003,7 @@ def _(g, a):
 # --- settings files -----------------------------------------------------------------------------------------------
 @op('doc.open')
 def _(g, a):
-    path = g.host.may_read(epson.resolve(g.value(a['path'])))
+    path = g.host.may_read(epson.resolve(g.value(a['path']), g.host.swaps))
     if not path.is_file(): raise BinqError(f'{path} does not exist')
     d = docs.load(path, g.value(a['format']))
     g.evidence.files[str(path)] = {'path': str(path), 'sha256': d.sha}
@@ -1010,7 +1012,7 @@ def _(g, a):
 
 @op('doc.list')
 def _(g, a):
-    path = g.host.may_read(epson.resolve(g.value(a['path'])))
+    path = g.host.may_read(epson.resolve(g.value(a['path']), g.host.swaps))
     return sorted(str(p.relative_to(path)) for p in path.glob(g.value(a['glob'])) if p.is_file() and g.host.can_read(p))
 
 
@@ -1486,7 +1488,7 @@ class Job:
 
 @op('stream.read')
 def _(g, a):
-    path = g.host.may_read(epson.resolve(g.value(a['path'])))
+    path = g.host.may_read(epson.resolve(g.value(a['path']), g.host.swaps))
     return Job(path.read_bytes())
 
 

@@ -115,7 +115,8 @@ class Lifter:
         s.addr = insn.address
         m, ops = insn.mnemonic, insn.operands
         if insn.prefix[0] in (0xf2, 0xf3, 0xf0) and m.split()[0] in ('rep', 'repe', 'repne', 'lock'):
-            return self.give_up(insn, s)
+            stores = self.block(insn, s)
+            return self.give_up(insn, s) if stores is None else stores
         handler = getattr(self, 'op_' + m, None)
         if handler is not None:
             done = handler(insn, ops, s)
@@ -130,6 +131,29 @@ class Lifter:
             c = s.condition(CONDS[m[4:]])
             return self.write(insn, ops[0], make('ite', w, c, self.read(insn, ops[1], s), self.read(insn, ops[0], s)), s)
         return self.give_up(insn, s)
+
+    def block(self, insn, s):
+        """A block copy or fill with a fixed, small size. None means: not handled."""
+        kind, count = insn.mnemonic, s.get('rcx')
+        size = {'b': 1, 'w': 2, 'd': 4, 'q': 8}.get(kind[-1])
+        if kind[:-1] not in ('rep movs', 'rep stos') or size is None or not count.is_const or count.value > 64: return None
+        if s.get('df') not in (leaf('reg', 64, 'df'), const(0)): return None        # it may run backwards
+        stores = []
+        for _ in range(count.value):
+            to = s.get('rdi')
+            value = s.load(s.get('rsi'), size * 8) if 'movs' in kind else s.get('rax', size * 8)
+            s.store(to, value, size * 8)
+            stores.append((to, value, size * 8))
+            for reg in ('rdi', 'rsi') if 'movs' in kind else ('rdi',):
+                s.set(reg, make('add', 64, s.get(reg), const(size)))
+        s.set('rcx', const(0))
+        return stores
+
+    def op_std(self, insn, ops, s):
+        s.set('df', const(1))
+
+    def op_cld(self, insn, ops, s):
+        s.set('df', const(0))
 
     def give_up(self, insn, s):
         """Unknown instruction: forget everything it may change.

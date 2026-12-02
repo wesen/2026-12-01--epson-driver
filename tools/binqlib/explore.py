@@ -33,7 +33,10 @@ class Explorer:
         self.binary, self.address, self.effect = binary, address, effect
         self.flow = analyze(binary, address)
         self.inputs, self.assume, self.known = inputs or {}, assume, known or {}
-        self.limits = {'paths': MAX_PATHS, 'turns': MAX_TURNS, 'steps': MAX_STEPS, **(limits or {})}
+        known_limits = {'paths': MAX_PATHS, 'turns': MAX_TURNS, 'steps': MAX_STEPS}
+        for name in limits or {}:
+            if name not in known_limits: raise BinqError(f"There is no limit called '{name}'", 'Limits: ' + ', '.join(known_limits))
+        self.limits = {**known_limits, **(limits or {})}
         self.conv, self.lift = CONVENTIONS[binary.arch], lifter(binary.arch)
         self.calls, self.named, self.matcher = {}, {}, Matcher(self)
         self.used_inputs, self.later_inputs = set(), False
@@ -251,6 +254,7 @@ class Explorer:
     def _observe(self, path, value, e):
         for step in e.get('deref', ()):
             value = path.state.load(make('add', 64, value, const(step.get('offset', 0))), step['bytes'] * 8)
+        if not e.get('deref') and e.get('bytes'): value = resize(value, e['bytes'] * 8)
         self.finish(path, 'value', value)
         return True
 

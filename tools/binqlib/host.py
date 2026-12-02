@@ -19,10 +19,13 @@ MEMORY = 256 * 1024 * 1024
 
 
 class Host:
-    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False):
+    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None):
         self.script = Path(script).resolve() if script else None
         self.params, self.allow, self.out = dict(params or {}), set(allow), out
-        self.read_roots = [Path(p).resolve() for p in [*epson.READ_ROOTS, *read]]
+        self.swaps = {name: Path(path).resolve() for name, path in (swaps or {}).items()}
+        for name in self.swaps:
+            if name not in epson.FILES: raise BinqError(f"No Epson file is called '{name}'", 'Known: ' + ', '.join(epson.FILES))
+        self.read_roots = [Path(p).resolve() for p in [*epson.READ_ROOTS, *read, *self.swaps.values()]]
         self.write_roots = [Path(p).resolve() for p in write]
         self.reports, self.declared, self.logs, self.evidence = [], [], [], []
         self.list_params = list_params
