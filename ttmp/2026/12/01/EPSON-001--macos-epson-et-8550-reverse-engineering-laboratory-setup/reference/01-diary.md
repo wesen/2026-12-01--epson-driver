@@ -3708,3 +3708,44 @@ setters in the installed ARM64 driver.
 - Run `tools/escprctl.py patch` on a complete local p-setq fixture with
   `--page-lut 12 --page-gamma 220 --page-print-density=-10`, then decode it
   with `inspect-page`.
+
+## Step 50: Recover the ET-8550 product halftone decision table
+
+Located and parsed the selected printer model's own conversion table rather
+than inferring color paths from third-party reverse-engineering code.
+
+### What I did
+
+- Read `EP20C0605W.data/Contents/Resources/ConvertTable.xml`, the machine
+  bundle selected by the ET-8550 PPD.
+- Parsed its `HT_Intent.ConvertTable` and found 82 usable rules that map
+  internal matching conditions to `HalftoneIntent`, `HalftoneGamma`, and
+  related values.
+- Added `scripts/28-analyze-et8550-halftone-intent.py`, which reports the
+  product rules and the PPD's relevant color-control labels separately.
+
+### What worked
+
+- The selected product table gives direct conditional values for the fields
+  sent by the selected `p-setq` serializer: for example, E-RGB conditions use
+  LUT 6 and gamma 180, and internal UI intents 4, 6, and 12 choose LUTs 0, 6,
+  and 23.
+- The ET-8550 PPD exposes `EPIJ_CMat`, `EPIJ_CCor`, `EPIJ_Gamm`,
+  `EPIJ_UEpL`, `EPIJ_ERGB`, and `EPIJ_IkDt`; density presents values −50
+  through 0.
+- Pure parser tests pass without the Epson installation.
+
+### What remains unproven
+
+- The rule-selection algorithm and the application's mapping from a PPD/Print
+  Layout action to internal conditions such as `UIIntent`, `ERGB`,
+  `ICCProfileSpec`, and `UseEpsonLut` are not captured. The matching numeric
+  values of `EPIJ_CCor` and `UIIntent` are a useful lead, not proof.
+- No print filter ran and no physical job was submitted.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_macos_halftone_intent_analysis.py`.
+- Run `python3 scripts/28-analyze-et8550-halftone-intent.py` from the ticket
+  root and inspect the emitted `halftone_rules` alongside
+  `ppd_color_controls`.

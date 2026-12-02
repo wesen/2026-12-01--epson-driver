@@ -394,3 +394,12 @@ Recover raw ET-8550 page-quality fields
 
 - tools/escprctl.py — Offline p-setq raw-field patcher
 - ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/27-analyze-et8550-page-quality.py — Read-only installed-driver analyzer
+
+## 2026-12-01
+
+Map ET-8550 product halftone rules
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — Conditional LUT and gamma evidence boundary
+- ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/28-analyze-et8550-halftone-intent.py — Read-only selected-product rule analyzer

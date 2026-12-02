@@ -103,8 +103,8 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 20; PPD-to-ABWP conversion still unobserved |
 | Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 24; PPD-to-ABWP conversion still unobserved |
 | Maximum optical density (`EPIJ_MxOD`) | `q-setb.MaxOpticalDensity` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 28; PPD-to-ABWP conversion still unobserved |
-| Gamma/LUT/color matching | `p-setq.GammaCorrect`, `p-setq.LUT` | Selected `CESCPRPageQuality` setters; conversion plist | `HalftoneGamma` is raw u16 at payload 3; `HalftoneIntent` is raw u8 at payload 2. PPD/app conversion remains pending |
-| Print density | `p-setq.PrintDuty` | Selected `CESCPRPageQuality::SetPrintDuty` | `PrintDensity` is signed i8 at payload 5. PPD/app conversion remains pending |
+| Gamma/LUT/color matching | `p-setq.GammaCorrect`, `p-setq.LUT` | Selected `CESCPRPageQuality` setters; selected product `HT_Intent` table | Raw wire fields and conditional product rules are known. PPD/app source of each condition remains pending |
+| Print density | `p-setq.PrintDuty` | Selected `CESCPRPageQuality::SetPrintDuty` | `PrintDensity` is signed i8 at payload 5. The PPD exposes `EPIJ_IkDt` −50..0; direct setting handoff remains pending |
 | Media and quality | `q-setq.MediaTypeID`, `q-setq.PrintQuality` | `EscprCommandQSetq`; Linux ET-8550 PPD | Record fields known; ET-8550 IDs need capture |
 | Color/mono and color plane | `p-setq.ColorMono`, `p-setq.ColorPlane`; `q-setq.ColorMono`, `q-setq.ColorPlane` | decoder fields | Values need capture |
 
@@ -173,6 +173,19 @@ raw `--page-lut`, `--page-gamma`, and `--page-print-density` fields.
 `scripts/27-analyze-et8550-page-quality.py` rechecks those three setter
 instructions in the installed ARM64 driver without running a filter or
 contacting the printer.
+
+The selected `EP20C0605W.data` machine bundle adds a more specific product
+layer: its `HT_Intent` conversion table has 82 usable rules that conditionally
+set `HalftoneIntent`, `HalftoneGamma`, `HalftoneIntent2`, and `OSCmmType`.
+For example, every `ERGB=1`, `ICCProfileSpec=0` media rule selects
+`HalftoneIntent=6` with gamma `180`; rules with `UIIntent=4`, `6`, and `12`
+select LUT values `0`, `6`, and `23` respectively (some rules deliberately
+leave gamma unchanged). The PPD exposes color settings, color-correction
+modes, gamma, Epson LUT, E-RGB, and density controls, but neither its text nor
+the product table alone proves which application action produces each internal
+condition. In particular, numeric overlap between `EPIJ_CCor` choices and
+`UIIntent` is only a capture/trace hypothesis. `scripts/28-analyze-et8550-halftone-intent.py`
+reports the two evidence sets separately to preserve that boundary.
 
 `tools/escprctl.py` patches those fields only in a complete, already-present
 `p-setq` record with the recovered slider range and sign. It never submits the
