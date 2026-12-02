@@ -11218,3 +11218,60 @@ Start with `scripts/js/47-analyze-abwp-direct-values.js`, then run
 
 New engine features: block copies, partial writes, decimal results (`float`),
 result size (`bytes`), and a full name wins over a partial one.
+
+## Step 159: Write a README for binq and publish it
+
+### Prompt Context
+
+**User prompt (verbatim):** "add README for binq and push, and give me links to the spec and stuff"
+
+**Assistant interpretation:** Give binq a front page on GitHub, push it, and list
+the links.
+
+**Inferred user intent:** Friends should understand binq without help.
+
+### What I did
+
+- Wrote `tools/binqlib/README.md` and linked to it from the main README.
+- Built its first example around a tiny C program, so nobody needs Epson's files.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Most scripts need Epson's driver. A visitor needs something that runs at once.
+
+### What worked
+
+I took the code and build commands out of the README, ran them in a fresh copy of
+the repository, and got the answer the README shows. All 8 local links exist.
+
+### What didn't work
+
+The first demo failed: `demo uses chained pointers, which binq does not read yet`.
+Newly built Mac programs use them. Building with `-Wl,-no_fixup_chains` avoids it.
+
+### What I learned
+
+binq can't read most new Mac programs yet. Epson's files are older, so no test
+had shown this.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Scripts can read all of `/Library/Printers`, not only Epson's part of it.
+
+### What should be done in the future
+
+Read chained pointers. Bring the spec and the design up to date.
+
+### Code review instructions
+
+Follow the README's "Try it on your own program" section.
+
+### Technical details
+
+Demo build: `cc -O1 -fno-inline -Wl,-no_fixup_chains`.

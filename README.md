@@ -6,6 +6,9 @@ Start with the ticket diary and setup analysis. Investigation scripts live in th
 
 Source context: https://chatgpt.com/c/6b0b2be4-46e4-83e9-a20d-aaffcfc53a40 (planning context; protocol claims require independent verification).
 
+**binq**, the JavaScript tool for asking questions about compiled programs, has
+its own [README](tools/binqlib/README.md).
+
 ## Portability target
 
 The deliverable is intended to run on Linux. The installed macOS driver and
