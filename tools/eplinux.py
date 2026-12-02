@@ -67,6 +67,21 @@ def bounded(value: int, name: str, low: int = -25, high: int = 25) -> int:
     return value
 
 
+def oriented_rgb(source: Image.Image) -> tuple[Image.Image, bytes | None]:
+    """Composite alpha over white; avoid attaching a non-RGB profile to RGB pixels."""
+    profile = source.info.get("icc_profile")
+    image = ImageOps.exif_transpose(source)
+    if profile and image.mode not in {"RGB", "RGBA", "P"}:
+        raise ValueError(f"tagged {image.mode} images require an explicit conversion to RGB before use")
+    if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
+        rgba = image.convert("RGBA")
+        white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        image = Image.alpha_composite(white, rgba).convert("RGB")
+    else:
+        image = image.convert("RGB")
+    return image, profile
+
+
 def _apply_common_adjustments(image: Image.Image, args: argparse.Namespace) -> Image.Image:
     """Apply the portable manual controls shared by color and ABW paths."""
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
@@ -111,8 +126,7 @@ def render(input_file: Path, output_file: Path, args: argparse.Namespace) -> dic
     if not input_file.is_file():
         raise ValueError(f"input image not found: {input_file}")
     with Image.open(input_file) as source:
-        embedded_profile = source.info.get("icc_profile")
-        image = ImageOps.exif_transpose(source).convert("RGB")
+        image, embedded_profile = oriented_rgb(source)
     profile_bytes: bytes | None = None
     source_kind = None
     if args.mode == "grayscale":
@@ -220,8 +234,7 @@ def render_page(input_file: Path, output_file: Path, ppd: Path, page_size: str, 
     if min(page_size_px) < 1 or page_size_px[0] * page_size_px[1] > 100_000_000:
         raise ValueError("page dimensions exceed supported pixel count")
     with Image.open(input_file) as source:
-        profile = source.info.get("icc_profile")
-        photo = ImageOps.exif_transpose(source).convert("RGB")
+        photo, profile = oriented_rgb(source)
         target = (max(1, round(width * dpi / 72)), max(1, round(height * dpi / 72)))
         if target[0] * target[1] > 100_000_000:
             raise ValueError("resized image exceeds supported pixel count")

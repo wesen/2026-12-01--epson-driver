@@ -208,6 +208,9 @@ ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
 selects the ICC intent (0–3); `--no-blackpoint` disables black-point
 compensation. Direct output retains an embedded profile. These portable
 operations have not yet been shown to match Epson's rendering pixel for pixel.
+Transparent image pixels are composited over white. Tagged non-RGB images
+must first be converted to RGB with a color-managed tool; the CLI refuses to
+attach a non-RGB source profile to converted RGB pixels.
 
 The reverse-engineering harness can verify the installed reference APF backend
 without running it:

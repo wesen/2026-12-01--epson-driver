@@ -170,6 +170,23 @@ def test_direct_preserves_embedded_profile(tmp_path):
     assert Image.open(output).info["icc_profile"] == profile
 
 
+def test_transparency_composites_on_white_for_render_and_page(tmp_path):
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    source, output, page = tmp_path / "alpha.png", tmp_path / "out.png", tmp_path / "page.png"
+    Image.new("RGBA", (4, 6), (0, 0, 0, 0)).save(source)
+    eplinux.render(source, output, render_args())
+    assert Image.open(output).getpixel((0, 0)) == (255, 255, 255)
+    eplinux.render_page(source, page, ppd, "T4X6FULL", 72)
+    assert Image.open(page).getpixel((144, 216)) == (255, 255, 255)
+
+
+def test_tagged_cmyk_is_not_relabelled_as_rgb(tmp_path):
+    source = tmp_path / "cmyk.tif"
+    Image.new("CMYK", (1, 1)).save(source, icc_profile=b"profile")
+    with pytest.raises(ValueError, match="tagged CMYK"):
+        eplinux.render(source, tmp_path / "out.png", render_args())
+
+
 def test_failed_cups_submission_is_reported_and_cli_exits_nonzero(tmp_path, monkeypatch, capsys):
     image = tmp_path / "photo.png"
     image.write_bytes(b"image")

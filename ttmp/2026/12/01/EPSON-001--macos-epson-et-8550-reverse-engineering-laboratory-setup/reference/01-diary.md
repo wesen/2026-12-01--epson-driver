@@ -6888,3 +6888,61 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epsonctl.py -q`.
 
 The query was `lpstat -W not-completed -o EPSON_ET_8550_Series_2`. No queue
 or printer state was changed.
+
+## Step 103: Preserve image semantics during RGB preparation
+
+### Prompt Context
+
+The user wants a Linux photo-printing CLI. Step 102 checked the existing job;
+this step examines independent color correctness in image preparation.
+
+### What I did
+
+- Added shared EXIF-oriented RGB preparation for render and page commands.
+- Composite transparent pixels over white rather than discarding alpha.
+- Reject tagged non-RGB inputs instead of attaching their profile to RGB data.
+- Added transparency and tagged-CMYK regression tests.
+
+### Why
+
+Discarded alpha can expose hidden dark pixels, while retaining a CMYK profile
+after an unprofiled RGB conversion mislabels the resulting pixel values.
+
+### What worked
+
+The focused suite passed 21 tests. Transparent black becomes white in both
+rendered output and page preview; tagged CMYK is rejected with guidance.
+
+### What didn't work
+
+Tagged CMYK is not yet color-managed into RGB by this CLI. The user must
+convert it with an appropriate color-managed tool before processing.
+
+### What I learned
+
+Embedded ICC preservation is only valid when the pixel color space remains
+compatible with that profile.
+
+### What was tricky to build
+
+Palette and alpha images require compositing after EXIF orientation; tagged
+non-RGB sources cannot safely retain their original profile after conversion.
+
+### What warrants a second pair of eyes
+
+Review ICC profile color-space validation, including palette images, and
+compare compositing/color conversion with Epson's reference behavior.
+
+### What should be done in the future
+
+Implement proper profile-aware CMYK conversion and validate color output and
+alpha handling against reference photos and a physical Linux print.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
+
+### Technical details
+
+Pillow alpha-composites onto opaque RGB white; source profiles are retained
+only for image modes treated as RGB-compatible by this preparation path.

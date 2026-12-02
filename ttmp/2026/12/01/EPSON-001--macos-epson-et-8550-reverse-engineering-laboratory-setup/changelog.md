@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Corrected portable alpha compositing and prevented tagged non-RGB inputs from
+being relabelled as RGB; see diary Step 103.
+
+## 2026-12-01
+
 Rechecked outstanding job 2944 and fixed exact job-ID matching in the CUPS
 polling helper; see diary Step 102.
 
