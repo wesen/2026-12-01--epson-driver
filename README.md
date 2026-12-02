@@ -175,6 +175,11 @@ Calculate a centered fit, in PPD points, without rendering or printing:
 uv run python tools/eplinux.py layout --input photo.jpg --ppd /etc/cups/ppd/Epson_ET8550.ppd --page-size T4X6FULL --pretty
 ```
 
+Render that centered fit as a page-sized PNG for review with `page --input
+photo.jpg --output page.png --ppd /etc/cups/ppd/Epson_ET8550.ppd --page-size
+T4X6FULL --dpi 300`. The image retains an embedded ICC profile. CUPS scaling,
+color management and physical borderless expansion remain unverified.
+
 Matching uses `--source-profile` when supplied, otherwise the image's embedded
 ICC profile, and falls back to sRGB when neither exists. `--rendering-intent`
 selects the ICC intent (0–3); `--no-blackpoint` disables black-point

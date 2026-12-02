@@ -203,6 +203,33 @@ def layout_fit(input_file: Path, ppd: Path, page_size: str) -> dict[str, object]
             "limitation": "calculation only; no page is rendered or submitted"}
 
 
+def render_page(input_file: Path, output_file: Path, ppd: Path, page_size: str, dpi: int) -> dict[str, object]:
+    """Render the calculated fit as an RGB PNG page for inspection."""
+    if not 36 <= dpi <= 1200:
+        raise ValueError("dpi must be between 36 and 1200")
+    if output_file.suffix.lower() != ".png":
+        raise ValueError("page output must be PNG")
+    layout = layout_fit(input_file, ppd, page_size)
+    page_width, page_height = layout["geometry"]["paper_size"]
+    x, y, width, height = layout["placement_points"]
+    page_size_px = (round(page_width * dpi / 72), round(page_height * dpi / 72))
+    if min(page_size_px) < 1 or page_size_px[0] * page_size_px[1] > 100_000_000:
+        raise ValueError("page dimensions exceed supported pixel count")
+    with Image.open(input_file) as source:
+        profile = source.info.get("icc_profile")
+        photo = ImageOps.exif_transpose(source).convert("RGB")
+        target = (max(1, round(width * dpi / 72)), max(1, round(height * dpi / 72)))
+        photo = photo.resize(target, Image.Resampling.LANCZOS)
+    page = Image.new("RGB", page_size_px, "white")
+    origin = (round(x * dpi / 72), round((page_height - y - height) * dpi / 72))
+    page.paste(photo, origin)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    page.save(output_file, dpi=(dpi, dpi), icc_profile=profile)
+    return {**layout, "output": str(output_file), "dpi": dpi, "page_pixels": list(page_size_px),
+            "image_origin_pixels": list(origin), "image_size_pixels": list(target),
+            "limitation": "PNG page preview; CUPS scaling, color management and borderless expansion are not verified"}
+
+
 def plan(queue: str, input_file: Path, settings: list[str], ppd: Path | None) -> dict[str, object]:
     if not input_file.is_file():
         raise ValueError(f"input file not found: {input_file}")
@@ -244,7 +271,7 @@ def submit(print_plan: dict[str, object], confirmed: bool) -> dict[str, object]:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("command", choices=("modes", "capabilities", "render", "layout", "plan", "submit"))
+    result.add_argument("command", choices=("modes", "capabilities", "render", "layout", "page", "plan", "submit"))
     result.add_argument("--pretty", action="store_true")
     result.add_argument("--input", type=Path)
     result.add_argument("--output", type=Path)
@@ -256,6 +283,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--queue", default="EPSON_ET_8550_Series")
     result.add_argument("--ppd", type=Path, help="optional Linux Epson PPD used to validate --set values")
     result.add_argument("--page-size", help="PPD page-size choice for layout")
+    result.add_argument("--dpi", type=int, default=300, help="page image resolution")
     result.add_argument("--set", dest="settings", action="append", default=[], metavar="OPTION=VALUE")
     result.add_argument("--confirm-submit", action="store_true")
     for name in ("brightness", "contrast", "saturation", "cyan", "magenta", "yellow", "shadows", "highlights"):
@@ -282,6 +310,10 @@ def main() -> int:
             if args.input is None or args.ppd is None or args.page_size is None:
                 parser().error("layout requires --input, --ppd and --page-size")
             output = layout_fit(args.input, args.ppd, args.page_size)
+        elif args.command == "page":
+            if args.input is None or args.output is None or args.ppd is None or args.page_size is None:
+                parser().error("page requires --input, --output, --ppd and --page-size")
+            output = render_page(args.input, args.output, args.ppd, args.page_size, args.dpi)
         else:
             if args.input is None:
                 parser().error(f"{args.command} requires --input")

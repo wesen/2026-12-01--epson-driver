@@ -121,6 +121,21 @@ def test_layout_fit_centers_photo_inside_ppd_imageable_bounds(tmp_path):
     assert h == pytest.approx(w * 1.5)
 
 
+def test_render_page_places_image_and_preserves_profile(tmp_path):
+    from PIL import ImageCms
+    ppd = Path(__file__).parents[1] / "upstream/epson-inkjet-printer-escpr2/ppd/Epson-ET-8550_Series-epson-escpr2-en.ppd"
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    source, output = tmp_path / "photo.png", tmp_path / "page.png"
+    Image.new("RGB", (40, 60), "red").save(source, icc_profile=profile)
+    result = eplinux.render_page(source, output, ppd, "4X6FULL", 72)
+    with Image.open(output) as page:
+        assert page.size == (288, 432)
+        assert page.getpixel((0, 0)) == (255, 255, 255)
+        assert page.getpixel((144, 216)) == (255, 0, 0)
+        assert page.info["icc_profile"] == profile
+    assert result["image_origin_pixels"][0] == 8
+
+
 def test_matching_uses_embedded_profile_and_explicit_override(tmp_path):
     from PIL import ImageCms
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()

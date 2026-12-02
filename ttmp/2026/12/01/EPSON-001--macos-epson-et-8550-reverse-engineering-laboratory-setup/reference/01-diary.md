@@ -6283,3 +6283,62 @@ and inspect `layout_fit` and its CLI arguments.
 
 Scale is the smaller of imageable width/image width and imageable height/image
 height. The resulting rectangle is centered and expressed in PPD points.
+
+## Step 93: Render a page preview from the fit
+
+### Prompt Context
+
+The Linux CLI needs usable image layout. Step 92 calculated a centered fit;
+this step renders that calculation as a page-sized PNG for review.
+
+### What I did
+
+- Added `page` with explicit input, output, PPD, page-size and DPI arguments.
+- Converted PPD bottom-left point coordinates to top-left raster coordinates,
+  resized the photo, and placed it on a white RGB page.
+- Preserved the input ICC profile and embedded output DPI metadata.
+- Added a test of page dimensions, margin pixels, photo pixels and ICC data.
+
+### Why
+
+An inspectable page is a necessary step between placement calculations and a
+reliable photo-printing workflow.
+
+### What worked
+
+The focused CLI suite passed 15 tests. The real ET-8550 PPD's bordered 4×6
+page rendered with the expected white corner and red photo center.
+
+### What didn't work
+
+No Linux CUPS scaling or physical output has been verified. The PNG is a
+review artifact and is not claimed to reproduce Print Layout borderless bleed.
+
+### What I learned
+
+Physical output depends on both this page image and the driver's scaling and
+color-management settings, which need independent validation.
+
+### What was tricky to build
+
+PPD placement uses a bottom-left origin; Pillow pastes from the top left, so
+the vertical coordinate must be inverted using the full page height.
+
+### What warrants a second pair of eyes
+
+Review profile interpretation of the white page background and CUPS scaling
+before using a rendered page for color-critical printing.
+
+### What should be done in the future
+
+Add a controlled print-ready page workflow with verified sizing, color
+management and borderless expansion, and compare with Epson Print Layout.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_eplinux.py -q`.
+
+### Technical details
+
+Output is RGB PNG; DPI is bounded to 36–1200 and page allocation to 100 million
+pixels. Source pixels are Lanczos-resampled into the centered fit rectangle.

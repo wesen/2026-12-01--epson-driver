@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Rendered the PPD-based centered photo fit as a reviewable PNG page; see diary
+Step 93. CUPS sizing and physical output remain unverified.
+
+## 2026-12-01
+
 Added a centered photo fit calculation using Linux PPD imageable bounds; see
 diary Step 92. This is a calculation, not a rendered or printed page.
 
