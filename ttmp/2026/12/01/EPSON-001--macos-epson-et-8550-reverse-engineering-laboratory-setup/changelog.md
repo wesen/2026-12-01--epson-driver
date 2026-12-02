@@ -647,3 +647,13 @@ Submitted the recovered Advanced B&W image once to the ET-8550 AirPrint queue; j
 - tools/epsonctl.py — Correct CUPS list-and-match job polling
 - tests/test_epsonctl.py — Active, completed, and error polling coverage
 - reference/01-diary.md — Physical submission and device-state evidence
+
+## 2026-12-01
+
+Recovered and ran Epson Print Layout's complete-image Direct, Grayscale, and ICC Matching handlers locally; added a CLI renderer and isolated the remaining Film/Vibrant APF-runtime dependency.
+
+### Related Files
+
+- tools/epl_color_render.py — Local Print Layout whole-image color renderer
+- tests/test_epl_color_render.py — Recovered handler/context schema coverage
+- reference/01-diary.md — Dynamic evidence, limitation, and continuation plan

@@ -26,6 +26,8 @@ RelatedFiles:
       Note: Adapts retained CUPS raster input to the Linux Epson filter (commit 8d31ab5).
     - Path: repo://pyproject.toml
       Note: Locked renderer dependency
+    - Path: repo://tests/test_epl_color_render.py
+      Note: Step 80 color-mode request schema and required context coverage
     - Path: repo://tests/test_epson_native.py
       Note: Step 44 native/local CMY mode guard coverage.
     - Path: repo://tests/test_epsonctl.py
@@ -44,6 +46,8 @@ RelatedFiles:
       Note: Step 34 regression coverage (commit c78ecce).
     - Path: repo://tests/test_macos_command_path.py
       Note: Step 43 ET-8550 PPD-to-command-manager selection coverage.
+    - Path: repo://tools/epl_color_render.py
+      Note: Step 80 local Epson Print Layout direct, grayscale, matching, film, and vibrant image-handler CLI
     - Path: repo://tools/epson_native.py
       Note: |-
         Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
@@ -123,6 +127,8 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
+
 
 
 
@@ -5234,3 +5240,109 @@ It produced a 10,240-byte CUPS job and the returned job identifier
 `EPSON_ET_8550_Series_2-2944`. The revised poll invokes `lpstat -W
 not-completed -o`, followed by `lpstat -W completed -o` only when the target is
 not active; nonzero calls result in `poll-error`.
+
+## Step 80: Recover Print Layout's direct, grayscale, and ICC image handlers
+
+### Prompt Context
+
+**User objective (verbatim):** reverse engineer how to print to the epson by
+myself, with all the color adjustments and other options from epson print
+layout, as a CLI tool or so. **Assistant interpretation:** extend the local
+CLI beyond Advanced B&W with the app's other whole-image color paths, and
+separate verified rendering from a still-unmet vendor-runtime dependency.
+
+### What I did
+
+- Read the exported Print Layout AIR source. `NPOUpdateImageProxy` selects
+  `UpdateDirectColor`, `UpdateGrayscale`, `UpdateCMM`, or `UpdateVibrant`
+  from color types 0, 1, 3, and 4/5 respectively.
+- Traced NativeEngine's `CreateSrcImageRep`: modes 0, 3, 4, and 5 read the
+  decoded color ARGB path; modes 1 and 2 read the decoded grayscale ARGB path.
+- Added `tools/epl_color_render.py`. It calls `DecodeImage`, supplies the
+  complete `ImageVO` context, then executes one selected local color handler
+  and writes the resulting ARGB image to the requested output.
+- Corrected an AIR-to-engine naming mismatch: the frontend's logical direct
+  operation maps to NativeEngine's dispatch string `UpdateDirectColor`, not
+  `UpdateColor`.
+- Ran direct color, grayscale, and matching-mode rendering over the existing
+  256-by-256 gradient. Matching used the installed ET-8550/L8180 Standard ICC
+  profile and all three calls returned `RESULT_KEY: 0`.
+- Tested film/vibrant. Both reach `UpdateVibrant` but return the app's generic
+  `0x04000000` error after its APF-profile setup path. No physical job was
+  submitted, and the existing active job 2944 was not changed.
+
+### Why
+
+The user needs a practical image CLI. Whole-image handlers are stronger
+evidence than the prior packed-color probes: they run Epson's own decoder and
+renderer, producing files that can later be submitted through the independent
+AirPrint transport path.
+
+### What worked
+
+- Direct rendering completed via `DecodeImage` then `UpdateDirectColor`.
+- Grayscale rendering completed via `DecodeImage` then `UpdateGrayscale`.
+- ICC matching completed via `DecodeImage` then `UpdateCMM` with Epson's
+  Standard profile.
+- The three saved PNGs had distinct SHA-256 values from the source and one
+  another, consistent with separate app-side transforms.
+- `uv run pytest tests/test_epl_color_render.py` passed with `5 passed`.
+
+### What didn't work
+
+`UpdateVibrant` did not write an image for either the original gradient or a
+temporary copy with an embedded sRGB profile. The handler invokes
+`DetemineCMMSettingsWithApfForPreview`, derives an APF cache path from the
+image metadata and printer queue, and then returns `0x04000000`. The cache has
+only `APF_EPSON_ET_8550_Series_IK_0.json` containing `{"Version":"0"}`.
+That is evidence of an unmet APF-runtime prerequisite, not proof that an ICC
+profile alone fixes the route.
+
+### What I learned
+
+- Print Layout's image color modes split into two input-buffer families:
+  grayscale/ABW use decoded gray ARGB; direct, matching, film, and vibrant use
+  decoded color ARGB.
+- Matching is an actual full-image Epson path and accepts the explicit ICC
+  output profile, rendering intent, and black-point-revision controls already
+  exposed by the tool.
+- The film/vibrant app modes require printer-specific APF data beyond the
+  request fields the AIR frontend passes to NativeEngine.
+
+### What was tricky to build
+
+The initial direct-color probe used the source-level logical name and failed.
+The NativeEngine symbol table revealed the concrete dispatch name. A second
+probe still failed until it carried the original path, gray path, and decoded
+EXIF JSON path that `ImageVO.GetNativeProcInfo` supplies, even though direct
+color reads the color buffer itself.
+
+### What warrants a second pair of eyes
+
+- Compare the direct and matching output against the corresponding Print
+  Layout previews using a real photo with known embedded-profile metadata.
+- Verify the APF cache lifecycle in a normal Print Layout session before
+  inventing or altering any APF data.
+
+### What should be done in the future
+
+- Recover the printer-specific APF profile/settings generation route to enable
+  Vibrant Color and Film modes.
+- Feed one reviewed direct/matching output through the AirPrint queue only
+  after job 2944 clears and the device's physical state is understood.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_color_render.py`.
+- Run the three README examples for direct, grayscale, and matching modes and
+  verify each reports its two local operations.
+- Confirm `tools/epl_color_render.py` has no CUPS import, `lp` call, socket,
+  or print submission code.
+
+### Technical details
+
+The renderer always sends original, color-raw, gray-raw, destination-raw,
+EXIF JSON, dimensions, sRGB state, and queue context. Direct adds
+`JKEY_DIRECT_INTENT`; matching adds `JKEY_CM_OUT_PROFILE_PATH`,
+`JKEY_CM_RENDERING_INTENT`, and `JKEY_CM_BLACKPOINTREVISION`. Film and Vibrant
+share `UpdateVibrant` and differ only by `JKEY_PAGE_COLOR_TYPE` 4 or 5.

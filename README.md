@@ -95,6 +95,23 @@ needed. Its output is an ordinary image for later review or submission through
 the chosen queue. It does not make the resulting image protocol-equivalent to
 an Epson driver job.
 
+Print Layout's other complete-image color handlers are available through a
+separate local renderer:
+
+```sh
+uv run python tools/epl_color_render.py photo.jpg --output direct.png --mode direct \
+  --direct-intent 2
+uv run python tools/epl_color_render.py photo.jpg --output gray.png --mode grayscale
+uv run python tools/epl_color_render.py photo.jpg --output standard.png --mode matching \
+  --output-profile '/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources/EPSON ET-8550 L8180 Series Standard.icc'
+```
+
+On this installed app, the direct, grayscale, and ICC-matching routes have
+completed on a test image. `film` and `vibrant` send the recovered Print Layout
+requests but currently fail during NativeEngine's APF-profile setup; they are
+not usable CLI modes yet. Like the ABW renderer, this tool only writes a local
+image and never submits a job.
+
 ## Submission
 
 After reviewing a `plan`, submit an image to a chosen CUPS queue explicitly:
@@ -109,5 +126,5 @@ uv run python tools/epsonctl.py --queue EPSON_ET_8550_Series_2 \
 AirPrint queue is the current working image path; Epson-vendor options are
 still being validated through loopback captures before relying on them for a
 physical vendor-driver job. With `--wait-seconds`, the CLI reports `completed`
-only when CUPS lists that exact job as completed; a vanished job is reported as
-`no-longer-active` rather than assumed successful.
+only when CUPS lists that exact job as completed; a failed status query is
+reported as `poll-error` rather than inferred as completion.
