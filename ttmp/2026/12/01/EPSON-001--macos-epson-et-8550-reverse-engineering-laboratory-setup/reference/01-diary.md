@@ -11996,3 +11996,67 @@ Run `.venv/bin/python tools/binq.py run .../scripts/js/55-tint-and-highlight-poi
 ### Technical details
 
 Sheets 1-6 are in `artifacts/density-chart/sliders`, 7-9 in `sliders-2`.
+
+## Step 171: Slider sheets 1-6 look basically identical to Epson's
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok print the 3. the first 6 look basically identical, i'm gonna skip the measurments"
+
+**Assistant interpretation:** Accept sheets 1-6 by eye. Print sheets 7-9.
+
+**Inferred user intent:** Move on to tint and Highlight Point Shift.
+
+### What I did
+
+- All six of our sheets (jobs 14-19) reported one page.
+- Started printing sheets 7-9, one at a time.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+These are the last mapped settings.
+
+### What worked
+
+The user compared sheets 1-6 by eye and says they look basically identical.
+
+| Sheet | Setting |
+|---|---|
+| 1 | Brightness +25 |
+| 2 | Contrast +25 |
+| 3 | Shadow Tonality +25 |
+| 4 | Highlight Tonality +25 |
+| 5 | Max Optical Density -50 |
+| 6 | Tone Light |
+
+### What didn't work
+
+Nothing seen.
+
+### What I learned
+
+The mapped offsets give prints that look like Epson's for these six values.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- These six were not measured. A small difference could be missed by eye.
+- One value per setting was tested. Negative values were not (except density).
+- The printer says the back feeder holds Letter luster paper.
+
+### What should be done in the future
+
+Compare sheets 7-9.
+
+### Code review instructions
+
+See `artifacts/density-chart/sliders/print-*/job-status.txt`.
+
+### Technical details
+
+Sheets 7-9 are being printed as this is written. Their results are not in this entry.
