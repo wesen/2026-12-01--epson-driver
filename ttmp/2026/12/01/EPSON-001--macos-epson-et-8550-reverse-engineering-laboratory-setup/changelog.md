@@ -950,3 +950,7 @@ Verify cancellation of live Letter job; add offline page-quality candidate exper
 ## 2026-12-02
 
 Add exact IPP job status and cancellation commands and preserve returned job identity
+
+## 2026-12-02
+
+List active IPP jobs and expose exact URIs during uploads

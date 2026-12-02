@@ -1,0 +1,11 @@
+# Discover not-completed jobs on the specified printer; does not cancel them.
+{
+  NAME "List active jobs"
+  OPERATION Get-Jobs
+  GROUP operation-attributes-tag
+  ATTR charset attributes-charset utf-8
+  ATTR language attributes-natural-language en
+  ATTR uri printer-uri $uri
+  ATTR keyword requested-attributes job-id,job-uri,job-state,job-state-reasons,job-name,job-originating-user-name,job-impressions-completed
+  STATUS successful-ok
+}

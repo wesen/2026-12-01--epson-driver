@@ -204,9 +204,11 @@ times out, inspect its saved log and printer job state before retrying. Each
 IPP operation requires a new evidence directory so its receipt and logs cannot
 overwrite an earlier attempt.
 When a Print-Job response includes a job URI, the submission receipt records
-it even when the operation fails. Inspect or cancel that exact job with:
+it even when the operation fails. During an ongoing upload, list active jobs
+first to find their URIs; inspect or cancel an exact job with:
 
 ```sh
+uv run python tools/epson_job.py --printer-uri ipp://printer.local:631/ipp/print --evidence artifacts/jobs-list
 uv run python tools/epson_job.py --job-uri ipp://printer.local:631/jobs/42 --evidence artifacts/job-check
 uv run python tools/epson_job.py --job-uri ipp://printer.local:631/jobs/42 --evidence artifacts/job-cancel --cancel
 ```

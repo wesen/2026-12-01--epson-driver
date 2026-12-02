@@ -9304,3 +9304,75 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_job.py tests
 
 The read-only CLI evidence is in `artifacts/escpr-contrast-test/20261202-letter/cli-job-status/`.
 The canceled upload log is `neutral-submission/print-job.txt` in its parent.
+
+## Step 135: Discover active IPP jobs during an upload
+
+A live upload may not return its job URI until the server finishes responding.
+I added a read-only active-job listing to the job CLI, so an operator can find
+the exact URI before using status or cancellation.
+
+### Prompt Context
+
+The active objective is the Linux Epson CLI. The user previously requested a
+cancellation test; the canceled Letter job remained visible through Get-Jobs
+while its submission process was still running. The canceled job was not
+restarted in this step.
+
+### What I did
+
+- Added `--printer-uri` to `tools/epson_job.py` for listing not-completed jobs
+  with a repository-owned Get-Jobs template. `--cancel` still requires an
+  explicit `--job-uri` and cannot be combined with printer listing.
+- Used ipptool's XML plist output and parsed its separate IPP attribute groups
+  rather than guessing job boundaries from verbose text.
+- Saved the raw response, errors and JSON results in a fresh evidence directory.
+- Tested two separate simulated jobs via an actual loopback IPP exchange and
+  checked the real printer read-only; it reported no active jobs.
+- Asked the user whether to retry the neutral and contrast charts, use glossy
+  paper instead, or continue offline; no new physical job was sent here.
+
+### Why
+
+Finding a job URI during an in-flight upload makes targeted cancellation
+usable even if the Print-Job response has not yet arrived.
+
+### What worked
+
+Three focused job tests passed. The two simulated job groups retained separate
+IDs and URIs, and the physical printer returned an empty active-job list.
+
+### What didn't work
+
+The listing does not identify which job belongs to a particular local process
+and must not choose a job to cancel automatically. It cannot establish the
+cause of the earlier slow transfer.
+
+### What I learned
+
+`ipptool -X` exposes Get-Jobs response groups as separate plist dictionaries,
+including a normal empty job list when the printer has no active jobs.
+
+### What was tricky to build
+
+Grouping by text order would assume attributes arrive in a particular order.
+Structured IPP response groups preserve the printer's grouping instead.
+
+### What warrants a second pair of eyes
+
+Check compatibility of `ipptool -X` on the target Linux CUPS versions and
+whether real multi-job responses expose all requested attributes.
+
+### What should be done in the future
+
+Use the active listing during the next deliberate physical comparison, and
+continue investigating native color controls and Linux host integration.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epson_job.py -q` with loopback access. Inspect `tools/epson_job.py` and `tools/ipp-tests/get-jobs.test`.
+
+### Technical details
+
+Real read-only evidence is at `artifacts/escpr-contrast-test/active-jobs-check/`.
+The listing uses IPP Get-Jobs operation 0x000a; cancellation remains 0x0008
+and requires a separately supplied job URI.
