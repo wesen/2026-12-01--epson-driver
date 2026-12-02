@@ -357,6 +357,90 @@ def test_known_wrong_answers(programs, arch):
     pytest.fail('interior is no longer wrong: update the spec')
 
 
+# --- loops ------------------------------------------------------------------------------------------------------------
+LOOPS = '''
+int *saved; int total;
+void late(int *p, int n) {                    // keeps the pointer, but only in the sixth round
+  int *volatile a = 0, *volatile b = 0, *volatile c = 0, *volatile d = 0, *volatile e = 0;
+  for (int i = 0; i < n; i++) { if (e) saved = e; e = d; d = c; c = b; b = a; a = p; }
+}
+void late_write(int *p, int n) {              // writes next to the number, but only in the fifth round
+  int *volatile a = p, *volatile b = p, *volatile c = p, *volatile d = p;
+  for (int i = 0; i < n; i++) { *d = 1; d = c; c = b; b = a; a = p + 1; }
+}
+int *late_return(int *p, int n) {
+  int *volatile a = 0, *volatile b = 0, *volatile c = 0, *volatile d = 0;
+  for (int i = 0; i < n; i++) { d = c; c = b; b = a; a = p; }
+  return d;
+}
+void pieces(int *p, int n) {                  // the same stack bytes as one number, and as two
+  union { long whole; int half[2]; } volatile u; u.whole = 0;
+  for (int i = 0; i < n; i++) { if (i & 1) u.whole = i; else if (i & 2) { u.half[0] = i; u.half[1] = *p; } else total += u.half[1]; }
+  *p = (int)u.whole;
+}
+int plain(const int *p, int n) { int s = 0; for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) s += *p; return s; }
+int main(int n, char **v) { int x = 7; late(&x, n); late_write(&x, n); pieces(&x, n); return late_return(&x, n) ? plain(&x, n) : 0; }
+'''
+
+
+@pytest.fixture(scope='session')
+def loops(tmp_path_factory):
+    folder, out = tmp_path_factory.mktemp('loops'), {}
+    (folder / 'a.c').write_text(LOOPS)
+    for arch in ARCHS:
+        for level in LEVELS:
+            out[arch, level] = folder / f'a{arch}{level}'
+            done = subprocess.run(['cc', '-arch', arch, '-mmacosx-version-min=11.0', level, '-fno-inline', '-fno-unroll-loops', '-fno-vectorize',
+                                   '-o', str(out[arch, level]), str(folder / 'a.c')], capture_output=True, text=True)
+            if done.returncode: pytest.skip(done.stderr[-300:])
+    return out
+
+
+def all_effects(path, arch, after, monkeypatch):
+    from binqlib import callee
+    monkeypatch.setattr(callee, 'GROW_AFTER', after)
+    b = MachFile(path).arch(arch)
+    return {(name, reg): checker(b).effect(a, reg) for a, name in b.function_names.items()
+            for reg in (('x0', 'x1') if arch == 'arm64' else ('rdi', 'rsi')) if b.function_end(a) > a}
+
+
+@both
+@every
+@pytest.mark.parametrize('which', ['calls', 'loops'])
+def test_growing_only_loses_precision(request, programs, loops, monkeypatch, arch, level, which):
+    """What comes into a block may only grow after some visits. That must never hide a write or a kept pointer."""
+    path = programs[arch, level, 'one'] if which == 'calls' else loops[arch, level]
+    never, now, always = (all_effects(path, arch, n, monkeypatch) for n in (10 ** 9, 4, 0))
+    assert len(never) > (60 if which == 'calls' else 9)
+    for key, exact in never.items():
+        for grown in (now[key], always[key]):
+            if grown.unknown: continue                  # can't tell
+            assert not exact.unknown, key
+            if exact.keeps: assert grown.keeps, key
+            if exact.returns: assert grown.returns, key
+            if exact.reads_stack: assert grown.reads_stack, key
+            if not grown.anywhere:
+                assert not exact.anywhere, key
+                for a, b in exact.writes: assert any(c <= a and b <= d for c, d in grown.writes), key
+
+
+@both
+@every
+@pytest.mark.parametrize('after', [0, 4, 10 ** 9])
+def test_slow_loops_are_seen(loops, monkeypatch, arch, level, after):
+    from binqlib import callee
+    monkeypatch.setattr(callee, 'GROW_AFTER', after)
+    b = MachFile(loops[arch, level]).arch(arch)
+    reg = 'x0' if arch == 'arm64' else 'rdi'
+    said = {name: checker(b).check(const(b.function(name)), reg, size)[0] for name, size in
+            (('late', 4), ('late_write', 4), ('pieces', 4), ('plain', 0))}
+    assert said['late'] == said['late_write'] == 'unsafe'
+    assert said['plain'] == 'safe'
+    if after: assert said['pieces'] != 'unsafe'
+    back = checker(b).effect(b.function('late_return'), reg)
+    assert back.returns or back.unknown
+
+
 # --- limits --------------------------------------------------------------------------------------------------------------
 def test_too_many_functions_is_not_safe(tmp_path, monkeypatch):
     from binqlib import callee
@@ -372,6 +456,8 @@ def test_too_many_functions_is_not_safe(tmp_path, monkeypatch):
     assert answer(100) == 'safe'
     assert answer(10) == 'unchecked'
     assert answer(10, 'f5', 'f12', 'f20') == 'unchecked'         # the answer does not depend on what was asked before
+    monkeypatch.setattr(callee, 'MAX_BYTES', 60)
+    assert answer(100) == answer(100, 'f5', 'f12', 'f20') == 'unchecked'
 
 
 @pytest.mark.parametrize('name,reg,size', [

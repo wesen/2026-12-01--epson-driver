@@ -36,8 +36,9 @@ MARKS = {(False, False): '~clean', (True, False): '~taint', (False, True): '~fra
 FLAGS = {m: f for f, m in MARKS.items()}
 MEM = 3                         # the same number for both processors in Capstone
 MAX_CLOSURE = 300               # functions looked at for one question
-MAX_BYTES = 1 << 17             # size of one function
+MAX_BYTES = 1 << 17             # code in all of them together
 MAX_RANGES = 48                 # separate places written
+GROW_AFTER = 4                  # visits to a block, before what comes in may only grow
 
 
 def mark(w, taint, frame):
@@ -314,6 +315,7 @@ class One:
         first = Track(self.conv, self.binary, self.reg, effect)
         first.lift = self.lift
         outs, position = {}, {b: i for i, b in enumerate(cfg.order)}
+        came, visits = {}, {}       # what came into a block last time; how often
         pending, rounds = {cfg.start}, 0
         while pending:
             rounds += 1
@@ -322,6 +324,11 @@ class One:
             pending.discard(b)
             states = [outs[p] for p in cfg.blocks[b].preds if p in outs] + ([first] if b == cfg.start else [])
             s = merge(states)
+            # Merging can split the stack differently each time, so a loop might never settle. Adding what
+            # came in before only allows for more: each value stays, or becomes one that stands for both.
+            visits[b] = visits.get(b, 0) + 1
+            if visits[b] > max(1, GROW_AFTER): s = merge([came[b], s])
+            came[b] = s.copy()
             if s.exposed and s.tainted_slots(): s.fail('it keeps the pointer on the stack while others may read there')
             self.block(cfg, cfg.blocks[b], s)
             if b not in outs or not same(outs[b], s):
@@ -456,9 +463,9 @@ class Checker:
     def effect(self, address, reg):
         root = (address, reg)
         if root not in self.done and root not in self.too_many: self.solve(root)
-        if root in self.too_many or self.closure(root) > MAX_CLOSURE:
+        if root in self.too_many or self.closure(root):
             e = Effect()
-            e.unknown = 'too many functions are involved'
+            e.unknown = 'too much code is involved'
             return e
         return self.done[root]
 
@@ -479,7 +486,7 @@ class Checker:
             new = One(self, *key, get).run()
             new.merge(table[key])
             self.deps[key] = needs
-            if len(table) > MAX_CLOSURE:
+            if self.too_big(table):
                 self.too_many.add(root)
                 return
             if new.shape() != table[key].shape():
@@ -488,16 +495,21 @@ class Checker:
                     if k not in todo: todo.insert(0, k)
         self.done.update(table)
 
+    def too_big(self, keys):
+        return len(keys) > MAX_CLOSURE or sum(self.binary.function_end(a) - a for a in {a for a, _ in keys}) > MAX_BYTES
+
     def closure(self, root):
+        """Is everything behind this question too big? The same answer, whatever was asked before."""
         if root in self.sizes: return self.sizes[root]
         seen, todo = set(), [root]
-        while todo and len(seen) <= MAX_CLOSURE:
+        while todo:
             k = todo.pop()
             if k in seen: continue
             seen.add(k)
+            if len(seen) > MAX_CLOSURE: break
             todo += self.deps.get(k, ())
-        self.sizes[root] = len(seen)
-        return len(seen)
+        self.sizes[root] = self.too_big(seen)
+        return self.sizes[root]
 
     def check(self, where, reg, size):
         """(status, reason, effect) for a call that may write `size` bytes through register `reg`.
