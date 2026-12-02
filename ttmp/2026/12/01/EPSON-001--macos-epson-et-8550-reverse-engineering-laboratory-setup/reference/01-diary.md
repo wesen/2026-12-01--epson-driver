@@ -121,6 +121,7 @@ RelatedFiles:
       Note: |-
         Runs the network-isolated native protocol capture harness (commit 8d31ab5).
         Step 37 accepts generated filter input (commit 58d8608).
+        portable offline Linux filter capture runner
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/23-submit-native-escpr.sh
       Note: |-
         Submitted the physical contrast fixture (commit aa85c66).
@@ -151,6 +152,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7688,3 +7690,93 @@ The function `__ZN20ParameterConditioner15ParseInkSettingER13JsonParameterRdRi`
 loads `JKEY_PAGE_COLOR_TYPE`, subtracts one from the integer and uses a
 RIP-relative jump table. The type-2 entry points to `movl $0x4, %ecx`, then
 `cvtsi2sd %ecx, %xmm0` and `movsd %xmm0, (%r14)` store the double value.
+
+## Step 115: Make the offline filter runner portable and trace PIC ink
+
+The requested Linux CLI depended on a macOS-only Docker path and staged only
+the ARM64 Epson archive. The offline capture runner now uses Bash, resolves
+Docker from PATH or `EPS_DOCKER`, and stages all four supplied archives so
+Epson's configure script can select the architecture. I also inspected the
+PIC3 ink field and corrected an omitted contrast field in the command map.
+
+### Prompt Context
+
+See Step 114 for the active Linux CLI goal. The user also asked: "this npoints
+to the printer doing AB&W conversion?" The distinction between app-side
+grayscale processing and printer-side tone controls remains unresolved.
+
+### What I did
+
+- Converted script 22 from zsh to Bash and removed the mandatory macOS Docker path.
+- Confirmed Epson's configure script selects `escpr2_64`, `escpr2_32`,
+  `escpr2_armhf`, or `escpr2_aarch64` from the target host triple.
+- Added a Docker stub test for path selection, offline networking, adjustments,
+  and a nonempty inherited `CDPATH`.
+- Read the installed ARM64 PIC3 disassembly and recorded its `Ink` item and
+  static 4-to-3 setting conversion in the command map, with explicit limits.
+
+### Why
+
+The CLI must run on Linux rather than depend on an Apple-specific executable
+or architecture. The PIC mapping narrows the route to native Advanced B&W
+without assuming the final driver ticket or command has been observed.
+
+### What worked
+
+An ARM64 Linux container built the filter and produced a 2,170,509-byte
+offline stream. `tools/eplinux.py inspect-stream` reported `q-setq` brightness
+10, contrast 4, and saturation -3, matching the requested inputs. Four
+focused tests passed. The container used `--network none`; no job was sent.
+
+### What didn't work
+
+The first `tools/epson_native.py` run failed with Docker socket `operation not
+permitted` under the sandbox. Retrying the capture with Docker access exposed
+an inherited `CDPATH` issue: `cd` printed an extra directory and the script
+failed with `No such file or directory` at line 17. Setting `CDPATH=` for both
+directory changes fixed the retry. The upstream build emitted existing obsolete
+Autoconf and implicit-function-declaration warnings. No x86-64 Linux run or
+physical print was performed.
+
+### What I learned
+
+The PIC3 ARM64 reader names `PIC_DATAINF + 0x2d0` as `Ink`.
+`CCacaoInkSetting::CreateSettingData` maps 4 through a byte jump table to
+the numeric four-character setting `Ink_` with value 3. The installed PPD
+independently labels `EPIJ_Ink_` choice 3 Black and White Photo; the live
+plugin handoff and driver `ColorID` have not been proven.
+
+### What was tricky to build
+
+Bash inherits `CDPATH` from the operator environment, so command substitution
+around `cd` must suppress that output. Epson's out-of-tree build expects its
+selected archive to be present in the build tree; copying all supplied
+archives allows its existing configure logic to make the selection.
+
+### What warrants a second pair of eyes
+
+Review whether a complete x86-64 container build selects the intended archive
+and whether the PIC3 x86-64 slice and active ET-8550 plugin use the same
+conversion as the inspected ARM64 code. Direct IPP submission remains
+Mac-specific and is not covered by this portability change.
+
+### What should be done in the future
+
+Run the filter on x86-64 Linux, make submission portable and configurable,
+and trace a complete Advanced B&W job including application preprocessing,
+the actual print ticket, `ColorID`, and emitted `q-setb`.
+
+### Code review instructions
+
+Inspect script 22 and `tests/test_capture_linux_portability.py`; run
+`UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_capture_linux_portability.py tests/test_epson_native.py -q`.
+The filter output and hashes are in `artifacts/native-portability-validation/20261201-01/filter-output/`.
+
+### Technical details
+
+In the installed PIC3 ARM64 slice, the table at `0x69b85` contains
+`00 08 17 04 0f`. Input 4 selects index 3; with branch base `0x2aaac`, the
+target is `0x2aabc`, which stores value 3 for identifier `0x496e6b5f`.
+These addresses are build-specific and derive from static disassembly, not a
+live print session. The nine 32-bit `q-setb` fields total 36 bytes; the old
+summary accidentally omitted contrast.

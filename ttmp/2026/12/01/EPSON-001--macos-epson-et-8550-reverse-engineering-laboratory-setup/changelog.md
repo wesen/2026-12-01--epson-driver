@@ -870,3 +870,7 @@ Recovered and ran Epson Print Layout's complete-image Direct, Grayscale, and ICC
 - tools/epl_color_render.py — Local Print Layout whole-image color renderer
 - tests/test_epl_color_render.py — Recovered handler/context schema coverage
 - reference/01-diary.md — Dynamic evidence, limitation, and continuation plan
+
+## 2026-12-01
+
+Make offline filter runner portable across Docker hosts and record PIC3 ink mapping evidence

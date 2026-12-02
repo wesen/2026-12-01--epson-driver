@@ -1,0 +1,32 @@
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh"
+
+
+def test_capture_uses_configured_docker_and_tolerates_cdpath():
+    artifacts = ROOT / "artifacts"
+    artifacts.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=artifacts) as directory:
+        path = Path(directory)
+        docker = path / "docker-stub"
+        log = path / "docker-args"
+        docker.write_text('#!/bin/bash\nprintf "%s\\n" "$@" >> "$DOCKER_TEST_LOG"\n')
+        docker.chmod(0o755)
+        source = path / "input.rgb"
+        source.write_bytes(b"input")
+        result = subprocess.run(
+            [str(SCRIPT), "--filter-input", str(source), str(path / "output"), "-25", "4", "3"],
+            env={**os.environ, "EPS_DOCKER": str(docker), "DOCKER_TEST_LOG": str(log), "CDPATH": "."},
+            text=True, capture_output=True, check=True,
+        )
+        arguments = log.read_text()
+        assert "--network\nnone\n" in arguments
+        assert "BRIGHTNESS=-25" in arguments
+        assert "libescpr2_*.a" in arguments
+        assert (path / "output/result.txt").is_file()
+        assert not result.stderr

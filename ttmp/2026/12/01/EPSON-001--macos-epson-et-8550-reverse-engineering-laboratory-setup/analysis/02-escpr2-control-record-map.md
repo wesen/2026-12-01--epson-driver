@@ -509,6 +509,7 @@ CircleX:u32be
 CircleY:u32be
 MonoGamma:u32be
 MonoBrightness:u32be
+MonoContrast:u32be
 ShadowTonality:u32be
 HighlightTonality:u32be
 MaxOpticalDensity:u32be
@@ -545,8 +546,14 @@ Static x86_64 NativeEngine analysis adds the next app-side step: frontend
 at offset `0xe0`. `CPICPrinterSettingWrapper::SetInkParamToPICDataInf` reads
 that field and writes its integer value at offset `0x2d0` of `PIC_DATAINF`,
 setting a presence byte at `0x2d8`. Script `41-analyze-epl-ink-mapping.py`
-verifies this chain against the installed binary. It does not identify the
-PIC item name or prove the later PPD option, ticket value, or `ColorID`.
+verifies this chain against the installed binary. In the installed ARM64
+PIC3 slice, `CPICDataInfo::SetDataInfo` associates offset `0x2d0` with the
+item named `Ink`. The `CCacaoInkSetting::CreateSettingData` jump table maps
+input 4 to numeric identifier `0x496e6b5f` (the four characters `Ink_`) and
+value 3. This agrees with the installed PPD's `EPIJ_Ink_` choice 3, labeled
+Black and White Photo, but the actual selected plugin, ticket handoff and
+driver `ColorID` remain unverified. The app-side trace is x86_64 whereas this
+PIC3 observation is ARM64; equivalence of the PIC3 slices is not yet proven.
 
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
