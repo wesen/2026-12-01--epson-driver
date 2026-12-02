@@ -322,12 +322,21 @@ def render_image(input_file: Path, output_file: Path, brightness: int = 0, contr
 
 
 def wait_for_job(job_id: str, timeout_seconds: int) -> dict[str, object]:
-    """Poll CUPS for one job without treating disappearance as success."""
+    """Poll CUPS for one job without treating disappearance as success.
+
+    macOS ``lpstat`` accepts destinations after ``-o`` but not job IDs.  List
+    the selected job class and match the returned records instead, so an
+    invalid query cannot make an in-flight job look as though it vanished.
+    """
     deadline = time.monotonic() + timeout_seconds
     while True:
-        active = subprocess.run(["lpstat", "-W", "not-completed", "-o", job_id], text=True, capture_output=True, check=False)
+        active = subprocess.run(["lpstat", "-W", "not-completed", "-o"], text=True, capture_output=True, check=False)
+        if active.returncode != 0:
+            return {"job_id": job_id, "status": "poll-error"}
         if job_id not in active.stdout:
-            completed = subprocess.run(["lpstat", "-W", "completed", "-o", job_id], text=True, capture_output=True, check=False)
+            completed = subprocess.run(["lpstat", "-W", "completed", "-o"], text=True, capture_output=True, check=False)
+            if completed.returncode != 0:
+                return {"job_id": job_id, "status": "poll-error"}
             return {"job_id": job_id, "status": "completed" if job_id in completed.stdout else "no-longer-active"}
         if time.monotonic() >= deadline:
             return {"job_id": job_id, "status": "timeout"}

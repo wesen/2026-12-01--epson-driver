@@ -26,6 +26,8 @@ RelatedFiles:
       Note: Adapts retained CUPS raster input to the Linux Epson filter (commit 8d31ab5).
     - Path: repo://pyproject.toml
       Note: Locked renderer dependency
+    - Path: repo://tests/test_epson_native.py
+      Note: Step 44 native/local CMY mode guard coverage.
     - Path: repo://tests/test_epsonctl.py
       Note: |-
         Fixture coverage for vendor PPD parsing
@@ -36,8 +38,12 @@ RelatedFiles:
         Job completion polling coverage
         ICC renderer validation
         tests the local tone curve
+    - Path: repo://tests/test_escpage_s04.py
+      Note: Step 42 static frame, CMY offset, and sign regression coverage.
     - Path: repo://tests/test_escprctl.py
       Note: Step 34 regression coverage (commit c78ecce).
+    - Path: repo://tests/test_macos_command_path.py
+      Note: Step 43 ET-8550 PPD-to-command-manager selection coverage.
     - Path: repo://tools/epson_native.py
       Note: |-
         Step 38 guarded public native image CLI (commits 1bb47dc and 3db324a).
@@ -54,20 +60,15 @@ RelatedFiles:
         Opt-in paper-specific Epson ICC rendering
         local shadow and highlight rendering for the working AirPrint path
         implements locally effective CMY controls for AirPrint after complete loopback evidence
+        Correct macOS CUPS exact-job polling after physical ABW submission
+    - Path: repo://tools/escpage_s04.py
+      Note: Step 42 offline static ESC/Page S04 ColorControl fixture encoder and decoder.
     - Path: repo://tools/escpr_image.py
       Note: Step 37 deterministic image-to-filter adapter (commit 6354b07).
     - Path: repo://tools/escprctl.py
       Note: |-
         Step 34 observed-record inspector and patcher (commit c78ecce).
         Produced the physical contrast fixture (commit c78ecce).
-    - Path: repo://tools/escpage_s04.py
-      Note: Step 42 offline static ESC/Page S04 ColorControl fixture encoder and decoder.
-    - Path: repo://tests/test_escpage_s04.py
-      Note: Step 42 static frame, CMY offset, and sign regression coverage.
-    - Path: repo://tests/test_macos_command_path.py
-      Note: Step 43 ET-8550 PPD-to-command-manager selection coverage.
-    - Path: repo://tests/test_epson_native.py
-      Note: Step 44 native/local CMY mode guard coverage.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/analysis/02-escpr2-control-record-map.md
       Note: |-
         records evidence-backed ET-8550 control-field map
@@ -122,6 +123,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -5130,3 +5132,105 @@ raw path, output path, decoded dimensions, page color type 2, ABW values,
 sRGB false, and the local Epson queue context. The renderer stores those raw
 buffers only in a `TemporaryDirectory` and calls Pillow only to write the
 explicit output image.
+
+## Step 79: Submit the recovered Advanced B&W image once and correct CUPS polling
+
+### Prompt Context
+
+**User prompt (verbatim):** can we print to the actual printer? **Assistant
+interpretation:** submit one already reviewed image through the independently
+working AirPrint queue, record its exact observed state, and avoid treating a
+CUPS bookkeeping error as delivery evidence.
+
+### What I did
+
+- Reviewed the dry-run plan for the renderer's 256-by-256 Brightness 10 ABW
+  gradient: `EPSON_ET_8550_Series_2`, Letter, 720 dpi, Matte media, and the
+  existing Adobe RGB photo preset.
+- Submitted that single reviewed file through `tools/epsonctl.py`; CUPS
+  assigned `EPSON_ET_8550_Series_2-2944`.
+- Investigated the helper's immediate `no-longer-active` result. macOS
+  `lpstat -o` accepts a destination argument, not a job ID, so the old poll
+  invoked an invalid query while the printer still reported the job as active.
+- Changed `wait_for_job` to list active/completed jobs and match the returned
+  records locally. A nonzero `lpstat` result now reports `poll-error` rather
+  than claiming a job disappeared. Added focused coverage for both cases.
+- Performed a read-only IPP `Get-Printer-Attributes` query. The printer
+  reported `printer-state=processing`, alert description `printing`,
+  `queued-job-count=1`, and `printer-is-accepting-jobs=false`. Its state
+  reasons were `none`; the ignored response is
+  `artifacts/inventory/printer-attributes-after-2944.txt`.
+
+### Why
+
+The output of the recovered Epson transform is useful only if its physical
+submission state is reported honestly. CUPS acceptance and an active printer
+state prove a different fact from completed delivery, especially while the
+device is blinking and remotely controlled.
+
+### What worked
+
+- `lp` returned zero and CUPS accepted the file as job 2944.
+- CUPS subsequently showed `EPSON_ET_8550_Series_2-2944` as the queue's
+  active printing job.
+- The printer's own IPP response independently reported a processing state
+  and one queued job.
+- `uv run pytest tests/test_epsonctl.py` passed with `15 passed` after the
+  polling correction.
+
+### What didn't work
+
+The previous polling implementation supplied the job ID to `lpstat -o` and
+received `Invalid destination name`; its empty standard output yielded a false
+`no-longer-active` status. The job had not disappeared: the queue and printer
+both showed it active. At the end of this step, CUPS had not reported job 2944
+as completed, so this is not a verified printed-page result. No second job was
+submitted.
+
+### What I learned
+
+- The AirPrint queue accepts the renderer output and hands it to the device.
+- The device is presently processing the job but is not accepting more jobs;
+  that is consistent with a job in progress and does not identify the cause of
+  any extended delay.
+- Completion detection must query job listings and then match an exact ID on
+  macOS CUPS.
+
+### What was tricky to build
+
+The first status line looked definitive because the command itself finished,
+but it described a malformed status query rather than the print job. Checking
+both CUPS and direct IPP before changing the tool avoided recording a false
+completion or resubmitting the page.
+
+### What warrants a second pair of eyes
+
+- Check the physical printer and page once it becomes idle. Its panel is
+  unavailable, so only the user can confirm the visible output quality.
+- If job 2944 remains active, collect non-destructive CUPS/IPP state before
+  attempting any new print rather than cancelling or duplicating it.
+
+### What should be done in the future
+
+- Recheck job 2944's completion after the device clears, then compare the
+  physical gradient with the local ABW PNG.
+- Submit a real photo only after this controlled page is physically evaluated.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epsonctl.py`.
+- Inspect `wait_for_job` and verify `lpstat` is called without a job ID, then
+  confirm matching occurs only in local output.
+- Inspect the ignored IPP response for the recorded `processing`, `printing`,
+  and queued-job values. Do not infer physical completion from this step.
+
+### Technical details
+
+The exact submission command was `uv run python tools/epsonctl.py --queue
+EPSON_ET_8550_Series_2 --input
+artifacts/epl-abwp-image-probe/rendered-brightness-10.png --preset
+photo-matte-adobe-rgb --confirm-submit --wait-seconds 60 --pretty submit`.
+It produced a 10,240-byte CUPS job and the returned job identifier
+`EPSON_ET_8550_Series_2-2944`. The revised poll invokes `lpstat -W
+not-completed -o`, followed by `lpstat -W completed -o` only when the target is
+not active; nonzero calls result in `poll-error`.

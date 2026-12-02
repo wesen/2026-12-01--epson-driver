@@ -637,3 +637,13 @@ Recovered Epson Print Layout whole-image Advanced B&W Photo pipeline and added a
 
 - tests/test_epl_abwp_render.py — ARGB and request fixtures
 - tools/epl_abwp_render.py — verified local image pipeline
+
+## 2026-12-01
+
+Submitted the recovered Advanced B&W image once to the ET-8550 AirPrint queue; job 2944 is still processing, not verified complete. Corrected macOS CUPS exact-job polling so invalid `lpstat` job-ID queries cannot masquerade as completion.
+
+### Related Files
+
+- tools/epsonctl.py — Correct CUPS list-and-match job polling
+- tests/test_epsonctl.py — Active, completed, and error polling coverage
+- reference/01-diary.md — Physical submission and device-state evidence

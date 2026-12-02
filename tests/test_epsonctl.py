@@ -208,3 +208,38 @@ def test_submit_plan_can_report_exact_completed_job(monkeypatch):
     monkeypatch.setattr(epsonctl.subprocess, "run", lambda *args, **kwargs: next(responses))
     result = epsonctl.submit_plan({"lp_args": ["lp", "-d", "queue", "image.png"]}, True, wait_seconds=1)
     assert result["completion"] == {"job_id": "queue-42", "status": "completed"}
+
+
+def test_job_poll_lists_jobs_then_matches_the_exact_id(monkeypatch):
+    calls = []
+    responses = iter([
+        SimpleNamespace(returncode=0, stdout="queue-42 user 1 active\n", stderr=""),
+        SimpleNamespace(returncode=0, stdout="", stderr=""),
+        SimpleNamespace(returncode=0, stdout="queue-42 user 1 done\n", stderr=""),
+    ])
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return next(responses)
+
+    monkeypatch.setattr(epsonctl.subprocess, "run", fake_run)
+    ticks = iter([0.0, 0.0])
+    monkeypatch.setattr(epsonctl.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(epsonctl.time, "sleep", lambda _seconds: None)
+
+    assert epsonctl.wait_for_job("queue-42", 1) == {"job_id": "queue-42", "status": "completed"}
+    assert calls == [
+        ["lpstat", "-W", "not-completed", "-o"],
+        ["lpstat", "-W", "not-completed", "-o"],
+        ["lpstat", "-W", "completed", "-o"],
+    ]
+
+
+def test_job_poll_reports_errors_without_claiming_a_missing_job(monkeypatch):
+    monkeypatch.setattr(
+        epsonctl.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(returncode=1, stdout="", stderr="Bad file descriptor"),
+    )
+
+    assert epsonctl.wait_for_job("queue-42", 1) == {"job_id": "queue-42", "status": "poll-error"}
