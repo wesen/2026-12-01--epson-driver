@@ -9878,3 +9878,86 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tes
 The mode is set with `--ink-mode mono`; the filter runner passes `MONO` and
 expects `2 + width * height` input bytes. Its container runs with
 `--network none`. No `q-setb` was inserted and no print was submitted.
+
+## Step 142: Try the ordinary AirPrint path after the printer powered off
+
+The user observed the ET-8550 power off again during the post-update native
+Letter test and requested a normal Apple-path print as a control. I stopped
+the still-open local native upload and submitted one image through the
+existing AirPrint queue. At this checkpoint macOS was still looking for the
+printer and the physical result was unknown.
+
+### Prompt Context
+
+**User prompts (verbatim):** "ok the printer turned off for some reason, i just turned it back on"; "No page came out"; "it turned off again, maybe it crashed?"; "can you try printing a normal file through the normal apple path just to make sutr the printer works"; "nvm it actually turned off."; and "turned it back on".
+
+### What I did
+
+- After the first power-on, queried the printer: idle, accepting jobs, Letter
+  reported ready and no active jobs. The user said no interrupted page came out.
+- Retried the neutral native Letter stream in a new evidence directory. The
+  user then reported that the printer turned off again. A concurrent active
+  job query failed; the upload was still open at that observation.
+- Interrupted the local native upload with Control-C before trying AirPrint;
+  the command ended with `KeyboardInterrupt`. A later process check showed
+  no `ipptool` or `epson_submit.py` process from that upload. Its printer-side
+  outcome is not established, and the receipt may not reflect interruption.
+- The user requested a normal Apple path, clarified the printer had turned off,
+  and then turned it on. Two IPP checks failed to resolve its Bonjour hostname.
+- Submitted the Gutenberg sample `profile.jpg` once through the existing
+  `EPSON_ET_8550_Series_2` AirPrint queue, Letter/plain/main tray, as CUPS job
+  `EPSON_ET_8550_Series_2-2947`. macOS reported `Looking for printer` and
+  the job remained not-completed at this checkpoint.
+
+### Why
+
+A standard AirPrint job provides a control independent of the experimental
+native ESC/P-R2 stream. The user specifically asked whether the printer works
+through the normal Apple path.
+
+### What worked
+
+The CUPS queue accepted the image job and is enabled. The local native upload
+process was no longer running after interruption.
+
+### What didn't work
+
+The printer twice became unreachable during native testing, and the user
+observed it turned off. The normal AirPrint job had not yet connected to the
+printer. CUPS `now printing` plus `Looking for printer` is not a completed
+physical print. The cause of the power-off is unknown.
+
+### What I learned
+
+There is a correlation between the large native test and the observed power
+off, but no evidence yet that the stream caused a firmware crash. Epson's
+manual also documents automatic power-off settings; the broken touchscreen
+complicates checking the device state.
+
+### What was tricky to build
+
+A physical printer can disappear while an IPP upload remains open, and
+interrupting the local client does not prove the printer's job was canceled.
+The AirPrint queue can accept a job before discovering the device.
+
+### What warrants a second pair of eyes
+
+Check actual power, network connection, CUPS job 2947 and any printer-side
+jobs when reachable. Do not submit duplicates while the normal job is pending.
+
+### What should be done in the future
+
+Determine whether AirPrint job 2947 produces a physical sheet. Investigate
+power and network behavior before resuming experimental native submissions.
+
+### Code review instructions
+
+Inspect `artifacts/normal-airprint-test/20261202-03/submission.txt`, the
+active-job query evidence in `20261202-01-active/` and `20261202-02-active/`,
+and the earlier `artifacts/escpr-contrast-test/20261202-letter/neutral-after-poweron/`.
+
+### Technical details
+
+The AirPrint command used the existing script `12-airprint-image.py` with
+`--submit`. Its result was `request id is EPSON_ET_8550_Series_2-2947`;
+`lpstat -p EPSON_ET_8550_Series_2 -l` reported `Looking for printer`.

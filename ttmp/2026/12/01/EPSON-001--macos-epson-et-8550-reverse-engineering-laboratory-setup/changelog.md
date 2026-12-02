@@ -974,3 +974,7 @@ Prepare isolated experimental Advanced B&W field comparison streams
 ## 2026-12-02
 
 Add and validate Epson Linux native monochrome input mode
+
+## 2026-12-02
+
+Record printer power interruption and normal AirPrint control job
