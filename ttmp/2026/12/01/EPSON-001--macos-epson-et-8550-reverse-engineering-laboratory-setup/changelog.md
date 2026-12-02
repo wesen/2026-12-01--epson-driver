@@ -487,3 +487,12 @@ Query Epson Print Layout capability resolver without printing
 
 - analysis/02-escpr2-control-record-map.md — Dynamic PIC capability evidence boundary
 - scripts/31-query-epl-settings.py — Guarded NativeEngine CreatePrintSettingList capability query
+
+## 2026-12-01
+
+Resolve Print Layout media profile without printing
+
+### Related Files
+
+- scripts/30-analyze-epl-native-bridge.py — Static media-query verification
+- scripts/31-query-epl-settings.py — Whitelisted media capability query

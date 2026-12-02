@@ -69,3 +69,35 @@ next:
 """
     with pytest.raises(ValueError, match="quality_selector"):
         analysis.bridge_evidence(disassembly)
+
+
+def test_media_query_evidence_requires_only_file_oriented_components():
+    disassembly = f'''{analysis.MEDIA_QUERY}:
+ leaq\t... ## literal pool for: "JKEY_PRINTER_PIC_FOLDER"
+ leaq\t... ## literal pool for: "JKEY_PRINTER_QUEUE_NAME"
+ leaq\t... ## literal pool for: "JKEY_PRINTER_MEDIA_ID"
+ callq\t__ZN15ParameterSetter17SetMediaParameter
+ leaq\t... ## literal pool for: "JKEY_PRINTER_JSON_PATH"
+ callq\t__ZN13JsonParameter11WriteToFile
+next:
+'''
+    assert analysis.media_query_evidence(disassembly) == {
+        "requires_pic_folder_queue_and_media": True,
+        "writes_media_parameters_to_caller_json_path": True,
+        "print_page_reference_absent": True,
+    }
+
+
+def test_media_query_evidence_rejects_print_page_reference():
+    disassembly = f'''{analysis.MEDIA_QUERY}:
+ literal pool for: "JKEY_PRINTER_PIC_FOLDER"
+ literal pool for: "JKEY_PRINTER_QUEUE_NAME"
+ literal pool for: "JKEY_PRINTER_MEDIA_ID"
+ __ZN15ParameterSetter17SetMediaParameter
+ literal pool for: "JKEY_PRINTER_JSON_PATH"
+ __ZN13JsonParameter11WriteToFile
+ PrintPage
+next:
+'''
+    with pytest.raises(ValueError, match="PrintPage"):
+        analysis.media_query_evidence(disassembly)

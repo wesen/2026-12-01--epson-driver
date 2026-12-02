@@ -313,7 +313,8 @@ result through `JsonParameter::WriteToFile` after
 `ParameterSetter::SetPrinterParameter`.
 
 `scripts/31-query-epl-settings.py` makes that call reproducible while hard
-coding the sole non-printing command name. A live 360-dpi query returned
+coding a whitelist of the two statically verified non-printing command names.
+A live 360-dpi query returned
 `RESULT_KEY: 0` and wrote a resolved setting object. For plain paper it reports
 the application-side choices `Standard=2`, `High=1`, and `Best Quality=0`,
 with media 0, A4 ID 1, and Auto Select standard ID 131083. It also reports
@@ -321,6 +322,13 @@ the currently supported ink modes (CMM, Direct, and Gray). These are stronger
 dynamic application/PIC capability facts, but remain a separate value domain:
 they do not by themselves establish corresponding PPD values or ESC/P-R
 payload bytes.
+
+The second verified handler, `GetMediaParam`, accepts a cache folder, queue,
+and app-side media ID, then writes `JKEY_PRINTER_MEDIA_USERDEF_INFO` to a
+caller JSON path. A successful dynamic query of media ID 12 returned base-media
+ID 12 and the installed `EPSON ET-8550 L8180 Series Matte` ICC profile. That
+confirms the application’s media-ID-to-profile resolution dynamically, while
+still stopping short of claiming a q-setq media byte.
 
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 

@@ -26,6 +26,7 @@ QUALITY_SETTER = "__ZN25CPICPrinterSettingWrapper27SetQualityParamToPICDataInfER
 QUALITY_SELECTOR = "__ZN25PrintSettingCacheAccessor14PrintQualityIDEv"
 MEDIA_SETTER = "__ZN25CPICPrinterSettingWrapper25SetMediaParamToPICDataInfERKN4EPPI25CurrentPrinterSettingInfoEP11PIC_DATAINF"
 INK_SETTER = "__ZN25CPICPrinterSettingWrapper23SetInkParamToPICDataInfERKN4EPPI25CurrentPrinterSettingInfoEP11PIC_DATAINF"
+MEDIA_QUERY = "__ZN12PrintSetting13GetMediaParamER13JsonParameter"
 
 
 def function_body(disassembly: str, symbol: str) -> str:
@@ -76,6 +77,29 @@ def bridge_evidence(disassembly: str) -> dict[str, object]:
     }
 
 
+def media_query_evidence(disassembly: str) -> dict[str, object]:
+    """Verify the separate NativeEngine media-query handler is file-only."""
+    query = function_body(disassembly, MEDIA_QUERY)
+    required = (
+        'literal pool for: "JKEY_PRINTER_PIC_FOLDER"',
+        'literal pool for: "JKEY_PRINTER_QUEUE_NAME"',
+        'literal pool for: "JKEY_PRINTER_MEDIA_ID"',
+        "__ZN15ParameterSetter17SetMediaParameter",
+        'literal pool for: "JKEY_PRINTER_JSON_PATH"',
+        "__ZN13JsonParameter11WriteToFile",
+    )
+    missing = [item for item in required if item not in query]
+    if missing:
+        raise ValueError(f"incomplete NativeEngine media query evidence: {missing!r}")
+    if "PrintPage" in query:
+        raise ValueError("media query unexpectedly references PrintPage")
+    return {
+        "requires_pic_folder_queue_and_media": True,
+        "writes_media_parameters_to_caller_json_path": True,
+        "print_page_reference_absent": True,
+    }
+
+
 def disassemble_x86_64(engine: Path, objdump: str) -> str:
     if not engine.is_file():
         raise ValueError(f"Epson Print Layout NativeEngine is unavailable: {engine}")
@@ -98,13 +122,16 @@ def main() -> int:
     parser.add_argument("--llvm-objdump", default="/opt/homebrew/opt/llvm/bin/llvm-objdump")
     args = parser.parse_args()
     try:
-        fields = bridge_evidence(disassemble_x86_64(args.native_engine, args.llvm_objdump))
+        disassembly = disassemble_x86_64(args.native_engine, args.llvm_objdump)
+        fields = bridge_evidence(disassembly)
+        media_query = media_query_evidence(disassembly)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
         "native_engine": str(args.native_engine),
         "architecture": "x86_64",
         "bridge": fields,
+        "media_query": media_query,
         "evidence_level": "static Epson Print Layout NativeEngine analysis",
         "limitation": "PIC data fields are not ESC/P-R records; numeric value mapping still requires a trace or capture.",
     }, indent=2, sort_keys=True))

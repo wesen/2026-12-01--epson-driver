@@ -2,10 +2,10 @@
 """Query Epson Print Layout's non-printing capability handler.
 
 The installed NativeEngine accepts URL-encoded, comma-delimited commands on
-stdin.  This helper deliberately permits exactly ``CreatePrintSettingList``:
-the engine handler reads the local Print Layout PIC cache and writes the
-resolved setting ranges to a caller-selected JSON file.  It never asks the
-engine to render or submit a page.
+stdin.  This helper deliberately permits only the statically verified
+``CreatePrintSettingList`` and ``GetMediaParam`` handlers: they read the local
+Print Layout PIC cache and write resolved setting ranges to a caller-selected
+JSON file.  It never asks the engine to render or submit a page.
 
 The result is an application/PIC capability report.  It is not proof that any
 setting has reached an ESC/P-R stream; use it to enumerate the settings that a
@@ -21,7 +21,10 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 
-COMMAND = "CreatePrintSettingList"
+COMMANDS = {
+    "settings": "CreatePrintSettingList",
+    "media": "GetMediaParam",
+}
 DEFAULT_ENGINE = Path(
     "/Applications/Epson Software/Epson Print Layout.app/Contents/Resources/"
     "NativeApps/Mac/NativeEngine.app/Contents/MacOS/NativeEngine"
@@ -60,9 +63,30 @@ def build_request(pic_info: dict[str, object], pic_folder: Path, output: Path, r
     }
 
 
-def command_line(request: dict[str, object]) -> bytes:
-    """Return the sole allowed NativeEngine request, with no print operation."""
-    return f"{COMMAND},{quote(json.dumps(request, separators=(',', ':')))},x\n".encode()
+def build_media_request(pic_info: dict[str, object], pic_folder: Path, output: Path, media_id: int) -> dict[str, object]:
+    """Build the cache/queue/media request used by ``GetMediaParam``."""
+    current = pic_info.get("JKEY_PRINTER_CURRENTSET")
+    if not isinstance(current, dict):
+        raise ValueError("picInfo lacks a JKEY_PRINTER_CURRENTSET object")
+    queue = current.get("JKEY_PRINTER_QUEUE_NAME")
+    if not isinstance(queue, str) or not queue:
+        raise ValueError("current setting lacks JKEY_PRINTER_QUEUE_NAME")
+    return {
+        "JKEY_PRINTER_PIC_FOLDER": str(pic_folder),
+        "JKEY_PRINTER_PRINTER_NAME": current.get("JKEY_PRINTER_PRINTER_NAME", ""),
+        "JKEY_PRINTER_QUEUE_NAME": queue,
+        "JKEY_PRINTER_MEDIA_ID": media_id,
+        "JKEY_PRINTER_JSON_PATH": str(output),
+    }
+
+
+def command_line(operation: str, request: dict[str, object]) -> bytes:
+    """Return one of two statically verified, non-printing NativeEngine calls."""
+    try:
+        command = COMMANDS[operation]
+    except KeyError as error:
+        raise ValueError(f"unsupported operation: {operation}") from error
+    return f"{command},{quote(json.dumps(request, separators=(',', ':')))},x\n".encode()
 
 
 def decode_result(encoded: bytes) -> dict[str, object]:
@@ -81,6 +105,8 @@ def main() -> int:
     parser.add_argument("--native-engine", type=Path, default=DEFAULT_ENGINE)
     parser.add_argument("--pic-folder", type=Path, default=DEFAULT_PIC_FOLDER)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--operation", choices=tuple(COMMANDS), default="settings")
+    parser.add_argument("--media-id", type=int, help="Epson app-side media ID, for --operation media")
     parser.add_argument("--resolution", type=int, default=360)
     args = parser.parse_args()
 
@@ -89,11 +115,17 @@ def main() -> int:
     try:
         pic_info = load_pic_info(args.pic_folder)
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        output = args.output_dir / "printer-settings.json"
-        request = build_request(pic_info, args.pic_folder, output, args.resolution)
+        if args.operation == "settings":
+            output = args.output_dir / "printer-settings.json"
+            request = build_request(pic_info, args.pic_folder, output, args.resolution)
+        else:
+            if args.media_id is None:
+                parser.error("--media-id is required for --operation media")
+            output = args.output_dir / "media-settings.json"
+            request = build_media_request(pic_info, args.pic_folder, output, args.media_id)
         (args.output_dir / "request.json").write_text(json.dumps(request, indent=2) + "\n")
         result_bytes = subprocess.run(
-            [str(args.native_engine)], input=command_line(request), stdout=subprocess.PIPE, check=True
+            [str(args.native_engine)], input=command_line(args.operation, request), stdout=subprocess.PIPE, check=True
         ).stdout
         (args.output_dir / "result-url-encoded.txt").write_bytes(result_bytes)
         result = decode_result(result_bytes)

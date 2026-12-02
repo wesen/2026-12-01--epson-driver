@@ -22,10 +22,19 @@ def test_request_uses_currentset_and_static_nonprinting_command(tmp_path: Path):
     assert request["JKEY_PRINTER_CURRENTSET"] == current
     assert request["JKEY_PRINTER_CHANGED_PARAM"] == 0
     assert request["JKEY_PRINTER_TARGETRESOLUTION"] == 360
-    line = query.command_line(request).decode()
+    line = query.command_line("settings", request).decode()
     assert line.startswith("CreatePrintSettingList,")
     assert "PrintPage" not in line
     assert line.endswith(",x\n")
+
+
+def test_media_request_uses_cache_queue_and_whitelisted_command(tmp_path: Path):
+    current = {"JKEY_PRINTER_QUEUE_NAME": "EPSON_ET_8550_Series"}
+    request = query.build_media_request({"JKEY_PRINTER_CURRENTSET": current}, tmp_path / "pic", tmp_path / "out.json", 12)
+    assert request["JKEY_PRINTER_QUEUE_NAME"] == "EPSON_ET_8550_Series"
+    assert request["JKEY_PRINTER_MEDIA_ID"] == 12
+    assert query.command_line("media", request).decode().startswith("GetMediaParam,")
+    assert "PrintPage" not in " ".join(query.COMMANDS.values())
 
 
 def test_result_decoder_handles_url_encoded_native_reply():

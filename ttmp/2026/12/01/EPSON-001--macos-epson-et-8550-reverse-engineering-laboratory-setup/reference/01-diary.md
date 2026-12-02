@@ -4034,4 +4034,55 @@ capability query and verified its output against the installed ET-8550 queue.
   ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/31-query-epl-settings.py
   --output-dir artifacts/epl-capability-query/review --resolution 360`, then
   inspect its `request.json`, `result.json`, and `printer-settings.json`.
-  Confirm the script's command constant is only `CreatePrintSettingList`.
+  Confirm the script's command whitelist includes only
+  `CreatePrintSettingList` and `GetMediaParam`.
+
+## Step 62: Resolve a specific Print Layout media profile without printing
+
+Extended the bounded capability CLI to expose the second NativeEngine handler
+needed for per-media profile resolution.
+
+### What I did
+
+- Narrowly disassembled `PrintSetting::GetMediaParam`. Its input reads
+  `JKEY_PRINTER_PIC_FOLDER`, `JKEY_PRINTER_QUEUE_NAME`, and
+  `JKEY_PRINTER_MEDIA_ID`; it constructs the response through
+  `ParameterSetter::SetMediaParameter` and writes it using
+  `JKEY_PRINTER_JSON_PATH` and `JsonParameter::WriteToFile`.
+- Added a static verifier to `scripts/30-analyze-epl-native-bridge.py` for
+  those fields, the media-parameter setter, the file writer, and absence of a
+  `PrintPage` reference.
+- Extended `scripts/31-query-epl-settings.py` with a two-command whitelist:
+  the existing `CreatePrintSettingList` settings resolver and the new
+  `--operation media --media-id ID` resolver. Other NativeEngine function
+  names cannot be selected through this CLI.
+- Queried app-side media ID 12 into ignored evidence.
+
+### What worked
+
+- The static analyzer verified that the media handler is file-oriented and has
+  no `PrintPage` reference in its body.
+- The live query returned `RESULT_KEY: 0` and wrote
+  `JKEY_PRINTER_MEDIA_USERDEF_INFO` with base media ID 12 and the installed
+  `EPSON ET-8550 L8180 Series Matte` ICC profile path. This independently
+  reproduces the application’s media-to-profile selection through the actual
+  NativeEngine resolver.
+- Nine focused tests passed: four NativeEngine static checks and five guarded
+  query-helper checks.
+
+### Evidence boundary
+
+- This handler is a useful dynamic source for Epson Print Layout’s media and
+  ICC choices. Its ID 12 still cannot be directly emitted as a q-setq byte:
+  the selected ESC/P-R driver applies a media dictionary before serialization.
+- No image was read, rendered, or printed. The only writes were request and
+  result JSON files below the ignored `artifacts/` directory.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_epl_native_bridge_analysis.py
+  tests/test_epl_capability_query.py`.
+- From the repository root, run `python3
+  ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/31-query-epl-settings.py
+  --operation media --media-id 12 --output-dir
+  artifacts/epl-media-query/review`, then inspect `media-settings.json`.
