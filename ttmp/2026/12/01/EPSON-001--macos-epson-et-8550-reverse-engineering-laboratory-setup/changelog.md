@@ -878,3 +878,7 @@ Make offline filter runner portable across Docker hosts and record PIC3 ink mapp
 ## 2026-12-01
 
 Add portable native IPP validation and submission with loopback integration coverage
+
+## 2026-12-01
+
+Verify x86_64 PIC3 Advanced BW ink mapping and document remaining ticket gap

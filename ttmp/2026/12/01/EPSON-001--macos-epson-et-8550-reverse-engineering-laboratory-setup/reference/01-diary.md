@@ -148,12 +148,15 @@ RelatedFiles:
       Note: copied-cache non-printing Advanced B&W capability query
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/41-analyze-epl-ink-mapping.py
       Note: static app color enum to PIC data mapping
+    - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/42-analyze-pic3-ink-mapping.py
+      Note: verify Intel PIC3 ink mapping
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7866,3 +7869,78 @@ The command is `ipptool -tv -L -T 30`, with `-f` only on Print-Job. Evidence
 contains `submission.json`, `validate-job.txt`, and, if attempted,
 `print-job.txt`. An exception after starting Print-Job is deliberately not
 classified as proof that no job exists on the destination.
+
+## Step 117: Verify the Intel PIC3 Advanced B&W ink mapping
+
+Print Layout's NativeEngine uses x86_64 on this machine. The earlier PIC3
+mapping came from the ARM64 slice, so I inspected the matching Intel slice and
+added a reproducible static check for its structure field and jump table.
+
+### Prompt Context
+
+See Step 114 for the Linux CLI objective and Step 115 for the user's question
+about where Advanced B&W processing happens. This step identifies another
+app-to-driver setting conversion; it does not determine image processing.
+
+### What I did
+
+- Disassembled the installed x86_64 PIC3 using LLVM objdump and located
+  `CPICDataInfo::SetDataInfo` and `CCacaoInkSetting::CreateSettingData`.
+- Added script 42 to verify the PIC input pointer, `Ink` item at offset
+  `0x2d0`, four-character identifier, jump table and written value.
+- Added tests with a small synthetic disassembly and deliberately changed
+  field, jump table, item-name and value cases.
+
+### Why
+
+Evidence from another CPU slice is weaker than the implementation used by
+the x86_64 Print Layout app. Resolving the actual jump table also avoids
+inferring the mapping merely from similar values in the PPD.
+
+### What worked
+
+Script 42 ran against the installed PIC3 and found `Ink=4` maps through
+`CCacaoInkSetting` to identifier `0x496e6b5f` (`Ink_`), value 3. The
+PIC_DATAINF reader associates `Ink` with offset `0x2d0`. Six focused tests
+passed, including rejection of altered evidence.
+
+### What didn't work
+
+No runtime PIC session or physical print was obtained. The active ET-8550
+plugin's use of this conversion, the resulting print ticket, the downstream
+`ColorID`, and the emitted `q-setb` command remain unverified.
+
+### What I learned
+
+Both inspected PIC3 CPU slices exhibit the same intermediate conversion,
+and the Intel data offset matches what the Intel NativeEngine wrapper writes.
+The PPD's `EPIJ_Ink_=3` label is consistent with this conversion but does not
+by itself establish the dynamic handoff to the PPD or printer.
+
+### What was tricky to build
+
+The Intel jump table contains signed 32-bit offsets relative to its base.
+The analyzer derives the RIP-relative base from the instruction length,
+indexes the fourth entry for input 4 minus one, sign-extends its value, and
+checks the instruction at the computed target.
+
+### What warrants a second pair of eyes
+
+Check that the active plugin invokes this class and that the identifier's
+meaning survives its next conversion into CUPS or macOS print settings.
+
+### What should be done in the future
+
+Trace the selected plugin and runtime setting handoff, then capture an actual
+Advanced B&W stream and compare controlled slider settings and raster data.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_pic3_ink_mapping.py tests/test_epl_ink_mapping.py -q`.
+On this Mac run `python3 ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/42-analyze-pic3-ink-mapping.py`.
+
+### Technical details
+
+In this PIC3 build the RIP-relative table base is `0x30fe8`; its index-3
+entry is `0xffffff3b` (-197), giving target `0x30f23`, which writes 3.
+These addresses are version-specific; the script derives them dynamically.

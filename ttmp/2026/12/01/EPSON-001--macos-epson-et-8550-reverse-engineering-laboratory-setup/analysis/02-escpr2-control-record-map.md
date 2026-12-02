@@ -552,8 +552,10 @@ item named `Ink`. The `CCacaoInkSetting::CreateSettingData` jump table maps
 input 4 to numeric identifier `0x496e6b5f` (the four characters `Ink_`) and
 value 3. This agrees with the installed PPD's `EPIJ_Ink_` choice 3, labeled
 Black and White Photo, but the actual selected plugin, ticket handoff and
-driver `ColorID` remain unverified. The app-side trace is x86_64 whereas this
-PIC3 observation is ARM64; equivalence of the PIC3 slices is not yet proven.
+driver `ColorID` remain unverified. Script `42-analyze-pic3-ink-mapping.py`
+now verifies the same offset, item name, and input-4-to-`Ink_`-3 conversion
+in the installed x86_64 PIC3 slice, matching the architecture of the app-side
+trace. This is static evidence for that class, not a live ET-8550 ticket.
 
 The installed `EPConvertManager` framework has one separate path that sets
 `ColorID` to 3: when `HalftoneIntent == 7` and the machine's Gestalt setting
