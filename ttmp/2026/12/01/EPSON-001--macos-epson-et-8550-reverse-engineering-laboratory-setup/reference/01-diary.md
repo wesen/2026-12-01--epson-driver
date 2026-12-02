@@ -11788,3 +11788,57 @@ Read `artifacts/density-chart/print-neutral/` in the binq worktree.
 ### Technical details
 
 Job 12 SHA-256 starts with `b023877c87ce008b`.
+
+## Step 168: Put Epson's driver back on the printer entry
+
+### Prompt Context
+
+**User prompt (verbatim):** "it still kind of doesn't show up even though I added the printer with I think epson's driver? You can probably do it / clean it up?"
+
+**Assistant interpretation:** Fix the printer entry.
+
+**Inferred user intent:** Print from Epson Print Layout.
+
+### What I did
+
+- Found that the new `EPSON_ET_8550_Series` entry used AirPrint.
+- Saved its setup, then changed only its driver with `lpadmin -p ... -m ...`.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The old working entry had the same address with Epson's driver.
+
+### What worked
+
+The entry now uses Epson's driver. The address and the other two entries are unchanged.
+No print job was sent.
+
+### What didn't work
+
+Print Layout has not been opened to check yet.
+
+### What I learned
+
+macOS can pick AirPrint even when Epson's driver is installed.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The Mac's default printer is now `EPSON_ET_8550_Series`. I did not set that.
+
+### What should be done in the future
+
+Check that Print Layout lists the printer. Decide whether to remove unused entries.
+
+### Code review instructions
+
+Run `lpoptions -p EPSON_ET_8550_Series`.
+
+### Technical details
+
+macOS warned that printer drivers will stop working in a future version of CUPS.
