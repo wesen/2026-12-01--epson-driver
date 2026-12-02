@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Rechecked outstanding job 2944 and fixed exact job-ID matching in the CUPS
+polling helper; see diary Step 102.
+
+## 2026-12-01
+
 Validated corrected native photo scaling through the offline Linux Epson
 filter and inspected the resulting brightness +10 quality record; see Step 101.
 

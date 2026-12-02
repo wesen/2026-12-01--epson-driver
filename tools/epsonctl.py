@@ -334,11 +334,12 @@ def wait_for_job(job_id: str, timeout_seconds: int) -> dict[str, object]:
         active = subprocess.run(["lpstat", "-W", "not-completed", "-o"], text=True, capture_output=True, check=False)
         if active.returncode != 0:
             return {"job_id": job_id, "status": "poll-error"}
-        if job_id not in active.stdout:
+        if not any(line.split() and line.split()[0] == job_id for line in active.stdout.splitlines()):
             completed = subprocess.run(["lpstat", "-W", "completed", "-o"], text=True, capture_output=True, check=False)
             if completed.returncode != 0:
                 return {"job_id": job_id, "status": "poll-error"}
-            return {"job_id": job_id, "status": "completed" if job_id in completed.stdout else "no-longer-active"}
+            found = any(line.split() and line.split()[0] == job_id for line in completed.stdout.splitlines())
+            return {"job_id": job_id, "status": "completed" if found else "no-longer-active"}
         if time.monotonic() >= deadline:
             return {"job_id": job_id, "status": "timeout"}
         time.sleep(1)

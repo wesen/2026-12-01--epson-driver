@@ -250,3 +250,12 @@ def test_job_poll_reports_errors_without_claiming_a_missing_job(monkeypatch):
     )
 
     assert epsonctl.wait_for_job("queue-42", 1) == {"job_id": "queue-42", "status": "poll-error"}
+
+
+def test_job_poll_does_not_confuse_a_job_id_prefix(monkeypatch):
+    responses = iter([
+        SimpleNamespace(returncode=0, stdout="queue-420 user 1 active\n", stderr=""),
+        SimpleNamespace(returncode=0, stdout="queue-420 user 1 done\n", stderr=""),
+    ])
+    monkeypatch.setattr(epsonctl.subprocess, "run", lambda *args, **kwargs: next(responses))
+    assert epsonctl.wait_for_job("queue-42", 1) == {"job_id": "queue-42", "status": "no-longer-active"}

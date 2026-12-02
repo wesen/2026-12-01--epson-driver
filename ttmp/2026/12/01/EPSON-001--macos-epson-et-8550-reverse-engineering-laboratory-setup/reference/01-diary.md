@@ -6829,3 +6829,62 @@ Inspect the ignored output with `uv run python tools/eplinux.py inspect-stream
 
 The raw filter input was 138,419,714 bytes including its two-byte marker;
 the filter container used no network. No printer job was sent.
+
+## Step 102: Recheck the outstanding printer job and fix job-ID matching
+
+### Prompt Context
+
+The goal includes actual printing. Step 101 generated an offline job; before
+considering physical work, this step checks the prior active job 2944.
+
+### What I did
+
+- Queried the existing AirPrint queue's unfinished jobs without submitting or
+  cancelling a job. CUPS still listed `EPSON_ET_8550_Series_2-2944`.
+- Changed the legacy CUPS polling helper to compare the first job-list field
+  exactly, rather than matching a job ID as a substring.
+- Added a regression case where job 420 must not be mistaken for job 42.
+
+### Why
+
+An outstanding job should not be duplicated, and substring matching could
+misreport the state of a different print job.
+
+### What worked
+
+The focused CUPS helper suite passed 17 tests, including the job-ID prefix
+case. The scoped read-only CUPS query confirmed job 2944 remains active.
+
+### What didn't work
+
+The initial sandboxed active-job query returned `Bad file descriptor`; the
+scoped query worked outside the sandbox. The physical outcome remains unknown.
+
+### What I learned
+
+CUPS still lists the original job as unfinished; this is not proof of a page
+being printed or a printer malfunction.
+
+### What was tricky to build
+
+The `lpstat` output can contain many job IDs sharing prefixes. Matching the
+first whitespace-separated field avoids accidental partial matches.
+
+### What warrants a second pair of eyes
+
+Inspect device and job state before any future physical submission, especially
+given the previously reported blinking and broken touchscreen.
+
+### What should be done in the future
+
+Establish the actual job outcome and Linux workflow without resubmitting job
+2944; continue independent protocol and color verification.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epsonctl.py -q`.
+
+### Technical details
+
+The query was `lpstat -W not-completed -o EPSON_ET_8550_Series_2`. No queue
+or printer state was changed.
