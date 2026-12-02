@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Verified native preparation converts an Adobe RGB tagged sample into sRGB;
+see diary Step 107 for the profile and color-fidelity limitations.
+
+## 2026-12-01
+
 Validated an ICC-tagged gradient with local cyan adjustment through the offline
 Linux Epson filter; see diary Step 106 and its explicit sRGB-only limitation.
 

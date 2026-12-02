@@ -7126,3 +7126,62 @@ inspect-stream --input artifacts/native-profile-validation/run-01/filter-output/
 
 The container was run with `--network none`. The generated RGB input was
 138,419,714 bytes, and the CLI reported `submission: not submitted`.
+
+## Step 107: Verify Adobe RGB source conversion
+
+### Prompt Context
+
+The user asked how close the Linux CLI will be to Epson Print Layout in
+functionality and quality. Step 106 exercised an sRGB-tagged source; this step
+tests the native input path with a non-sRGB source profile.
+
+### What I did
+
+- Located the installed Apple Adobe RGB 1998 ICC profile.
+- Created an ignored one-pixel tagged RGB fixture and ran native preparation.
+- Added a regression test that runs when that reference profile is installed.
+
+### Why
+
+An sRGB-to-sRGB round trip cannot demonstrate that the source profile changes
+pixel values; Adobe RGB is relevant to the recovered Print Layout controls.
+
+### What worked
+
+The tagged (160,80,40) pixel became (182,79,32) in the assumed sRGB working
+space. Eight focused native image/CLI tests passed on this Mac.
+
+### What didn't work
+
+This test uses a locally installed profile and skips on hosts without it. It
+does not prove that the Linux driver expects sRGB or that Print Layout and a
+physical print produce the same color.
+
+### What I learned
+
+The native preparation path actually applies a nontrivial embedded-profile
+conversion before serializing raw pixels, rather than only preserving metadata.
+
+### What was tricky to build
+
+The expected result is tied to the installed reference profile and current
+LittleCMS behavior; it is not an Epson golden-output fixture.
+
+### What warrants a second pair of eyes
+
+Compare an Adobe RGB photograph with Epson Print Layout and physical output,
+including the driver input color-space assumptions.
+
+### What should be done in the future
+
+Create redistributable, portable ICC fixtures and verify complete Linux color
+management, APF, Advanced B&W and printer-specific controls against Epson.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tests/test_epson_native.py -q`.
+
+### Technical details
+
+The fixture uses `/System/Library/ColorSync/Profiles/AdobeRGB1998.icc`,
+Pillow ImageCms and the native path's sRGB destination profile. No print was sent.

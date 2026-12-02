@@ -45,3 +45,13 @@ def test_native_input_rejects_tagged_cmyk(tmp_path):
     Image.new("CMYK", (1, 1)).save(source, icc_profile=b"profile")
     with pytest.raises(ValueError, match="tagged CMYK"):
         module.render_filter_input(source, tmp_path / "filter.rgb", 1, 1)
+
+
+def test_native_input_converts_adobe_rgb_when_reference_profile_available(tmp_path):
+    profile_path = Path("/System/Library/ColorSync/Profiles/AdobeRGB1998.icc")
+    if not profile_path.is_file():
+        pytest.skip("Adobe RGB reference profile is not installed")
+    source, destination = tmp_path / "adobe.png", tmp_path / "filter.rgb"
+    Image.new("RGB", (1, 1), (160, 80, 40)).save(source, icc_profile=profile_path.read_bytes())
+    module.render_filter_input(source, destination, 1, 1)
+    assert destination.read_bytes()[2:] == bytes([182, 79, 32])
