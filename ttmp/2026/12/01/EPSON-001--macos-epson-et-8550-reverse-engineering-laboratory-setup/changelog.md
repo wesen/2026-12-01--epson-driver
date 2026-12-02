@@ -938,3 +938,7 @@ Add offline A4 and bordered 4x6 support; submit inset comparison chart
 ## 2026-12-02
 
 Record improved inset print; add fill, rotation and raster preview to native workflow
+
+## 2026-12-02
+
+Prepare isolated q-setq contrast physical comparison and check paper readiness

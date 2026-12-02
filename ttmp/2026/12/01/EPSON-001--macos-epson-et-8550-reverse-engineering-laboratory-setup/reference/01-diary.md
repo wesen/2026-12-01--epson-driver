@@ -9054,3 +9054,81 @@ The offline example used `--page-size T4X6FULL --media-type PMPHOTO_HIGH --input
 Evidence is at `artifacts/layout-options-validation/20261202-01/`; the
 container used `--network none`. The earlier physical job is documented under
 `artifacts/physical-photo-test/20261202-02/`.
+
+## Step 132: Prepare an isolated ESC/P-R2 contrast test
+
+The user asked to test the protocol controls and directed attention away from
+layout work. I prepared two real printer streams whose only byte difference
+is the recovered `q-setq` contrast control, and checked the printer's media
+state before using paper.
+
+### Prompt Context
+
+**User prompts (verbatim):** "ok, can we test the esc-pr stuff?" and
+"we'll get to layout stuff later and i think it's not directly related".
+
+### What I did
+
+- Stopped additional layout work and preserved the already completed work.
+- Inspected the A4 Epson Linux baseline and confirmed it contains no `p-setq`;
+  the native cyan patcher properly refuses to patch a missing record.
+- Selected `q-setq` contrast for an initial physical protocol comparison:
+  earlier independently generated filter streams established its field.
+- Copied the A4 baseline and patched only `--contrast 25`. Compared the full
+  36,463,085-byte jobs: exactly one byte differs, offset 130, from 0 to 25.
+- Performed A4 IPP Validate-Job without printing; attributes were accepted.
+  The printer reported idle, but media-ready identified the main tray as
+  Letter, whereas the user earlier reported A4 in the cassette.
+- Requested confirmation of paper and cassette before submitting either job.
+
+### Why
+
+A single-byte differential isolates a known native printer setting and avoids
+mistaking local image manipulation for a protocol control. The `p-setq` CMY
+layout alone does not establish a safe record insertion into a Linux job.
+
+### What worked
+
+The patch utility decoded the adjusted job as contrast 25, brightness and
+saturation zero, media ID 0, print quality 1, color plane 3. The two files
+are the same length with the described single differing byte. IPP validation
+succeeded but does not validate the stream or establish the loaded paper.
+
+### What didn't work
+
+The requested native CMY patch cannot operate on this Linux-generated job
+because it lacks `p-setq`. The paper report does not match the user's prior
+A4 description, and actual cassette identification remains to be confirmed.
+No comparison job has been submitted at this checkpoint.
+
+### What I learned
+
+The source maps `Lower` and `Cassette2` to the same paper-source enum. The
+printer can accept an A4 job ticket while advertising Letter as ready, so
+Validate-Job is insufficient to infer physical readiness.
+
+### What was tricky to build
+
+The physical comparison must preserve the exact raster, page geometry, media,
+source and all other settings; independently rebuilding the two streams could
+introduce unrelated differences. The existing baseline used Lower/cassette 2.
+
+### What warrants a second pair of eyes
+
+Check the user's cassette selection, final job results and observed contrast;
+printer interpretation or image content could make the difference subtle.
+
+### What should be done in the future
+
+Submit the two jobs once the physical cassette is confirmed, obtain physical
+feedback, then investigate `p-setq` insertion using the actual macOS driver.
+
+### Code review instructions
+
+Inspect `tools/escprctl.py` and the full-byte comparison under
+`artifacts/escpr-contrast-test/20261202-01/`. The A4 baseline was generated
+in `artifacts/a4-layout-validation/20261202-01/`.
+
+### Technical details
+
+`uv run python tools/escprctl.py patch --input neutral.escpr --output contrast-plus25.escpr --contrast 25` emitted one changed byte at offset 130; values are 0 and 25. The printer's `media-col-ready` snapshot is `artifacts/physical-photo-test/printer-state-before-cmy.txt`. The IPP response is in `artifacts/escpr-contrast-test/20261202-01/validate/`.
