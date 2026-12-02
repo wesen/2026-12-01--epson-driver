@@ -10473,3 +10473,77 @@ The 768-byte RGB ramp SHA-256 is
 `259cd3cf11cb96c8de4c267be1d0a42961b31fc5de5718727555edfecb3ed729`;
 the reference image RGB SHA-256 is
 `924dcbef836dbf035b8460058a1791428e66142d181b63adecc6ce6da97e40b4`.
+
+## Step 149: Prepare a coding-agent handoff and pause
+
+I wrote a current-state handoff in the docmgr ticket so another coding agent
+can resume the investigation without reconstructing the entire session. The
+user requested that the persistent goal be paused after this work is complete.
+
+### Prompt Context
+
+The user asked: “ok write up a handoff document that shows everything that
+you've been doing, which files are relevant, what the next steps are, what
+your findings are so i can hand it off to another coding agent.” They then
+added: “pause the goal when done”.
+
+### What I did
+
+- Created `reference/02-coding-agent-handoff-epson-linux-cli-and-protocol-investigation.md`
+  with docmgr and related the main CLI, native job workflow, protocol parser,
+  and diary using `docmgr doc relate`.
+- Summarized the user's Linux/EPL objective; current physical printer and
+  cancellation observations; actual versus hypothetical protocol findings;
+  component/file map; setup and validation; and prioritized future work.
+- Identified the old top-level progress documents as historical, the vault
+  reports as local commits, and generated artifacts as ignored local evidence.
+
+### Why
+
+The project spans a large diary, several host-specific tools, and multiple
+levels of evidence. An incoming agent needs an accurate starting point and
+must not mistake static decoding, partial prints, or IPP acceptance for proven
+EPL or printer equivalence.
+
+### What worked
+
+The handoff points to the primary evidence and describes the last canceled
+job, current implementation boundaries, and next experiments. The preceding
+ABW change was committed as `5daba44` after 230 tests passed.
+
+### What didn't work
+
+The native Letter contrast comparison remains incomplete, its slow behavior
+has no established root cause, and ignored local artifacts do not travel with
+the repository. The handoff states those limitations explicitly.
+
+### What I learned
+
+Earlier status summaries predate major subsequent work; the chronological
+diary and current code must take precedence over their old status claims.
+
+### What was tricky to build
+
+The record distinguishes physically observed output from printer status,
+local oracle results, Linux filter byte differentials, and static Mac driver
+evidence. These support different conclusions.
+
+### What warrants a second pair of eyes
+
+An incoming agent should inspect current printer state, dependencies and
+source before acting; device state and ignored artifacts can change.
+
+### What should be done in the future
+
+Honor the requested pause; resume the prioritized investigation only when the
+user directs it. The handoff lists proposed experiments rather than treating
+them as already completed.
+
+### Code review instructions
+
+Read the handoff alongside the linked diary and protocol guides; verify its
+paths and run `docmgr doctor --ticket EPSON-001 --stale-after 30`.
+
+### Technical details
+
+Handoff source: `reference/02-coding-agent-handoff-epson-linux-cli-and-protocol-investigation.md`.

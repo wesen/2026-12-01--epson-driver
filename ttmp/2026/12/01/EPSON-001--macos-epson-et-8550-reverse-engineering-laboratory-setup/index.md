@@ -21,7 +21,14 @@ WhenToUse: ""
 
 ## Overview
 
-Repository and observation tools are initialized. Native Epson and AirPrint paths are inventoried; live IPP capability query passed. Loopback mitmproxy/CUPS raw capture is verified; native capture remains blocked by a standalone pdftopdf2 crash and stalled CUPS/Preview jobs. See [setup findings](analysis/01-setup-inventory-and-experiment-roadmap.md) and [diary](reference/01-diary.md).
+The portable Linux-oriented CLI, ESC/P-R2 research tools, and observation
+infrastructure are under active development. Epson Linux-filter-generated
+streams have produced physical color output; a complete authentic macOS
+vendor-driver job remains uncaptured. The most recent Letter native test was
+canceled after extremely slow progress. See the [coding-agent handoff](reference/02-coding-agent-handoff-epson-linux-cli-and-protocol-investigation.md)
+for current findings and the [diary](reference/01-diary.md) for evidence and
+the full chronological record. Earlier [setup findings](analysis/01-setup-inventory-and-experiment-roadmap.md)
+are historical.
 
 ## Key Links
 
