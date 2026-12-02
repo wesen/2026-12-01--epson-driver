@@ -19,6 +19,23 @@ def calls(disassembly: str, symbol: str) -> list[int]:
     return [int(value, 16) for value in re.findall(r'ldr\s+x8, \[x8, #0x([0-9a-f]+)\]\s*\n(?:.*\n){0,2}?.*blr\s+x8', match.group(1))]
 
 
+def abw_guard(disassembly: str) -> dict[str, object]:
+    symbol = '__ZN31CConsumerESCPRLv1CommandManager22SendABWPSettingCommandEv'
+    match = re.search(r'^' + re.escape(symbol) + r':\n(.*?)(?=^__\S+:\n|\Z)', disassembly, re.M | re.S)
+    if not match:
+        raise ValueError('missing Advanced B&W sender')
+    body = match.group(1)
+    required = ('@"ColorID"', 'cmp\tw8, #0x3', 'b.ne',
+                '__ZN17CESCPRABWPSetting12OnInitialize', '__ZN10CIOManager11SendCommand')
+    if any(part not in body for part in required):
+        raise ValueError('incomplete Advanced B&W guard evidence')
+    compare = re.search(r'cmp\s+w8, #0x3\s*\n\s*([0-9a-f]+):[^\n]*b\.ne\s+0x([0-9a-f]+)', body)
+    send = re.search(r'^\s*([0-9a-f]+):[^\n]*bl\s+__ZN10CIOManager11SendCommand', body, re.M)
+    if not compare or not send or int(compare.group(2), 16) <= int(send.group(1), 16):
+        raise ValueError('Advanced B&W mismatch branch does not skip send')
+    return {'setting': 'ColorID', 'required_value': 3, 'mismatch_skips_send': True}
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix='epson-command-order-') as tmp:
         thin = Path(tmp) / 'ESCPLib'
@@ -54,8 +71,8 @@ def main() -> None:
             raise ValueError('B&W sender missing from job sequence')
         if not any('SendPageQualityCommand' in row['target'] for row in result['page']):
             raise ValueError('page quality sender missing from page sequence')
-        print(json.dumps({'vtable': hex(vtable), 'virtual_calls': result,
-                          'limitation': 'static dispatch order only; sender conditions and wire output require separate verification'}, indent=2))
+        print(json.dumps({'vtable': hex(vtable), 'virtual_calls': result, 'abw_guard': abw_guard(dis),
+                          'limitation': 'static dispatch and ABW guard only; UI mapping and wire output require separate verification'}, indent=2))
 
 
 if __name__ == '__main__':

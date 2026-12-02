@@ -524,6 +524,9 @@ calls page start, page quality, page image processing, page number, and
 thumbnail in that order. Script `38-analyze-command-order.py` reconstructs
 the indirect calls. Sender invocation does not prove a command is emitted:
 conditions, defaults, and complete real-job bytes remain to be observed.
+The inherited `SendABWPSettingCommand` reads internal `ColorID` and initializes
+and sends the ABW command only when `ColorID == 3`. This driver-internal guard
+does not establish how a Print Layout UI selection maps to that value.
 
 The selected ET-8550 Lv5 command manager derives from
 `CConsumerESCPRLv1CommandManager`, which owns the ABW sender. The installed

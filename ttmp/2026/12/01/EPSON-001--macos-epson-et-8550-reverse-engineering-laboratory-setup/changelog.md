@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Recovered the macOS Advanced B&W sender's internal ColorID=3 guard and added a
+static verifier; see diary Step 111.
+
+## 2026-12-01
+
 Resolved macOS ET-8550 job/page virtual dispatch order, including B&W and page
 quality senders; see diary Step 110 and script 38.
 

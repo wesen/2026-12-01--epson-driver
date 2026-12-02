@@ -7377,3 +7377,60 @@ run pytest tests/test_macos_command_order.py -q`.
 Script 38 extracts the ARM64 slice into a temporary directory, reads the
 `__DATA_CONST,__const` vtable and disassembly, and resolves indirect call
 slots. It never runs the Epson library or contacts the printer.
+
+## Step 111: Recover the Advanced B&W sender guard
+
+### Prompt Context
+
+The Linux CLI needs the Mac's native controls. Step 110 recovered dispatch
+order; this step determines when the B&W sender actually sends its command.
+
+### What I did
+
+- Inspected the ARM64 `SendABWPSettingCommand` routine and extended script 38
+  to check its guard and branch target; added a synthetic-disassembly test.
+- Updated the control map with the internal guard and its limits.
+
+### Why
+
+The initialization call sequence alone does not prove that a job emits a
+B&W record. The actual sender's condition narrows the required context.
+
+### What worked
+
+The installed driver reads `ColorID`, compares it with 3, initializes the B&W
+setting and calls `SendCommand` only for equality. Two focused tests passed,
+and the static analyzer verified the installed driver.
+
+### What didn't work
+
+The Print Layout UI-to-internal `ColorID` mapping and complete runtime command
+stream remain unverified. This is not evidence of printer-side behavior.
+
+### What I learned
+
+The sender's non-equality branch skips command transmission entirely.
+
+### What was tricky to build
+
+The analyzer checks that the mismatch branch target lies beyond the send,
+not merely that both instructions occur in the same function.
+
+### What warrants a second pair of eyes
+
+Confirm the UI mapping and the guard against a captured macOS job.
+
+### What should be done in the future
+
+Trace ColorID propagation, capture the complete native command sequence and
+verify physical output before implementing Linux B&W command generation.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_macos_command_order.py -q`
+and run script 38 on the reference Mac.
+
+### Technical details
+
+The sender calls `CSettingManager::GetData` for `ColorID`, compares it to 3,
+and branches beyond `CIOManager::SendCommand` on inequality.
