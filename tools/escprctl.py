@@ -20,9 +20,16 @@ QUALITY_HEADER = b"\x1bq\x09\x00\x00\x00setq"
 QUALITY_LENGTH = 9
 PAGE_QUALITY_HEADER = b"\x1bp\x0c\x00\x00\x00setq"
 PAGE_QUALITY_LENGTH = 12
+ABWP_HEADER = b"\x1bq\x24\x00\x00\x00setb"
+ABWP_LENGTH = 36
 ADJUSTMENT_OFFSETS = {"brightness": 3, "contrast": 4, "saturation": 5}
 PAGE_ADJUSTMENT_OFFSETS = {"brightness": 6, "contrast": 7, "saturation": 8}
 CMY_OFFSETS = {"cyan": 9, "magenta": 10, "yellow": 11}
+ABWP_OFFSETS = {
+    "circle_x": 0, "circle_y": 4, "gamma": 8, "brightness": 12,
+    "contrast": 16, "shadow_tonality": 20, "highlight_tonality": 24,
+    "max_optical_density": 28, "highlight_point_shift": 32,
+}
 
 
 @dataclass(frozen=True)
@@ -58,8 +65,28 @@ class PageQualityRecord:
     b_adjustment: int
 
 
+@dataclass(frozen=True)
+class ABWPRecord:
+    """The selected macOS serializer's `ESC q ... setb` control frame."""
+
+    offset: int
+    circle_x: int
+    circle_y: int
+    gamma: int
+    brightness: int
+    contrast: int
+    shadow_tonality: int
+    highlight_tonality: int
+    max_optical_density: int
+    highlight_point_shift: int
+
+
 def signed_byte(value: int) -> int:
     return value - 256 if value >= 128 else value
+
+
+def signed_u32(value: bytes) -> int:
+    return int.from_bytes(value, "big", signed=True)
 
 
 def quality_record(data: bytes) -> QualityRecord:
@@ -111,6 +138,31 @@ def page_quality_records(data: bytes) -> list[PageQualityRecord]:
             b_adjustment=payload[11],
         ))
         offset = data.find(PAGE_QUALITY_HEADER, offset + 1)
+    return records
+
+
+def abwp_records(data: bytes) -> list[ABWPRecord]:
+    """Decode complete `q-setb` records from the installed macOS serializer."""
+    records: list[ABWPRecord] = []
+    offset = data.find(ABWP_HEADER)
+    while offset >= 0:
+        payload_offset = offset + len(ABWP_HEADER)
+        payload = data[payload_offset:payload_offset + ABWP_LENGTH]
+        if len(payload) != ABWP_LENGTH:
+            raise ValueError(f"truncated q-setb payload at offset {offset}")
+        records.append(ABWPRecord(
+            offset=offset,
+            circle_x=signed_u32(payload[0:4]),
+            circle_y=signed_u32(payload[4:8]),
+            gamma=int.from_bytes(payload[8:12], "big"),
+            brightness=signed_u32(payload[12:16]),
+            contrast=signed_u32(payload[16:20]),
+            shadow_tonality=signed_u32(payload[20:24]),
+            highlight_tonality=signed_u32(payload[24:28]),
+            max_optical_density=signed_u32(payload[28:32]),
+            highlight_point_shift=int.from_bytes(payload[32:36], "big"),
+        ))
+        offset = data.find(ABWP_HEADER, offset + 1)
     return records
 
 
@@ -173,6 +225,41 @@ def patch_page_quality(data: bytes, *, brightness: int | None = None,
     return bytes(output)
 
 
+def bounded_i32(value: int, name: str) -> int:
+    if not -(2 ** 31) <= value < 2 ** 31:
+        raise ValueError(f"{name} must be a signed 32-bit value")
+    return value
+
+
+def patch_abwp(data: bytes, *, shadow_tonality: int | None = None,
+               highlight_tonality: int | None = None,
+               max_optical_density: int | None = None) -> bytes:
+    """Patch raw signed ABW tonal fields in every complete `q-setb` record.
+
+    Epson's selected-family `CESCPRABWPSetting` class writes these direct
+    signed 32-bit values at payload offsets 20, 24, and 28. Callers use raw
+    field values because the PPD-to-ABWP conversion path has not yet been
+    captured; this avoids asserting an unobserved slider transform.
+    """
+    requested = {
+        "shadow_tonality": shadow_tonality,
+        "highlight_tonality": highlight_tonality,
+        "max_optical_density": max_optical_density,
+    }
+    if all(value is None for value in requested.values()):
+        raise ValueError("at least one q-setb adjustment is required")
+    records = abwp_records(data)
+    if not records:
+        raise ValueError("macOS q-setb record not found")
+    output = bytearray(data)
+    for record in records:
+        payload_offset = record.offset + len(ABWP_HEADER)
+        for name, value in requested.items():
+            if value is not None:
+                output[payload_offset + ABWP_OFFSETS[name]:payload_offset + ABWP_OFFSETS[name] + 4] = bounded_i32(value, name).to_bytes(4, "big", signed=True)
+    return bytes(output)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="complete ESC/P-R2 stream to inspect")
@@ -186,7 +273,10 @@ def main() -> int:
     parser.add_argument("--cyan", type=int, help="macOS p-setq cyan slider (-25..25)")
     parser.add_argument("--magenta", type=int, help="macOS p-setq magenta slider (-25..25)")
     parser.add_argument("--yellow", type=int, help="macOS p-setq yellow slider (-25..25)")
-    parser.add_argument("command", choices=("inspect", "inspect-page", "patch"))
+    parser.add_argument("--abw-shadow-tonality", type=int, help="raw signed q-setb shadow-tonality field")
+    parser.add_argument("--abw-highlight-tonality", type=int, help="raw signed q-setb highlight-tonality field")
+    parser.add_argument("--abw-max-optical-density", type=int, help="raw signed q-setb max-optical-density field")
+    parser.add_argument("command", choices=("inspect", "inspect-page", "inspect-abwp", "patch"))
     args = parser.parse_args()
     data = args.input.read_bytes()
     if args.command == "inspect":
@@ -194,6 +284,9 @@ def main() -> int:
         return 0
     if args.command == "inspect-page":
         print(json.dumps([asdict(record) for record in page_quality_records(data)], sort_keys=True))
+        return 0
+    if args.command == "inspect-abwp":
+        print(json.dumps([asdict(record) for record in abwp_records(data)], sort_keys=True))
         return 0
     if args.output is None:
         parser.error("patch requires --output")
@@ -203,8 +296,12 @@ def main() -> int:
             args.page_brightness, args.page_contrast, args.page_saturation,
             args.cyan, args.magenta, args.yellow,
         ))
-        if not has_quality and not has_page_quality:
-            raise ValueError("at least one q-setq or p-setq adjustment is required")
+        has_abwp = any(value is not None for value in (
+            args.abw_shadow_tonality, args.abw_highlight_tonality,
+            args.abw_max_optical_density,
+        ))
+        if not has_quality and not has_page_quality and not has_abwp:
+            raise ValueError("at least one q-setq, p-setq, or q-setb adjustment is required")
         output = data
         if has_quality:
             output = patch_quality(output, brightness=args.brightness, contrast=args.contrast, saturation=args.saturation)
@@ -213,6 +310,12 @@ def main() -> int:
                 output, brightness=args.page_brightness, contrast=args.page_contrast,
                 saturation=args.page_saturation, cyan=args.cyan, magenta=args.magenta,
                 yellow=args.yellow,
+            )
+        if has_abwp:
+            output = patch_abwp(
+                output, shadow_tonality=args.abw_shadow_tonality,
+                highlight_tonality=args.abw_highlight_tonality,
+                max_optical_density=args.abw_max_optical_density,
             )
     except ValueError as exc:
         parser.error(str(exc))
@@ -223,6 +326,8 @@ def main() -> int:
         result["quality"] = asdict(quality_record(output))
     if has_page_quality:
         result["page_quality"] = [asdict(record) for record in page_quality_records(output)]
+    if has_abwp:
+        result["abwp"] = [asdict(record) for record in abwp_records(output)]
     print(json.dumps(result, sort_keys=True))
     return 0
 

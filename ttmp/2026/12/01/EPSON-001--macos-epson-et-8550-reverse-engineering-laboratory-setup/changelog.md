@@ -374,3 +374,14 @@ Recover all six macOS page-quality slider encodings
 - reference/01-diary.md — Step 47 serializer proof
 - tests/test_escprctl.py — all six manual controls
 - tools/escprctl.py — offline p-setq patcher
+
+## 2026-12-01
+
+Recover native Advanced Black and White control frame
+
+### Related Files
+
+- analysis/02-escpr2-control-record-map.md — corrected setb layout
+- reference/01-diary.md — Step 48 ABW trace
+- tests/test_escprctl.py — ABW serializer layout coverage
+- tools/escprctl.py — q-setb inspection and raw patching

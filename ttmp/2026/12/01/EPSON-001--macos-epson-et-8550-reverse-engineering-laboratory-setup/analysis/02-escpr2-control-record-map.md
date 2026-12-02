@@ -100,9 +100,9 @@ For example, an observed page-quality record starts `1b 70 0c 00 00 00 73 65
 | Cyan (`EPIJ_Cyan`) | `p-setq.R_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
 | Magenta (`EPIJ_Mage`) | `p-setq.G_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
 | Yellow (`EPIJ_Yell`) | `p-setq.B_Adjustment` | Selected ET-8550 `CESCPRPageQuality::SetColorOption` | Static driver mapping confirmed: `(-slider) mod 256` |
-| Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` candidate | Installed ticket schema; third-party field-name hypothesis | One-byte ticket field, declared base `-25`; wire record and encoding unverified |
-| Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` candidate | Installed ticket schema; third-party field-name hypothesis | One-byte ticket field, declared base `-25`; wire record and encoding unverified |
-| Maximum optical density | `q-setb.MaxOpticalDensity` | same | Field known; encoding and scale unverified |
+| Shadows (`EPIJ_ShTo`) | `q-setb.ShadowTonality` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 20; PPD-to-ABWP conversion still unobserved |
+| Highlights (`EPIJ_HiTo`) | `q-setb.HighlightTonality` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 24; PPD-to-ABWP conversion still unobserved |
+| Maximum optical density (`EPIJ_MxOD`) | `q-setb.MaxOpticalDensity` | Selected-family `CESCPRABWPSetting`; ticket schema | Static serializer writes raw signed `i32` at payload 28; PPD-to-ABWP conversion still unobserved |
 | Gamma/LUT/color matching | `p-setq.GammaCorrect`, `p-setq.LUT` | `EscprCommandPSetq` | Field known; enum values unverified |
 | Media and quality | `q-setq.MediaTypeID`, `q-setq.PrintQuality` | `EscprCommandQSetq`; Linux ET-8550 PPD | Record fields known; ET-8550 IDs need capture |
 | Color/mono and color plane | `p-setq.ColorMono`, `p-setq.ColorPlane`; `q-setq.ColorMono`, `q-setq.ColorPlane` | decoder fields | Values need capture |
@@ -222,8 +222,24 @@ MonoBrightness:u32be
 ShadowTonality:u32be
 HighlightTonality:u32be
 MaxOpticalDensity:u32be
-HighlightPoint:u64be
+HighlightPoint:u32be
 ```
+
+### Advanced Black and White serializer trace
+
+The selected ET-8550 Lv5 command manager derives from
+`CConsumerESCPRLv1CommandManager`, which owns the ABW sender. The installed
+`CESCPRABWPSetting::InitializeClass` constructs a 46-byte command:
+`ESC q 24 00 00 00 setb` plus a 36-byte payload. Its setter methods place
+signed 32-bit shadow tonality, highlight tonality, and maximum optical density
+at absolute offsets 30, 34, and 38—payload offsets 20, 24, and 28.
+
+`tools/escprctl.py inspect-abwp` decodes this frame and its `patch` mode can
+change the three raw signed fields with `--abw-shadow-tonality`,
+`--abw-highlight-tonality`, and `--abw-max-optical-density`. These are
+intentionally raw names: the installed schema proves the corresponding PPD
+sliders but the private conversion from `EPIJ_ShTo`, `EPIJ_HiTo`, and
+`EPIJ_MxOD` to `ABWP*` settings has not yet been captured.
 
 ## Offline native differential capture
 

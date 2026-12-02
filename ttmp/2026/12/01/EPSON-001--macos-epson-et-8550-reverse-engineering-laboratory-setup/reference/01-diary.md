@@ -3623,3 +3623,44 @@ instruction.
 - Create or inspect a complete local p-setq fixture, then run
   `tools/escprctl.py patch --page-brightness 25 --page-contrast=-25
   --cyan 25 --magenta=-25`; inspect page payload offsets 6–11.
+
+## Step 48: Recover the Advanced Black and White control frame
+
+Recovered the selected-family serializer for shadows, highlights, and maximum
+optical density directly from Epson's installed macOS binary.
+
+### What I did
+
+- Located `CESCPRABWPSetting` and verified the ET-8550's selected Lv5 manager
+  derives from the Lv1 manager that owns its sender.
+- Disassembled `InitializeClass`: it creates `ESC q 24 00 00 00 setb`, with a
+  36-byte payload.
+- Traced the named setters: `ABWPShadowTonality` writes signed parameter 30,
+  `ABWPHighlightTonality` writes parameter 34, and
+  `ABWPMaxOpticalDensity` writes parameter 38. Those are payload offsets 20,
+  24, and 28.
+- Added `inspect-abwp` and raw signed-field patching to `escprctl`, with tests
+  for decoding, byte-local mutation, truncation, missing records, and range
+  rejection.
+
+### What worked
+
+- A synthetic `q-setb` fixture decoded all nine static fields and preserved
+  unselected values while patching shadow/highlight/density values.
+- This corrects the retained third-party layout hypothesis: the actual
+  HighlightPoint field is an unsigned 32-bit value, not a 64-bit value.
+
+### What remains unproven
+
+- The direct serializer proves raw `ABWP*` fields, while the public Epson PPD
+  exposes `EPIJ_ShTo`, `EPIJ_HiTo`, and `EPIJ_MxOD`. Their private conversion
+  has not yet been captured, so the CLI uses raw ABWP flags rather than
+  presenting an unverified slider transform.
+- No macOS native stream has been captured and no physical job was submitted.
+
+### Code review instructions
+
+- Run `uv run pytest tests/test_escprctl.py`.
+- Create a complete local `ESC q ... setb` record, then run
+  `tools/escprctl.py inspect-abwp` and patch a raw signed tonal field; verify
+  only payload bytes 20–31 change for the three supported fields.

@@ -95,3 +95,30 @@ def test_patch_page_quality_rejects_missing_record_and_out_of_range_slider():
         escprctl.patch_page_quality(b"no frame", cyan=0)
     with pytest.raises(ValueError, match="between -25 and 25"):
         escprctl.patch_page_quality(escprctl.PAGE_QUALITY_HEADER + b"\0" * 12, brightness=26)
+
+
+def test_abwp_records_and_patching_use_selected_serializer_layout():
+    payload = (
+        (-10).to_bytes(4, "big", signed=True) + 20 .to_bytes(4, "big", signed=True)
+        + (220).to_bytes(4, "big") + (-5).to_bytes(4, "big", signed=True)
+        + (6).to_bytes(4, "big", signed=True) + (-7).to_bytes(4, "big", signed=True)
+        + (8).to_bytes(4, "big", signed=True) + (-9).to_bytes(4, "big", signed=True)
+        + (2).to_bytes(4, "big")
+    )
+    source = b"x" + escprctl.ABWP_HEADER + payload + b"y"
+    record = escprctl.abwp_records(source)[0]
+    assert (record.circle_x, record.circle_y, record.gamma, record.shadow_tonality,
+            record.highlight_tonality, record.max_optical_density) == (-10, 20, 220, -7, 8, -9)
+    patched = escprctl.patch_abwp(source, shadow_tonality=25, highlight_tonality=-25, max_optical_density=50)
+    result = escprctl.abwp_records(patched)[0]
+    assert (result.shadow_tonality, result.highlight_tonality, result.max_optical_density) == (25, -25, 50)
+    assert result.circle_x == -10 and result.gamma == 220
+
+
+def test_abwp_rejects_missing_truncated_and_out_of_range_records():
+    with pytest.raises(ValueError, match="q-setb record not found"):
+        escprctl.patch_abwp(b"no frame", shadow_tonality=0)
+    with pytest.raises(ValueError, match="truncated q-setb"):
+        escprctl.abwp_records(escprctl.ABWP_HEADER + b"\0" * 35)
+    with pytest.raises(ValueError, match="signed 32-bit"):
+        escprctl.patch_abwp(escprctl.ABWP_HEADER + b"\0" * 36, shadow_tonality=2 ** 31)
