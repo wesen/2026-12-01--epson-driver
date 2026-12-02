@@ -28,6 +28,7 @@ MEDIA_SETTER = "__ZN25CPICPrinterSettingWrapper25SetMediaParamToPICDataInfERKN4E
 INK_SETTER = "__ZN25CPICPrinterSettingWrapper23SetInkParamToPICDataInfERKN4EPPI25CurrentPrinterSettingInfoEP11PIC_DATAINF"
 MEDIA_QUERY = "__ZN12PrintSetting13GetMediaParamER13JsonParameter"
 GRAYSCALE_QUERY = "__ZN11ColorChange19GetAppliedGrayScaleER13JsonParameter"
+VIBRANT_QUERY = "__ZN11ColorChange22GetAppliedVibrantColorER13JsonParameter"
 
 
 def function_body(disassembly: str, symbol: str) -> str:
@@ -125,6 +126,30 @@ def grayscale_query_evidence(disassembly: str) -> dict[str, object]:
     }
 
 
+def vibrant_query_evidence(disassembly: str) -> dict[str, object]:
+    """Verify the pure color-list Vibrant query avoids image/page handling."""
+    query = function_body(disassembly, VIBRANT_QUERY)
+    required = (
+        'literal pool for: "JKEY_SRGB_MATCHING"',
+        'literal pool for: "JKEY_CONVERT_SRC_COLOR_LIST"',
+        'literal pool for: "JKEY_CONVERT_DST_COLOR_INFO"',
+        "__ZN17ColorMatchManager23CreateColorMatchedImage",
+        "__ZN13JsonParameter13SetJSONObject",
+    )
+    missing = [item for item in required if item not in query]
+    if missing:
+        raise ValueError(f"incomplete NativeEngine vibrant query evidence: {missing!r}")
+    forbidden = ("PrintPage", "WriteDstRawImageToFile", "JKEY_ORIGINAL_IMAGE_PATH")
+    present = [item for item in forbidden if item in query]
+    if present:
+        raise ValueError(f"vibrant query unexpectedly references: {present!r}")
+    return {
+        "accepts_packed_rgb_list": True,
+        "uses_app_color_match_manager": True,
+        "image_and_print_references_absent": True,
+    }
+
+
 def disassemble_x86_64(engine: Path, objdump: str) -> str:
     if not engine.is_file():
         raise ValueError(f"Epson Print Layout NativeEngine is unavailable: {engine}")
@@ -151,6 +176,7 @@ def main() -> int:
         fields = bridge_evidence(disassembly)
         media_query = media_query_evidence(disassembly)
         grayscale_query = grayscale_query_evidence(disassembly)
+        vibrant_query = vibrant_query_evidence(disassembly)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({
@@ -159,6 +185,7 @@ def main() -> int:
         "bridge": fields,
         "media_query": media_query,
         "grayscale_query": grayscale_query,
+        "vibrant_query": vibrant_query,
         "evidence_level": "static Epson Print Layout NativeEngine analysis",
         "limitation": "PIC data fields are not ESC/P-R records; numeric value mapping still requires a trace or capture.",
     }, indent=2, sort_keys=True))

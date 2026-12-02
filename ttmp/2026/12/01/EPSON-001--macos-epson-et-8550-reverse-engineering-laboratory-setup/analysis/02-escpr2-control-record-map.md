@@ -346,6 +346,13 @@ grayscale weights 28, 150, and 76 for blue, green, and red respectively.
 CLI. It is evidence for a pre-driver image transformation, not an ESC/P-R
 setting and not a claim that every Print Layout color mode works this way.
 
+The same CLI now exposes the pure `GetAppliedVibrantColor` handler. Its body
+uses Print Layout's `ColorMatchManager`, takes a packed RGB list plus an
+explicit `JKEY_SRGB_MATCHING=false` flag, and has no image-path, image-write,
+or `PrintPage` reference. A live palette probe produced blue→`#0000F5`,
+green→`#75FB4C`, and red→`#EA3323`. This is the application’s actual Vibrant
+Color pre-driver transform, with the same boundary as grayscale.
+
 ### `q-setb` — Advanced Black and White / tone settings, 36 parameter bytes
 
 ```text

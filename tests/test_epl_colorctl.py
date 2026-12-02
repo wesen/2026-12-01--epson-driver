@@ -19,12 +19,18 @@ def test_rgb_parser_and_request_use_packed_rgb_values():
     assert colorctl.parse_rgb("#FF0000") == 0xFF0000
     assert colorctl.parse_rgb("00ff1c") == 0x00FF1C
     assert colorctl.packed_hex(0x4C4C4C) == "#4C4C4C"
-    request = colorctl.request_for([0xFF0000, 0x00FF00])
+    request = colorctl.request_for([0xFF0000, 0x00FF00], "grayscale")
     assert request == {"JKEY_CONVERT_SRC_COLOR_LIST": [
         {"JKEY_CONVERT_SRC_COLOR": 0xFF0000}, {"JKEY_CONVERT_SRC_COLOR": 0x00FF00},
     ]}
-    assert colorctl.stdin_for(request).decode().startswith("GetAppliedGrayScale,")
-    assert "PrintPage" not in colorctl.stdin_for(request).decode()
+    assert colorctl.stdin_for("grayscale", request).decode().startswith("GetAppliedGrayScale,")
+    assert "PrintPage" not in colorctl.stdin_for("grayscale", request).decode()
+
+
+def test_vibrant_request_explicitly_uses_app_default_srgb_switch():
+    request = colorctl.request_for([0xFF0000], "vibrant")
+    assert request["JKEY_SRGB_MATCHING"] is False
+    assert colorctl.stdin_for("vibrant", request).decode().startswith("GetAppliedVibrantColor,")
 
 
 @pytest.mark.parametrize("value", ["", "ABC", "ABCDEG", "1234567"])

@@ -131,3 +131,19 @@ next:
 '''
     with pytest.raises(ValueError, match="WriteDstRawImageToFile"):
         analysis.grayscale_query_evidence(disassembly)
+
+
+def test_vibrant_query_evidence_checks_color_match_path():
+    disassembly = f'''{analysis.VIBRANT_QUERY}:
+ literal pool for: "JKEY_SRGB_MATCHING"
+ literal pool for: "JKEY_CONVERT_SRC_COLOR_LIST"
+ literal pool for: "JKEY_CONVERT_DST_COLOR_INFO"
+ __ZN17ColorMatchManager23CreateColorMatchedImage
+ __ZN13JsonParameter13SetJSONObject
+next:
+'''
+    assert analysis.vibrant_query_evidence(disassembly) == {
+        "accepts_packed_rgb_list": True,
+        "uses_app_color_match_manager": True,
+        "image_and_print_references_absent": True,
+    }

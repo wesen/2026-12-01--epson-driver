@@ -4135,3 +4135,21 @@ without a page, driver ticket, or printer job.
   tests/test_epl_colorctl.py`.
 - Run `python3 tools/epl_colorctl.py 000000 0000FF 00FF00 FF0000 FFFFFF` and
   compare the returned packed RGB colors with the values above.
+
+## Step 64: Expose Print Layout's pure Vibrant Color transform as a CLI
+
+- Located `ColorChange::GetAppliedVibrantColor`, a public NativeEngine handler
+  that takes the same packed-RGB JSON list as grayscale and returns a packed
+  RGB map. Unlike grayscale, it invokes Print Layout's `ColorMatchManager`.
+- Static analysis verifies the `JKEY_SRGB_MATCHING` switch, source and output
+  keys, ColorMatchManager call, and absence of an image path, image write, or
+  `PrintPage` reference.
+- A no-file palette query with `JKEY_SRGB_MATCHING=false` returned
+  black→black, blue→`#0000F5`, green→`#75FB4C`, red→`#EA3323`, and
+  white→white. This is dynamic evidence from the installed app, not an
+  approximation.
+- Extended `tools/epl_colorctl.py` with `--mode vibrant`; the tool remains
+  restricted to its two statically verified in-memory handlers.
+- Fourteen focused tests passed. This is still an image pre-transform rather
+  than a driver-record mapping; matching and Advanced Black and White remain
+  separate investigations.
