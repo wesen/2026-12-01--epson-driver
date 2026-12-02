@@ -11456,7 +11456,8 @@ Leaving out `q-setb` shows whether the other four commands cause the failure.
 ### What worked
 
 Job 7: upload 9.5 s, idle at 76.5 s, `completed-successfully`, 1 page reported.
-The user has not yet confirmed the sheet.
+The user confirmed it (verbatim): "color print worked, quite large borders..."
+and sent a photo. It shows the chart in color on a portrait sheet.
 
 ### What didn't work
 
