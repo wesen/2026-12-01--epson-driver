@@ -1,0 +1,19 @@
+{
+  "provenance": "Epson Print Layout NativeEngine GetAppliedGrayScale, synthetic RGB samples, 2026-12-01",
+  "limitation": "Packed-color query only; not proof of complete-image or physical-print equivalence.",
+  "samples": [
+    {"rgb": "000000", "gray": 0},
+    {"rgb": "FF0000", "gray": 76},
+    {"rgb": "00FF00", "gray": 150},
+    {"rgb": "0000FF", "gray": 28},
+    {"rgb": "FFFFFF", "gray": 255},
+    {"rgb": "010101", "gray": 1},
+    {"rgb": "808080", "gray": 128},
+    {"rgb": "123456", "gray": 45},
+    {"rgb": "ABCDEF", "gray": 198},
+    {"rgb": "804020", "gray": 79},
+    {"rgb": "00FFFF", "gray": 178},
+    {"rgb": "FF00FF", "gray": 104},
+    {"rgb": "FFFF00", "gray": 226}
+  ]
+}

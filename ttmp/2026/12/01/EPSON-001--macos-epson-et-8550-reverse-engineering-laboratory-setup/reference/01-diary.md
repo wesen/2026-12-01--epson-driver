@@ -26,6 +26,8 @@ RelatedFiles:
       Note: Adapts retained CUPS raster input to the Linux Epson filter (commit 8d31ab5).
     - Path: repo://pyproject.toml
       Note: Locked renderer dependency
+    - Path: repo://tests/fixtures/epl-grayscale-samples.json
+      Note: Epson packed-color grayscale reference samples
     - Path: repo://tests/test_epl_apf_analysis.py
       Note: APF PPD metadata and public Photo lifecycle test fixtures
     - Path: repo://tests/test_epl_color_render.py
@@ -141,6 +143,7 @@ LastUpdated: 2026-12-01T14:08:24.241481-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
+
 
 
 
@@ -7185,3 +7188,62 @@ Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_escpr_image.py tes
 
 The fixture uses `/System/Library/ColorSync/Profiles/AdobeRGB1998.icc`,
 Pillow ImageCms and the native path's sRGB destination profile. No print was sent.
+
+## Step 108: Compare portable grayscale against Epson samples
+
+### Prompt Context
+
+The goal is a Linux CLI matching Print Layout. The user asked how Advanced
+B&W works; this step separately compares the app's ordinary grayscale path.
+
+### What I did
+
+- Queried the installed NativeEngine's packed-color `GetAppliedGrayScale`
+  using 13 synthetic RGB values, without printing or writing an image.
+- Saved the reference values in a repository fixture and compared Pillow's
+  grayscale operation used by the portable CLI against those values.
+
+### Why
+
+A standard grayscale conversion can be close to Epson's without being exact;
+controlled samples provide a measurable basis for later reproduction.
+
+### What worked
+
+The portable and reference values differ by at most one level for these 13
+samples. Epson gives 28 for pure blue versus Pillow's 29, and 45 for
+`#123456` versus Pillow's 46. The focused suites passed 22 tests.
+
+### What didn't work
+
+This small sample is not an exhaustive formula recovery or an end-to-end
+comparison of `UpdateGrayscale`, ICC handling, or printed appearance.
+
+### What I learned
+
+The current portable grayscale approximation is close for these samples but
+is not byte-identical to the reference packed-color converter.
+
+### What was tricky to build
+
+Rounding and coefficients cannot be uniquely inferred from a handful of
+samples; the fixture preserves outputs rather than inventing an exact formula.
+
+### What warrants a second pair of eyes
+
+Compare full-image Epson output and a much broader color grid, including
+rounding boundaries and image profiles.
+
+### What should be done in the future
+
+Recover the transform and verify it on held-out samples before replacing the
+portable conversion or describing it as exact.
+
+### Code review instructions
+
+Run `UV_CACHE_DIR=artifacts/uv-cache uv run pytest tests/test_epl_grayscale_reference.py tests/test_eplinux.py -q`.
+
+### Technical details
+
+The fixture comes from the local `GetAppliedGrayScale` query, not from a
+printer job. No device or queue was contacted.

@@ -2,6 +2,11 @@
 
 ## 2026-12-01
 
+Saved Epson grayscale reference samples and measured the portable conversion's
+one-level differences; see diary Step 108.
+
+## 2026-12-01
+
 Verified native preparation converts an Adobe RGB tagged sample into sRGB;
 see diary Step 107 for the profile and color-fidelity limitations.
 
