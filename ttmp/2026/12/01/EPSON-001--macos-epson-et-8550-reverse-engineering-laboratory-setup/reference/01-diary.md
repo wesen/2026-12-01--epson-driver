@@ -4330,3 +4330,122 @@ to inspect a ticket or resolve a printer.
 - Run `zsh scripts/33-probe-pic-instance.sh` from the ticket root.
 - Run `uv run pytest tests/test_picctl_source.py
   tests/test_pic_driver_bridge_analysis.py` from the repository root.
+
+## Step 71: Bound standalone PIC printer resolution
+
+Extended the PIC probe only far enough to distinguish an incorrect standalone
+factory call from a missing Epson driver context. Print Layout's installed
+`NativeEngine` passes `0xA28` as PICCommon's internal-version argument, so the
+probe now uses that recovered value rather than its earlier zero placeholder.
+The factory continues to succeed, but the resolution call stops before any
+ET-8550 PIC module is selected.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1; the user asked for a CLI that can
+reproduce Epson Print Layout's image/color options, with a detailed diary and
+docmgr records.
+**Assistant interpretation:** Identify whether Epson's PIC bridge can resolve
+the installed ET-8550 from a standalone non-printing process before trying
+ticket conversion.
+**Inferred user intent:** Recover the real setting path without treating an
+application cache value or an opaque framework failure as a printer command.
+
+### What I did
+
+- Recovered Print Layout's `PIC_CreateInstance:internalVersion:` call from the
+  installed x86_64 NativeEngine: it passes `0xA28`.
+- Extended `tools/picctl.c` with an explicit `specify QUEUE` mode. It resolves
+  only `PIC_PrinterSpecifies`, supplies the documented-in-code 512-byte name
+  buffer, and keeps the opaque printer-type result inside the process.
+- Read the local CUPS configuration with `lpstat`; the installed physical
+  queues are `EPSON_ET_8550_Series` and `EPSON_ET_8550_Series_2`.
+- Statically traced arm64 PICCommon. Its resolution path copies exactly 512
+  bytes, iterates its framework table looking for a module recognizer, and
+  only afterward creates/configures the selected plugin.
+- Ran the probe against both queue names and `EPSON ET-8550 Series`, the
+  installed Epson display-model name.
+
+### Why
+
+The earlier status `17` could have been caused by using factory version zero.
+Correcting the version and comparing both CUPS and Epson model identifiers
+gives this narrow dynamic experiment evidentiary value without invoking
+`PIC_SetData`, `PIC_SetToDriver`, a CUPS command, a filter, or a print job.
+
+### What worked
+
+- The factory remains successful with Print Layout's version:
+  `create_status: 0`, `internal_version: 2600`, opaque `instance_kind: 1`,
+  and a present implementation pointer.
+- The source guard suite and static bridge suite passed:
+  `uv run pytest tests/test_picctl_source.py tests/test_pic_driver_bridge_analysis.py`
+  → `10 passed`.
+- `PICCommon` loads the two modules named by its `ModuleList.plist`: PIC3 and
+  PIC2. Thus the outcome is not explained by an entirely empty module list.
+
+### What didn't work
+
+Each of the three non-printing resolution calls reported the same exact
+diagnostic and left the process-local output buffer unchanged:
+
+```json
+{"ok":false,"operation":"create-specify-dispose","create_status":0,"internal_version":2600,"specify_status":17,"printer_type_nonzero_bytes":0,"instance_kind":1,"instance_impl_present":true}
+```
+
+The static branch structure shows status `17` is reached after the module
+recognition scan fails to select a module. It does not identify whether the
+required missing input is Epson's database setup, a plugin record, or another
+driver-side initialization step. The probe now exits nonzero for that failed
+resolution so scripts cannot accidentally treat it as success.
+
+### What I learned
+
+- Standalone PIC hosting works, while standalone PIC printer recognition does
+  not yet reproduce Epson Print Layout's initialized environment.
+- The documented failure is upstream of ticket conversion and well upstream
+  of `rastertoescpII`; it supplies no wire-protocol value.
+- A fixed CUPS queue name and a display-model name are both insufficient at
+  this PIC entry point on the current installation.
+
+### What was tricky to build
+
+`PIC_PRINTERTYPE` has no shipped public header. The probe treats it only as an
+opaque output region and reports whether any bytes changed; it does not parse,
+persist, or reuse it. The input identifier is copied into PICCommon's observed
+512-byte buffer. This avoids inventing the unknown structure layout while
+still making the success/failure boundary observable.
+
+### What warrants a second pair of eyes
+
+- Confirm that the PIC3 plugin/database setup seen by NativeEngine is the
+  missing recognition context rather than an unmodeled `PIC_PRINTERTYPE`
+  initializer. No successful resolution exists yet to settle that ABI detail.
+- Review the static interpretation of status `17` against a future successful
+  run before naming the error in user-facing CLI output.
+
+### What should be done in the future
+
+- Trace PIC3's `CPICSetting::SetupPrinter` and its Epson database/plugin
+  accessors, then reproduce only the minimum non-printing setup needed for
+  recognition.
+- Once a module recognizes the printer, inspect the resulting macOS print
+  ticket for one named setting before attempting any filter or device output.
+
+### Code review instructions
+
+- Review `tools/picctl.c` for the intentional narrow symbol set and its
+  nonzero resolution-failure exit status.
+- Review `scripts/33-probe-pic-instance.sh` to confirm temporary-only build
+  artifacts.
+- Run `uv run pytest tests/test_picctl_source.py
+  tests/test_pic_driver_bridge_analysis.py` from the repository root.
+
+### Technical details
+
+- NativeEngine's x86_64 `-[PICAccessor createPICInstance]` sends
+  `PIC_CreateInstance:internalVersion:` with `0xA28`.
+- PICCommon's arm64 `CPicCommon::PIC_PrinterSpecifies` copies `0x200` bytes,
+  scans its registered framework table, and configures only a selected module.
+- No physical printer job, `lp` submission, Epson filter execution, setting
+  write, or ticket synchronization occurred in this step.

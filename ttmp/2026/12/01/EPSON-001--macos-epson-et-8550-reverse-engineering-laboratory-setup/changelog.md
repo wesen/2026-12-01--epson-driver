@@ -567,3 +567,12 @@ Probe standalone PIC lifecycle safely
 
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/picctl.c — Minimal direct PIC factory/disposal harness
 - /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/33-probe-pic-instance.sh — Reproducible temporary-build runner
+
+## 2026-12-01
+
+Recovered Epson Print Layout’s PIC factory version, bounded standalone printer resolution, and recorded the ET-8550 module-recognition boundary before ticket conversion.
+
+### Related Files
+
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/tools/picctl.c — Version-corrected PIC lifecycle and resolver probe
+- /Users/manuel/code/wesen/2026-12-01--epson-driver/ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md — Detailed Step 71 evidence and review guidance

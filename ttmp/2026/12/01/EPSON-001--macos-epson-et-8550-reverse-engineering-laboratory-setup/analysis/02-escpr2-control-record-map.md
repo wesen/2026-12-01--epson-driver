@@ -35,7 +35,7 @@ RelatedFiles:
         Inspects and patches only observed q-setq controls (commit c78ecce).
         Decodes structural p-setq records for future CMY differential evidence
     - Path: repo://tools/picctl.c
-      Note: Dynamic PIC lifecycle probe with no printer-facing calls
+      Note: Standalone PIC lifecycle and bounded printer-resolution probe
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/reference/01-diary.md
       Note: Records Step 33 byte-level protocol results.
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/22-capture-linux-escpr2.sh
@@ -51,15 +51,13 @@ RelatedFiles:
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/32-analyze-pic-driver-bridge.py
       Note: Read-only verifier for PIC-to-macOS print-session handoff
     - Path: repo://ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/scripts/33-probe-pic-instance.sh
-      Note: Temporary compiler and runner for the lifecycle-only probe
+      Note: Temporary compiler and runner for the bounded PIC probe
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-01T18:25:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
-
-
 
 
 
@@ -336,12 +334,24 @@ specific ET-8550 value or a final printer byte.
 
 The public PIC factory is now dynamically verified as a safe first step on
 this host. `tools/picctl.c`, invoked by `scripts/33-probe-pic-instance.sh`,
-loads PICCommon with `dlopen`, calls only `PIC_CreateInstance` with type zero,
-reports the opaque handle state, calls `PIC_DisposeInstance`, and exits. The
-installed framework returned success and produced a non-null implementation
-pointer. The probe has no printer-selection, setter, print-session, CUPS, or
-network API symbol. It demonstrates that a future inspector can host PIC
-directly; it does not inspect, alter, or submit any printer setting.
+loads PICCommon with `dlopen`, calls `PIC_CreateInstance` with the `0xA28`
+internal version recovered from Print Layout's `NativeEngine`, reports the
+opaque handle state, calls `PIC_DisposeInstance`, and exits. The installed
+framework returned success and produced a non-null implementation pointer.
+
+The tool also has a deliberately narrow `specify QUEUE` diagnostic mode. It
+calls `PIC_PrinterSpecifies` with an opaque, zeroed process-local output buffer
+and the API's observed fixed 512-byte name buffer. Native static analysis
+shows PICCommon first scans its loaded PIC modules for a module that recognizes
+the supplied identifier, then configures the selected module. On this host,
+the two live CUPS queue identifiers (`EPSON_ET_8550_Series` and
+`EPSON_ET_8550_Series_2`) and Epson's display-model string (`EPSON ET-8550
+Series`) all return status `17` with no output bytes changed. This is a
+reproducible resolution boundary, not an ESC/P-R result: it does not set PIC
+data, synchronize a ticket, run a filter, or submit a printer job. The next
+investigation must recover the Epson driver database/plugin context that makes
+a PIC module recognize the ET-8550; it must not infer any raw command mapping
+from this failure.
 
 ### Dynamic, non-printing Print Layout capability query
 
