@@ -523,3 +523,11 @@ Expose Print Layout Matching Color transform without printing
 
 - scripts/30-analyze-epl-native-bridge.py — Static Matching Color query boundary
 - tools/epl_colorctl.py — Guarded ICC-backed Matching Color CLI
+
+## 2026-12-01
+
+Record Advanced Black and White parameter boundary
+
+### Related Files
+
+- reference/01-diary.md — ABW NativeEngine validation evidence

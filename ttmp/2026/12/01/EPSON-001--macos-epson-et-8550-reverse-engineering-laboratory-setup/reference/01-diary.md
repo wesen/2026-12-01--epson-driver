@@ -4169,3 +4169,13 @@ without a page, driver ticket, or printer job.
 - This is a real Print Layout color-management path usable by the eventual
   CLI, but it is still a pre-driver ICC transform and not evidence of an
   ESC/P-R record or physical print result.
+
+## Step 66: Bound the Advanced Black and White parameter mismatch
+
+- Re-ran the pure `GetAppliedABWPColor` query with every recovered nested ABW
+  field present and neutral, then again with the PPD's documented Normal tone
+  value (`EPIJ_MoGm=3`). Both returned `RESULT_KEY: 67108864`.
+- This rules out the simple PPD tone-enum mismatch. The missing conversion is
+  deeper than the visible ABW sliders, so no ABW CLI mode was exposed.
+- Both probes used one packed RGB value and wrote only ignored JSON evidence;
+  no image, queue, or print operation occurred.
