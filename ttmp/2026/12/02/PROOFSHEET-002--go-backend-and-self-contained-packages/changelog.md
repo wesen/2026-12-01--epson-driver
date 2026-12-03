@@ -44,3 +44,8 @@ Step 11: test strips fill the paper, text sizes, print progress (5cbe53b). First
 
 Step 12: page-only preview (cb91085); Epson's Advanced B&W preview math probed.
 
+
+## 2026-12-03
+
+Step 13: user says the B&W chart matches, colors not sure; corrections to Steps 11 and 12.
+

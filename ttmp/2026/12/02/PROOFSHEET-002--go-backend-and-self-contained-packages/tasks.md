@@ -8,4 +8,4 @@
 - [x] Phase 4: find printers on the network <!-- t:m9kk -->
 - [ ] Phase 5: DMG and Linux packages <!-- t:585f -->
 - [x] Phase 6: saving, photos, profiles, files and queues in Go <!-- t:i9h4 -->
-- [ ] Phase 7: one test print, when the user says so <!-- t:2qx1 -->
+- [x] Phase 7: one test print, when the user says so <!-- t:2qx1 -->

@@ -926,3 +926,77 @@ Nothing.
 
 - Pairs, worst difference in the order given above: 4 (contrast then shadow). In the wrong order: up to 51.
 - Gamma with each of the others: at most 2 when gamma comes last, up to 9 when it comes first.
+
+## Step 13: The user's look at the prints, and corrections to Steps 11 and 12
+
+The user says that the B&W chart matches, and is not sure about the colors. Checking my last message against the
+scripts, I found numbers that were wrong or said too much. They are corrected here. Nothing was printed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "1/ it does
+2. i think, not sure."
+
+**Assistant interpretation:** Answers to the list in which 1 was "Does last night's Matte chart match the new one?"
+and 2 was "Do the colors look right?". My newest list had other questions: 1 was "Shall I build the B&W preview?".
+"it does" does not answer that one. This reading is a guess, and I asked the user to correct it if it is wrong.
+
+**Inferred user intent:** Report what the sheets look like.
+
+**Commit (code):** none. No code changed in this step.
+
+### What I did
+
+- Did not start the B&W preview, because the answer is not a yes to it.
+- Compared my last message with the scripts, and ran all tests again.
+- Checked task `2qx1` (one test print): the sheet was printed, and by my reading it matches.
+
+### Why
+
+The numbers should be right, and the last full test run was before the last small change.
+
+### What worked
+
+- 81 unit tests, all Go tests, 38 app tests. 6 app tests were skipped: 5 need Docker, 1 needs a packaged app.
+
+### What didn't work
+
+| I wrote | Correct |
+|---|---|
+| 22 settings (Step 12) | 20, and Epson's program refused one of them (gamma 260). With the neutral one: 20 answers |
+| 0 of 3,000 random colors differ (Step 12) | The same 1,500 colors, at two settings |
+| Pairs are off by at most 4 (Step 12; "any two" to the user) | True for 15 pairs, with one value for each slider. Three or more at once were not tried |
+| "All pass" to the user | Right, but it left out the 6 skipped tests. After the last full run I had hidden messages in the preview, and had only run that one test and the packaged test. All run now |
+
+- Removing the "hardly tested" warning (Step 11) rested on "print worked fine". The user is now not sure about
+  the colors of that print.
+- I opened the new app for the user, who had closed the old one. Nobody had asked for that.
+
+### What I learned
+
+- Two numbered lists in two messages make a short answer unclear. One list at a time.
+- The user saw a color print of the older Python way earlier: "color print worked, quite large borders..."
+  (EPSON-001). That was not a judgement of the colors either.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- Colors: only compared by eye. The pixels that the Go program sends are the same as the older way's (tests).
+  How the printer turns them into ink was not compared with Epson Print Layout.
+
+### What should be done in the future
+
+- Measure a color chart from both programs with the densitometer, if the user wants to be sure.
+- Wait for a yes before building the B&W preview.
+
+### Code review instructions
+
+- `scripts/03-probe-abw-preview.py`: `tests` (20 settings) and `s` (1,500 colors).
+
+### Technical details
+
+- The DMG in `release` was built from the same code as the one in `release/next`. Only the latter's app was tested
+  by itself with the fake printer.
