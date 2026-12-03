@@ -217,6 +217,7 @@ interface PaperProfile {                            // what "Import ICC" stores
 interface Photo   { id; name; path; px:[w,h]; own: PrintSizeId; demo?; space: string; missing? }
 interface Sheet   { id; paper; media; source; orient; borderless; rollLen;
                     layout: GridLayout | PackedLayout; cells: (PhotoId|null)[];
+                    color: ColorSettings; out: OutputSettings;   // per sheet, see D9
                     preset: {id,v}|null; dirty; lock: Lock|null }
 interface HistoryRecord { id:'PS-0001'|'TS-0001'; kind; t; printer; status; reason; notes; sheet;
                     imgs:{id,name,adj}[]; lot; preset; color; out; edition; profile; strip?; job; thumb }
@@ -242,13 +243,11 @@ load:  parse → check version → fill in missing parts → use.
 
 | Slice | Holds | Saved? |
 |---|---|---|
-| `ui` | module, selection, open dialog, toasts, collapsed panels, zoom, guides | partly |
+| `ui` | module, selection, open dialog, toasts, collapsed panels, zoom, guides, soft proof, gamut warning | partly |
 | `settings` | units, catalog name, tools folder, default edition size | yes |
 | `catalog` | printers, papers, media, feeders | yes |
 | `photos` | photos and their order | yes |
-| `sheets` | queue of sheets, current sheet | yes |
-| `color` | mode, intent, BPC, ABW settings, soft proof, gamut warning | yes |
-| `output` | quality, ppi, sharpening | yes |
+| `sheets` | queue of sheets, current sheet, color and output of each sheet | yes |
 | `presets` | presets with versions | yes |
 | `adjustments` | per photo: list of {op, v, from} | yes |
 | `lots` | paper boxes: lot, what is left | yes |
@@ -267,7 +266,9 @@ load:  parse → check version → fill in missing parts → use.
 4. Anything computed (layout, checks, packing result) is a **selector** (`createSelector`).
 5. One action may be answered by several slices. Example: `history/statusChanged` to
    "rejected" makes `editions` give the number back.
-6. A listener saves the workspace 400 ms after the last change, and once when closing.
+6. A listener saves the workspace 400 ms after the last change. When the window closes, main
+   waits (at most 2 s) until the last save is done.
+7. Pixels never go into the store. They live in `images/cache.ts`, keyed by photo id.
 
 ### 7.3 Why these rules matter: one print, step by step
 
@@ -404,6 +405,7 @@ for prints made elsewhere).
 - The app renders exactly the tool's printable pixel count, so the tool's "fit" step does not
   resample. A test checks this with `--dry-run`.
 - The page is turned by the tool when it is wider than tall.
+- Always 360 ppi. The panel shows this instead of the ppi choice.
 - The tool's own checks (printer idle, paper loaded) stay in force.
 - Run with a list of arguments, never through a shell.
 
@@ -502,6 +504,21 @@ content policy, no navigation, no new windows, no network.
 - **Decision:** install with `npm install --before=<date>`, exact versions, lock file committed.
 - **Status:** accepted
 
+### D9 Color and output settings belong to a sheet
+- **Context:** In the prototype they are global. Then "print all sheets" would print every sheet
+  with the settings of the last preset used.
+- **Decision:** each sheet has its own. Soft proof and gamut warning stay global, they only
+  change the view.
+- **Why:** The concept screen says "For sheet 1", and the strip panel says "with the color and
+  output settings of the sheet it tests".
+- **Status:** accepted
+
+### D10 No soft proof for Advanced B&W
+- **Why:** The paper's ICC profile describes color printing, not ABW. A proof from it would be
+  wrong.
+- **Consequence:** In ABW mode the soft proof box is off and says why. The photo is shown gray.
+- **Status:** accepted
+
 ## 12. Files
 
 ```
@@ -540,7 +557,7 @@ proofsheet/
 |---|---|---|
 | Same as the prototype | Layout, packing, strips | Run the prototype's functions and ours on many random inputs, compare |
 | Color | Transforms vs LittleCMS | `tests/icc/compare.py`, distance in Lab (ΔE) |
-| Store | Every action that moves money-like things: lots, editions, versions | Vitest |
+| Store | Everything that counts something: paper boxes, edition numbers, preset versions | Vitest |
 | Files | TIFF and PDF readable by other programs | Pillow, `sips`, `qpdf` if present |
 | Whole app | All four screens, dialogs, import, proof | Playwright driving Electron, with fake print tools |
 | Safety | No test reaches a printer | Tests use a fake tools folder; the direct route needs an explicit URI |
@@ -581,3 +598,16 @@ The app's own tests never print.
 - `tools/epson_print.py`, `tools/epson_native.py` (printable pixels), `tools/escpr_image.py` (color)
 - EPSON-001 diary
 - ICC.1:2010 (profile version 4) and ICC.1:2001-04 (version 2) specifications
+
+## 19. Review notes (second pass)
+
+What was wrong in the first draft, and what changed:
+
+| Found | Change |
+|---|---|
+| Color settings were global, so "print all" would be wrong | Decision D9 |
+| Nothing said what soft proof does in ABW mode | Decision D10 |
+| "Saves once when closing" did not say how | 7.2 rule 6 |
+| Pixels in the store were only forbidden in section 6 | 7.2 rule 7 |
+| The ppi choice means nothing on the direct route | 9.2 |
+| "Money-like things" was unclear | 14: "everything that counts something" |
