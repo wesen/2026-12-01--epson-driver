@@ -1011,3 +1011,8 @@ Created current coding-agent handoff with evidence, file map, printer state, and
 
 Steps 150-151: default native raster to 360 dpi; full Letter page printed; contrast +25 page sent; reviewed ABW command set
 
+
+## 2026-12-02
+
+Steps 176-189: paper types and sizes, Mac paper numbers, one-direction printing, nozzle check and head cleaning commands; binq merged to main; diary backfilled
+

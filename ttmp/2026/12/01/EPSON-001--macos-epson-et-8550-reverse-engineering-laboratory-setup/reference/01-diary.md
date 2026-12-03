@@ -12958,3 +12958,206 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_clean_head.py`.
 ### Technical details
 
 The command needs `--yes`, and sends at most one job.
+
+## Step 187: Review, merge and push the binq work (backfilled)
+
+The background agent finished its binq work. I tested it together with the printing work, then pushed it to GitHub main when the user asked. The printing commits were not pushed. This entry was written later, from the session's output.
+
+### Prompt Context
+
+**User prompts (verbatim):** "yes" (answering my question whether to restart the binq agent), "ok merge all binq stuff to main and push", "[Request interrupted by user for tool use] continue, just push"
+
+**Assistant interpretation:** Restart the agent, review its result, then put binq on GitHub main without more checks.
+
+**Inferred user intent:** Have binq public and done.
+
+**Commit (code):** `b04740d` to `3d9064d` (10 commits, by the agent)
+
+### What I did
+
+- Skimmed the unfinished work, then restarted the agent.
+- Checked for merge conflicts, files changed, and commands that delete files or use the network.
+- Merged it on a detached commit (`d82b370`, not kept) and ran all tests.
+- Compared the agent's saved script outputs from before and after.
+- Ran `git push origin worktree-agent-a16b201a1450b0d21:main`.
+- Saved a memory note: push right away when asked.
+
+### Why
+
+The agent's report is a claim. The tests and the saved outputs can be checked.
+
+### What worked
+
+- No conflicts. No printing file changed.
+- Combined tests: 922 passed, 9 skipped. The agent's own run had 12 failures. It said they
+  need the Linux sources, which its folder lacks. They pass here.
+- Of 25 scripts, 24 gave the same output. Script 48 now lists four unchecked calls.
+- Push: `d8ad163..3d9064d -> main`.
+
+### What didn't work
+
+- The agent first stopped with "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)".
+- `git show $B:tools/...` failed, because zsh read `:t` as a modifier: "ambiguous argument
+  'worktree-agent-a16b201a1450b0d21ools/binqlib/cache.py'". `${B}:` works.
+- The user stopped my long check before the push. It had already switched this folder to the
+  binq version. I saw an empty branch name after the push and switched back. Nothing was lost.
+
+### What I learned
+
+85 of 106 relevant calls can't be checked: 49 end in code in another file, 36 at a call through a pointer.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- I did not read every line of the agent's code.
+- Scripts 31, 40 and 49 to 52 were not compared again.
+- The pushed commit was not tested on its own here, and not scanned for private details.
+
+### What should be done in the future
+
+Tell binq what Apple documents for `CFNumberGetValue`. That could settle up to 41 calls.
+
+### Code review instructions
+
+Read spec section 16 and `reference/04-diary-binq.md`, Steps B4 to B9.
+
+### Technical details
+
+The 12 printing commits up to `644140d` stayed local.
+
+## Step 188: Backfill for Steps 176 to 186
+
+Steps 176 to 186 lack an opening summary and commit hashes, and some results came after they were written. This entry adds them. The old entries are unchanged, as the diary skill asks.
+
+### Prompt Context
+
+**User prompts (verbatim):** "did you disassemble the epson program to figure this out?", "update your diary with all the work you have been doing, backfill, use diary format from the skill, in case it's needed. I think it's been a while?"
+
+**Assistant interpretation:** Answer the question. Fill the gaps in the diary.
+
+**Inferred user intent:** A complete record that others can follow.
+
+**Commit (code):** see the table
+
+### What I did
+
+| Step | Commit | Outcome known now |
+|---|---|---|
+| 176 Paper types and sizes | `c7e472b` | Job 33 printed |
+| 177 Out of paper | `0759c35` | Fixed in the command |
+| 178 Cancel job 34 | `a302485` | Job 35 (semigloss again) printed |
+| 179 Printer restart | `0512ca1` | Job 1 (photo paper glossy again) printed |
+| 180 Matte added | `c9d24e1` | Paper types look almost the same, by eye |
+| 181 Matte, Velvet, Photo Quality | `644140d` | Job 6 printed |
+| 182 Matte matches | `926e2bc` | Matches by eye. Both show subtle banding |
+| 183 One direction | `8716e38` | Job 8 printed. Banding "the same", says the user |
+| 184 Nozzle check | `7f0d62d` | Job 9 printed its pattern |
+| 185 Pattern read | `b626ab2` | PB, C and BK show faults |
+| 186 Cleaning command | `c42e4ac` | See Step 189 |
+
+### Why
+
+A later reader needs the commits and results in one place.
+
+### What worked
+
+- The disassembly answer: yes. `commandtoescp` was disassembled with Capstone and binq's file
+  reader. Epson's settings file gave the type numbers (23 and 6).
+- For the "our prints had highlight point shift off?" question, I read the three sent files:
+  value 0, and 0 of 126 blocks marked, in each.
+
+### What didn't work
+
+| Step | Exact message or sign |
+|---|---|
+| 177, 178 | `media-needed-warning,media-empty-warning`, alert "paper out", 53 checks "processing job-printing 0" |
+| 178 | After cancel, job 34 said "canceled" with 1 page. What came out is not known |
+| 179 | "Unable to establish a secure connection to host (-9806)", then "nodename nor servname provided, or not known" from 18:46:34 to 18:47:26 |
+| 179 | At 18:51:13 the printer answered: idle, `printer-up-time` 35, job 36 not found. Job numbers then started again at 1 |
+| 184 | `env: timeout: No such file or directory` (exit 127). The next run ended with exit 0 and no output |
+
+### What I learned
+
+- The one-direction job took 16 status checks, the first Matte job 11. Warm-up could also explain it.
+- The glossy job (36) that stopped midway printed fully when built again and resent. One failure does not show a fault in the file.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- All paper comparisons are by eye. No densitometer readings were given for them.
+- Jobs 2 to 5 and 7 were not sent by this session. I don't know what they were. They may be Print Layout's.
+
+### What should be done in the future
+
+Start each new step with a short summary and add the commit hash in the next entry.
+
+### Code review instructions
+
+Start with `tools/epson_print.py`, `tools/epson_nozzle_check.py` and `tools/epson_clean_head.py`.
+Run `.venv/bin/python -m pytest -q`.
+
+### Technical details
+
+- The last full test run was 515 passed, 7 skipped, in Step 181. After that only the affected tests ran.
+- Commits `136d9e1` to this one are not pushed (GitHub main is `3d9064d`).
+
+## Step 189: First cleaning, and a second nozzle check
+
+The user asked for one cleaning and a nozzle check after it. The printer accepted both jobs. The second pattern has not been read yet, so whether the cleaning helped is unknown.
+
+### Prompt Context
+
+**User prompts (verbatim):** see Step 186.
+
+**Assistant interpretation:** Clean once, then check.
+
+**Inferred user intent:** Fix the bad nozzles.
+
+**Commit (code):** `c42e4ac` — "Add a head cleaning command"
+
+### What I did
+
+- Ran `tools/epson_clean_head.py --yes` once (job 10).
+- Waited until the printer was idle four times in a row, then ran `tools/epson_nozzle_check.py` (job 11).
+
+### Why
+
+The first pattern had gaps in PB and odd marks in C and BK.
+
+### What worked
+
+Job 10 ended as "completed". The printer was idle from 19:57:08 to 19:57:35. Job 11 ended as "completed".
+
+### What didn't work
+
+No failures seen so far.
+
+### What I learned
+
+"Completed" does not show that the printer cleaned. The printer was idle at every check from 60 seconds after the job ended.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+If the pattern is unchanged, the printer may have ignored the command.
+
+### What should be done in the future
+
+Read the second pattern. Don't clean again without asking.
+
+### Code review instructions
+
+See `artifacts/prints/clean-1` and `artifacts/prints/nozzle-2` (local, not in git).
+
+### Technical details
+
+Job 11 ended with no error. The user has not sent a photo of the pattern yet.
