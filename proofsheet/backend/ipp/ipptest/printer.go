@@ -41,6 +41,13 @@ func (p *Printer) Reset() {
 	p.Status, p.Break = map[uint16]uint16{}, map[uint16]string{}
 }
 
+// BreakNow breaks an operation from now on.
+func (p *Printer) BreakNow(op uint16, how string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Break[op] = how
+}
+
 // URI of the printer.
 func (p *Printer) URI() string { return "ipps" + strings.TrimPrefix(p.URL, "https") + "/ipp/print" }
 

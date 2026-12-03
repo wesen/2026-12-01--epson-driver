@@ -98,7 +98,7 @@ const api: { [K in keyof Api]: (...a: never[]) => ReturnType<Api[K]> } = {
   },
   pageBegin: (s: Parameters<Api['pageBegin']>[0], f: string, py: string) => jobs.begin(s, () => tools(f, py)),
   pageBand: (id: string, b: Uint8Array) => jobs.band(id, b),
-  pageFinish: (id: string) => jobs.finish(id),
+  pageFinish: (id: string) => jobs.finish(id, p => { if (win && !win.isDestroyed()) win.webContents.send('ps:progress', id, p); }),
   pageCancel: (id: string) => jobs.cancel(id)
 };
 for (const [n, f] of Object.entries(api)) ipcMain.handle('ps:' + n, async (e, ...args) => {

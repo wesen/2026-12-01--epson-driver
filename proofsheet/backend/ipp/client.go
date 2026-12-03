@@ -80,9 +80,24 @@ func (p *Printer) request(op uint16) *Request {
 	return NewRequest(op, id.Add(1)).add(tagURI, "printer-uri", p.URI)
 }
 
-func (p *Printer) do(ctx context.Context, r *Request, document []byte) (Response, error) {
+// counter tells how much of a document went out.
+type counter struct {
+	io.Reader
+	n    int64
+	tell func(int64)
+}
+
+func (c *counter) Read(b []byte) (int, error) {
+	n, err := c.Reader.Read(b)
+	if c.n += int64(n); n > 0 && c.tell != nil {
+		c.tell(c.n)
+	}
+	return n, err
+}
+
+func (p *Printer) do(ctx context.Context, r *Request, document []byte, sent func(int64)) (Response, error) {
 	head := r.bytes()
-	body := io.MultiReader(bytes.NewReader(head), bytes.NewReader(document))
+	body := io.MultiReader(bytes.NewReader(head), &counter{Reader: bytes.NewReader(document), tell: sent})
 	connected := false
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected = true }})
 	q, err := http.NewRequestWithContext(ctx, http.MethodPost, p.post, io.NopCloser(body))
@@ -128,7 +143,7 @@ func check(r Response, err error) (Response, error) {
 
 // Attributes reads the printer's attributes. It does not print.
 func (p *Printer) Attributes(ctx context.Context, names ...string) (Response, error) {
-	return check(p.do(ctx, p.request(GetPrinterAttributes).add(tagKeyword, "requested-attributes", names...), nil))
+	return check(p.do(ctx, p.request(GetPrinterAttributes).add(tagKeyword, "requested-attributes", names...), nil, nil))
 }
 
 const user, format = "proofsheet", "application/vnd.epson.escpr"
@@ -140,13 +155,13 @@ func (p *Printer) ticket(op uint16, media string) *Request {
 
 // Validate checks a job's ticket. It does not print.
 func (p *Printer) Validate(ctx context.Context, media string) error {
-	_, err := check(p.do(ctx, p.ticket(ValidateJob, media), nil))
+	_, err := check(p.do(ctx, p.ticket(ValidateJob, media), nil, nil))
 	return err
 }
 
-// Print sends a job and returns its number. It is never repeated.
-func (p *Printer) Print(ctx context.Context, media string, job []byte) (int, error) {
-	r, err := check(p.do(ctx, p.ticket(PrintJob, media), job))
+// Print sends a job and returns its number. It is never repeated. sent hears how many bytes of it went out.
+func (p *Printer) Print(ctx context.Context, media string, job []byte, sent func(int64)) (int, error) {
+	r, err := check(p.do(ctx, p.ticket(PrintJob, media), job, sent))
 	if err != nil {
 		return 0, err
 	}
@@ -160,7 +175,7 @@ func (p *Printer) Print(ctx context.Context, media string, job []byte) (int, err
 // Job reads the state of a job, and how many pages it has printed (-1: not said).
 func (p *Printer) Job(ctx context.Context, n int) (state string, reasons []string, pages int, err error) {
 	r, err := check(p.do(ctx, p.request(GetJobAttributes).integer("job-id", n).add(tagName, "requesting-user-name", user).
-		add(tagKeyword, "requested-attributes", "job-id", "job-state", "job-state-reasons", "job-impressions-completed"), nil))
+		add(tagKeyword, "requested-attributes", "job-id", "job-state", "job-state-reasons", "job-impressions-completed"), nil, nil))
 	if err != nil {
 		return "", nil, -1, err
 	}

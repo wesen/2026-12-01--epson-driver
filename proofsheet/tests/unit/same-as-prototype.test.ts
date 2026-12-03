@@ -22,7 +22,7 @@ function randomSheet(): Sheet {
   const media = pick(Object.keys(catalog.media));
   return newSheet({
     paper: pick(Object.keys(catalog.papers)), media, source: pick(['sheet', 'rear', 'roll']), orient: pick(['portrait', 'landscape']), borderless: r() < 0.3, rollLen: inch(5 + r() * 30),
-    layout: grid(rows, cols, r(), r() * 0.5, { fit: pick(['fit', 'fill']), autoRotate: r() < 0.5, captions: r() < 0.5 }),
+    layout: grid(rows, cols, r(), r() * 0.5, { fit: pick(['fit', 'fill']), autoRotate: r() < 0.5 }),
     cells: Array.from({ length: rows * cols }, () => (r() < 0.2 ? null : pick(ids)))
   });
 }
@@ -86,9 +86,9 @@ describe('same results as the prototype', () => {
       const T = { ...demoStrip(), img: pick(ids), region: pick(['detail', 'whole'] as const), a: { op: pick(['light', 'temp'] as const), step: 1 + Math.floor(r() * 20), count: pick([3, 5, 7, 9]) },
         b: { op: pick(['none', 'sat', 'tint'] as const), step: 5, count: pick([3, 5]) }, media: pick(['4x6', '5x7', 'letter', '13x19']), blind: r() < 0.5, rect: { x: r() * 0.5, y: r() * 0.5, w: 0.1 + r() * 0.4, h: 0.1 + r() * 0.4 } };
       proto.S.st = strip(T);
-      const theirs = strip(proto.stripLayout()), ours = strip(stripLayout(cx(), T, sheets));
-      theirs.patches.forEach((p: any) => { p.label = p.lab; delete p.lab; });
-      expect(ours).toEqual(theirs);
+      // Where the patches go changed on purpose (see strip.test.ts). Which patches, and in which order, did not.
+      const what = (p: any) => [p.i, p.letter, p.lab ?? p.label, p.adj];
+      expect(strip(stripLayout(cx(), T, sheets)!.patches.map(what))).toEqual(strip(proto.stripLayout().patches.map(what)));
     }
   });
   it('the five adjustments', () => {

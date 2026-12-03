@@ -7,26 +7,19 @@ import { PrintCenter, PrintLeft, PrintRight } from '../modules/print';
 import { StripCenter, StripLeft, StripRight } from '../modules/strip';
 import { useAct, useApp } from '../store';
 import { selectProfile, selectSheet, selectStripSheet } from '../store/selectors';
-import { jobsActions } from '../store/slices/live';
 import { sheetsActions } from '../store/slices/sheets';
 import { MODULES, uiActions, type Module } from '../store/slices/ui';
 import { chooseAndImport, loadProfile, switchWorkspace } from '../store/thunks/app';
+import { reported } from '../store/thunks/print';
 import { Icon } from './controls';
 import { Film } from './Film';
+import { Jobs } from './Jobs';
 
 const PARTS: Record<Module, [() => React.ReactNode, () => React.ReactNode, () => React.ReactNode]> = {
   print: [PrintLeft, PrintCenter, PrintRight], arrange: [ArrangeLeft, ArrangeCenter, ArrangeRight], 'test-strip': [StripLeft, StripCenter, StripRight], history: [HistoryLeft, HistoryCenter, HistoryRight]
 };
 const GEAR = 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z';
 
-function Jobs() {
-  const act = useAct(), jobs = useApp(s => s.jobs); if (!jobs.length) return null;
-  return <div className="jobs" role="status">{jobs.map(j => <div key={j.id} className="job" data-phase={j.phase}>
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><b style={{ flex: 1, fontWeight: 500, color: 'var(--hi)' }}>{j.title}</b>{j.phase === 'rendering' || j.phase === 'sending' ? null : <button className="ib" style={{ width: 24, height: 24 }} aria-label="Close" onClick={() => act(jobsActions.dismissed(j.id))}>×</button>}</div>
-    {j.phase === 'rendering' ? <><span className="mut">Making the page · {Math.round(j.part * 100)}%</span><span className="bar"><i style={{ width: `${j.part * 100}%` }} /></span></> : j.phase === 'sending' ? <span className="mut">Waiting for the printer or the file…</span> : <span className={j.phase === 'done' ? 'ok' : j.phase === 'failed' ? 'err' : 'warn'}>{j.message}</span>}
-    {j.details ? <details><summary className="mut">Details</summary><pre>{j.details}</pre></details> : null}
-  </div>)}</div>;
-}
 function Toasts() { const t = useApp(s => s.ui.toasts[0]); return <div className={'toast' + (t ? ' on' : '')} id="toast" role="status" aria-live="polite">{t?.text ?? ''}</div>; }
 
 export function App() {
@@ -35,6 +28,7 @@ export function App() {
   useEffect(() => { if (profile) void act(loadProfile(profile)); }, [profile, act]);
   useEffect(() => { document.title = `Proofsheet${ui.workspace === 'demo' ? ' – demo data' : ''}`; }, [ui.workspace]);
   useEffect(() => {
+    window.proofsheet.onProgress(reported);
     window.proofsheet.onMenu(c => act((d, get) => {
       if (get().ui.dialog && !c.startsWith('module')) return;
       if (c === 'import') void d(chooseAndImport());

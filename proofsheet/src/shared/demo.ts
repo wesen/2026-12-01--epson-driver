@@ -106,7 +106,7 @@ export const demoArrange = (): ArrangeSettings => ({
   ...arrangeDefaults('rag', '13x19'), sel: ['dusk', 'coast', 'dune', 'mist', 'poppy', 'granite', 'salt', 'pine', 'glacier', 'canyon', 'harbor', 'night'],
   fit: 'sheets', target: 4, lock: { dune: true }
 });
-export const demoStrip = (): StripSettings => ({ img: 'dusk', region: 'detail', rect: { x: 0.55, y: 0.16, w: 0.34, h: 0.34 }, a: { op: 'light', step: 5, count: 5 }, b: { op: 'none', step: 5, count: 3 }, media: 'letter', blind: false });
+export const demoStrip = (): StripSettings => ({ img: 'dusk', region: 'detail', rect: { x: 0.55, y: 0.16, w: 0.34, h: 0.34 }, a: { op: 'light', step: 5, count: 5 }, b: { op: 'none', step: 5, count: 3 }, media: 'letter', blind: false, shape: 'fit', size: 'max', font: 0 });
 
 export function demoHistory(now: number): HistoryRecord[] {
   const names = Object.fromEntries(PHOTOS.map(p => [p[0], p[1]])), papers = demoCatalog().papers, HOUR = 36e5;

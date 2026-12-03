@@ -1,5 +1,5 @@
 /** Presets, arrange, and reprints. */
-import { grid, newId, newSheet } from '@shared/catalog';
+import { grid, newId, newSheet, stripDefaults } from '@shared/catalog';
 import type { Group, HistoryRecord, Preset, PresetData, Sheet } from '@shared/types';
 import { arrangeActions, catalogActions, nextEdition, stripActions } from '../slices/data';
 import { presetsActions } from '../slices/presets';
@@ -71,7 +71,7 @@ export const reprintToday = (r: HistoryRecord): Thunk => d => {
 };
 export const openStrip = (r: HistoryRecord): Thunk => (d, get) => {
   if (!get().photos.byId[r.imgs[0]?.id]) { d(toast('The photo of this strip is gone.')); return; }
-  d(stripActions.changed({ ...copy(r.strip!.setup), img: r.imgs[0].id })); d(uiActions.moduleOpened('test-strip'));
+  d(stripActions.changed({ ...stripDefaults('4x6'), ...copy(r.strip!.setup), img: r.imgs[0].id })); d(uiActions.moduleOpened('test-strip'));
 };
 export const toStrip = (photo: string | null): Thunk => d => { if (photo) d(stripActions.photoChosen(photo)); d(uiActions.moduleOpened('test-strip')); };
 

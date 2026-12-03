@@ -1,6 +1,7 @@
 /** Where things go on a sheet. Pure functions, same results as the prototype. */
+import { CAPTION_PT } from './catalog';
 import type { Adjustment, Box, Catalog, Margins, Photo, Printer, Sheet } from './types';
-import { IN, inch, len, size, type Um, type Units } from './units';
+import { IN, inch, len, PT, size, type Um, type Units } from './units';
 
 export interface Ctx { catalog: Catalog; printer: Printer; photos: Record<string, Photo>; units: Units }
 
@@ -58,7 +59,7 @@ export function layoutOf(cx: Ctx, sh: Sheet): LayoutResult {
     const cw = (W - m.l - m.r - l.gutter * (l.cols - 1)) / l.cols, ch = (H - m.t - m.b - l.gutter * (l.rows - 1)) / l.rows;
     for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) {
       const idx = r * l.cols + c, box = { x: m.l + c * (cw + l.gutter), y: m.t + r * (ch + l.gutter), w: cw, h: ch }, id = sh.cells[idx];
-      const capH = l.captions ? Math.min(inch(0.22), ch * 0.15) : 0, inner = { x: box.x, y: box.y, w: box.w, h: box.h - capH };
+      const capH = l.captions ? Math.min((l.captionPt ?? CAPTION_PT) * PT * 1.6, ch * 0.3) : 0, inner = { x: box.x, y: box.y, w: box.w, h: box.h - capH };
       const photo = id ? cx.photos[id] : undefined;
       cells.push({ idx, box, id: photo ? id! : null });
       if (photo && cw > 0 && ch > 0) items.push({ idx, id: photo.id, capY: box.y + box.h - capH, capH, cell: box, ...fitBox(photo.px, inner, l.fit === 'fill', l.autoRotate) });

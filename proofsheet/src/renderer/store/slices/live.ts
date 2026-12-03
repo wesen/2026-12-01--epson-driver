@@ -1,14 +1,19 @@
 /** Not saved: running jobs and what is known about devices. */
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { InkResult } from '@shared/ipc';
+import type { InkResult, PrintProgress } from '@shared/ipc';
 
-export interface Job { id: string; title: string; phase: 'rendering' | 'sending' | 'done' | 'failed' | 'unclear'; part: number; message: string; details: string }
+/** to: where the page goes. last: how many seconds the last sheet like this took. */
+export interface Job {
+  id: string; title: string; phase: 'rendering' | 'sending' | 'done' | 'failed' | 'unclear'; part: number; message: string; details: string;
+  to: 'printer' | 'queue' | 'file' | 'test'; from: number; sentAt: number; until: number; last: number | null; progress: PrintProgress | null;
+}
 const jobs = createSlice({
   name: 'jobs', initialState: [] as Job[],
   reducers: {
-    started: (s, a: PayloadAction<{ id: string; title: string }>) => { s.push({ ...a.payload, phase: 'rendering', part: 0, message: '', details: '' }); },
+    started: (s, a: PayloadAction<Pick<Job, 'id' | 'title' | 'to' | 'from' | 'last'>>) => { s.push({ ...a.payload, phase: 'rendering', part: 0, message: '', details: '', sentAt: 0, until: 0, progress: null }); },
+    reported: (s, a: PayloadAction<{ id: string; progress: PrintProgress; at: number }>) => { const j = s.find(x => x.id === a.payload.id); if (j && j.phase === 'sending') { if (a.payload.progress.step === 'print' && !j.sentAt) j.sentAt = a.payload.at; j.progress = a.payload.progress; } },
     progressed: (s, a: PayloadAction<{ id: string; part: number; phase?: Job['phase'] }>) => { const j = s.find(x => x.id === a.payload.id); if (j) { j.part = a.payload.part; if (a.payload.phase) j.phase = a.payload.phase; } },
-    ended: (s, a: PayloadAction<{ id: string; phase: 'done' | 'failed' | 'unclear'; message: string; details: string }>) => { const j = s.find(x => x.id === a.payload.id); if (j) Object.assign(j, a.payload); },
+    ended: (s, a: PayloadAction<{ id: string; phase: 'done' | 'failed' | 'unclear'; message: string; details: string; until: number }>) => { const j = s.find(x => x.id === a.payload.id); if (j) Object.assign(j, a.payload); },
     dismissed: (s, a: PayloadAction<string>) => s.filter(j => j.id !== a.payload || j.phase === 'rendering' || j.phase === 'sending')
   }
 });

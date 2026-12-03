@@ -21,6 +21,8 @@ export interface PageSpec {
 export interface EpsonBw { tone: string; brightness: number; contrast: number; shadow: number; highlight: number; maxDensity: number; horizontal: number; vertical: number; highlightPoint: string }
 /** 'unclear': something may have printed. Never retried automatically. */
 export interface PrintResult { state: 'done' | 'failed' | 'unclear'; message: string; details: string }
+/** What the printer is doing with a page. check: is it ready. send: the data goes to it. print: it has all of it. */
+export interface PrintProgress { step: 'check' | 'send' | 'print'; sent: number; total: number; job: number; state: string; pages: number; reasons: string[] }
 export interface FoundPrinter { name: string; model: string; uri: string }
 export interface ToolsInfo { ok: boolean; folder: string; python: string; message: string }
 export type MenuCommand = 'import' | 'settings' | 'print' | 'print-all' | 'module:print' | 'module:arrange' | 'module:test-strip' | 'module:history';
@@ -73,6 +75,8 @@ export interface Bridge extends Api {
   pathOf(file: File): string;
   platform: string;
   onMenu(f: (c: MenuCommand) => void): void;
+  /** The progress of pages that are being printed. id: from pageBegin. */
+  onProgress(f: (id: string, p: PrintProgress) => void): void;
   /** Called when the window is closing: save, then resolve. */
   onClosing(f: () => Promise<void>): void;
 }

@@ -60,6 +60,8 @@ export interface Photo {
 export interface GridLayout {
   kind: 'grid'; rows: number; cols: number; mt: Um; mb: Um; ml: Um; mr: Um; linked: boolean; gutter: Um;
   fit: 'fit' | 'fill'; autoRotate: boolean; cropMarks: boolean; captions: boolean;
+  /** Size of the captions in points. Older sheets have none. */
+  captionPt?: number;
 }
 export interface PackedItem extends Box { id: string; s: number; lock: boolean }
 export interface PackedLayout { kind: 'packed'; items: PackedItem[]; margin: Um; gap: Um; fill: boolean; cropMarks: boolean; captions?: false }
@@ -104,7 +106,8 @@ export interface EditionNumber { img: string; n: number; of: number }
 // ---- history ----------------------------------------------------------------------
 export type Status = 'kept' | 'rejected' | 'proof' | 'test';
 export interface StripInfo { op: string; step: number; count: number; region: string; pick: string | null; setup: StripSettings }
-export interface JobInfo { route: 'epson' | 'cups' | 'file' | 'record'; state: 'done' | 'unclear'; message: string; copies: number }
+/** seconds: from the click to the end. */
+export interface JobInfo { route: 'epson' | 'cups' | 'file' | 'record'; state: 'done' | 'unclear'; message: string; copies: number; seconds?: number }
 export interface HistoryRecord {
   id: string; kind: 'print' | 'strip'; t: number; printer: string; printerName: string; status: Status; reason: string; notes: string;
   sheet: Sheet; paperName: string; imgs: { id: string; name: string; adj: Adjustment[] }[]; lot: string;
@@ -118,9 +121,17 @@ export interface ArrangeSettings {
   rotate: boolean; keep: boolean; algo: 'guillotine' | 'maxrects'; fill: boolean; fit: 'sheets' | 'asset'; target: number; minScale: number;
   method: 'even' | 'biggest'; standard: boolean; shrinkBig: boolean; lock: Record<string, boolean>;
 }
+/** Text on a page. y: its middle. It is made narrower if it is wider than w. */
+export interface PageText { text: string; x: Um; y: Um; w: Um; size: Um; align: 'left' | 'center'; gray: number }
 export interface Axis { op: Op | 'none'; step: number; count: number }
 export interface StripSettings {
   img: string | null; region: 'detail' | 'whole'; rect: Box; a: Axis; b: Axis; media: string; blind: boolean;
+  /** fit: the box has the shape of the patches, so that they fill the paper. */
+  shape: 'fit' | 'free';
+  /** max: patches as large as the paper allows. final: never larger than on the photo's sheet. */
+  size: 'max' | 'final';
+  /** Text size in points. 0: what fits. */
+  font: number;
 }
 
 export interface AppSettings {

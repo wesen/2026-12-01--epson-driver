@@ -1,9 +1,9 @@
 import { useState, type DragEvent } from 'react';
-import { BW_RANGES, GROUPS_TEXT, opLabel } from '@shared/catalog';
+import { BW_RANGES, CAPTION_PT, GROUPS_TEXT, opLabel } from '@shared/catalog';
 import { hasErrors } from '@shared/checks';
 import { adjustmentsFor, borderlessState, ppiOf, sheetSize } from '@shared/geometry';
-import { cropMarks } from '@shared/page';
-import type { ColorMode, Intent, Sheet } from '@shared/types';
+import { captions, cropMarks } from '@shared/page';
+import type { ColorMode, Intent, PageText, Sheet } from '@shared/types';
 import { IN, len, size } from '@shared/units';
 import { Btn, Check, Icon, KV, LenSlider, Msgs, Mut, NumSlider, Panel, Row, Seg, Select } from '../components/controls';
 import { SheetPicture, Tile, useSize } from '../components/pictures';
@@ -100,6 +100,7 @@ function LayoutPanel() {
     <Check label="Rotate to fit cells" on={l.autoRotate} onChange={v => set({ autoRotate: v })} />
     <Check label="Crop marks" on={l.cropMarks} onChange={v => set({ cropMarks: v })} />
     <Check label="Captions (title)" on={l.captions} onChange={v => set({ captions: v })} />
+    {l.captions ? <NumSlider id="lCap" label="Caption size" value={l.captionPt ?? CAPTION_PT} min={4} max={20} step={0.5} show={v => `${v} pt`} onChange={v => set({ captionPt: v })} /> : null}
   </Panel>;
 }
 
@@ -116,6 +117,9 @@ function PhotoPanel() {
     <div className="btns"><Btn onClick={() => act(toStrip(it.id))}>Test strip…</Btn>{sheet.layout.kind === 'grid' ? <Btn onClick={() => act(sh$.cellCleared(it.idx))}>Remove from sheet</Btn> : null}</div>
   </Panel>;
 }
+
+/** The texts of a page, as large as they are printed. z: screen pixels per micrometre. */
+export const PageTexts = ({ texts, z }: { texts: PageText[]; z: number }) => <>{texts.map((t, i) => <div key={i} className="ptext" style={{ left: t.x * z, top: t.y * z, width: t.w * z, fontSize: t.size * z, textAlign: t.align, color: `rgb(${t.gray},${t.gray},${t.gray})` }}>{t.text}</div>)}</>;
 
 /** Soft proof and gamut warning boxes. Off, with a way out, when the paper has no ICC profile. */
 export function ProofChecks({ sheet, compare = true }: { sheet: Sheet; compare?: boolean }) {
@@ -209,7 +213,7 @@ function SheetView({ intent, box }: { intent?: Intent; box: { w: number; h: numb
       {c.box.w * z > 70 ? (ui.selImg && photos.byId[ui.selImg] ? <span>Click to place<br />{photos.byId[ui.selImg].name}</span> : 'Drop a photo') : '+'}</button>) : null}
     {lo.items.map(it => <button key={'p' + it.idx} className={'pl pk' + (over === it.idx ? ' drop' : '')} data-cell={it.idx} data-photo={it.id} aria-label={photos.byId[it.id].name} style={pos(it)} {...dnd(it.idx)} onClick={() => act(ui$.cellSelected(it.idx))}>
       <Tile photo={photos.byId[it.id]} shareKey={view.gamut && !intent ? `${sheet.id}|${it.idx}` : undefined} req={{ photo: it.id, w: Math.round(Math.min(1400, it.w * z * dpr)), h: Math.round(Math.min(1400, it.h * z * dpr)), crop: it.crop, rot: it.rot, adj: adjustmentsFor(sheet, it.id, state.adjustments), view }} /></button>)}
-    {lo.items.filter(i => i.capH).map(it => <div key={'t' + it.idx} className="cap" style={{ left: it.cell.x * z, top: it.capY * z, width: it.cell.w * z, height: it.capH * z, fontSize: Math.max(7, it.capH * z * 0.62), lineHeight: `${it.capH * z}px` }}>{photos.byId[it.id].name}</div>)}
+    <PageTexts texts={captions(selectCtx(state), lo)} z={z} />
     {lo.items.filter(i => i.idx === ui.selCell).map(it => <div key="sel" className="selo" style={pos(it)} />)}
     {path ? <svg className="ovl" width={pw} height={ph} aria-hidden="true"><path d={path} stroke="#222" strokeWidth="0.8" fill="none" /></svg> : null}
   </div>;

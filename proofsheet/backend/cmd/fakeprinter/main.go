@@ -1,5 +1,6 @@
 // fakeprinter is a printer for tests. It prints nothing. It keeps every job in a folder, and the file
-// "mode" in that folder says how it behaves: busy, no-paper, lost, no-page, or anything else for normal.
+// "mode" in that folder says how it behaves: busy, no-paper, lost, no-page, slow (and it wants paper while it
+// prints), or anything else for normal.
 package main
 
 import (
@@ -15,12 +16,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wesen/proofsheet/backend/ipp/ipptest"
 )
 
 func main() {
-	dir, jobs := os.Args[1], 0
+	dir, jobs, asked := os.Args[1], 0, 0
 	p := ipptest.New()
 	inner := p.Server.Config.Handler
 	p.Server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,11 +38,35 @@ func main() {
 			p.Break[2] = "after"
 		case "no-page":
 			p.Pages = 0
+		case "slow":
+			if p.Pages = 0; asked >= 3 {
+				p.Pages = 1
+			}
+			if jobs > 0 && asked == 2 {
+				p.Reasons = []string{"media-needed-error"}
+			}
 		}
-		body, _ := io.ReadAll(r.Body)
+		var body []byte
+		for chunk := make([]byte, 64<<10); ; {
+			n, err := r.Body.Read(chunk)
+			body = append(body, chunk[:n]...)
+			if err != nil {
+				break
+			}
+			if mode == "slow" {
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+		if op := operation(body); op == 2 {
+			asked = 0
+		} else if op == 9 && mode == "slow" {
+			if asked++; asked <= 4 {
+				p.JobState = []int32{5}
+			}
+		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		inner.ServeHTTP(w, r)
-		if len(body) > 4 && binary.BigEndian.Uint16(body[2:]) == 2 {
+		if operation(body) == 2 {
 			jobs++
 			_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("job-%d.escpr", jobs)), p.Document, 0o600)
 		}
@@ -48,6 +74,13 @@ func main() {
 	answerSearches(p.Server)
 	_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"uri": p.URI(), "mdns": mdnsAddr})
 	_, _ = io.Copy(io.Discard, os.Stdin) // until the test ends
+}
+
+func operation(body []byte) uint16 {
+	if len(body) < 4 {
+		return 0
+	}
+	return binary.BigEndian.Uint16(body[2:])
 }
 
 var mdnsAddr string

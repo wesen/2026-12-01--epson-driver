@@ -7,6 +7,8 @@ import { answerOpen, answerSave, expect, start, test, tilesReady, type Running }
 import { folder, png } from './fixtures';
 
 const backend = resolve(import.meta.dirname, '../../backend'), python = process.env.PROOFSHEET_PYTHON ?? resolve(import.meta.dirname, '../../../.venv/bin/python');
+/** To look at it: a folder for screenshots. */
+const shot = process.env.PROOFSHEET_SHOTS;
 const dir = folder(), program = join(dir, 'fakeprinter'), photo = join(dir, 'Noise.png');
 test.beforeAll(() => {
   execFileSync('go', ['build', '-o', program, './cmd/fakeprinter'], { cwd: backend });
@@ -70,7 +72,7 @@ test('the job has exactly the pixels that the older Python tools get, upright an
 
 test('failed, unclear and done are told apart, and nothing is sent twice', async () => {
   const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
-  await page.click('#printBtn'); await expect(page.locator('#dlg')).toContainText('hardly been tested on paper'); await page.keyboard.press('Escape');
+ 
   f.mode('busy'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('the printer is processing'); expect(f.jobs()).toBe(0);
   f.mode('no-paper'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('media-empty'); expect(f.jobs()).toBe(0);
   f.mode('lost'); await print(r, 'unclear'); await expect(page.locator('.job').last()).toContainText('may have printed'); expect(f.jobs()).toBe(1);
@@ -79,6 +81,18 @@ test('failed, unclear and done are told apart, and nothing is sent twice', async
   await page.click('[data-m=history]'); await expect(page.locator('[data-record]')).toHaveCount(2);       // the two unclear ones
   await page.click('[data-m=print]'); f.stop(); await page.waitForTimeout(300); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText("can't be reached");
   await r.app.close(); expect(r.errors).toEqual([]);
+});
+
+test('the card shows each step while a page is printed', async () => {
+  const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  f.mode('slow'); await page.click('#printBtn'); await page.click('#doPrint'); const card = page.locator('.job').last(), seen: string[] = [];
+  for (let end = Date.now() + 40_000; Date.now() < end;) { const t = await card.evaluate(e => [(e as HTMLElement).dataset.phase, ...[...e.querySelectorAll('li, .warn')].map(x => x.textContent)].join('|')).catch(() => ''); if (t && t !== seen.at(-1)) seen.push(t); if (t.startsWith('done')) break; await page.waitForTimeout(15); if (/Sending · [1-9]/.test(t) && shot) await page.screenshot({ path: join(shot, 'send.png') }); if (t.includes('wants paper') && shot) await page.screenshot({ path: join(shot, 'print.png') }); }
+  const all = seen.join('\n'), n = (x: RegExp) => seen.findIndex(s => x.test(s));
+  for (const x of [/Making the page · \d+%/, /✓Printer is ready\|●Sending · [\d.]+ [KM]B of [\d.]+ MB/, /✓Sent · [\d.]+ MB\|●Printing · printer job 77/, /The printer wants paper/, /Printing · page printed · printer job 77/, /^done/]) expect(n(x), `${x}\n${all}`).toBeGreaterThanOrEqual(0);
+  expect(n(/Making the page/)).toBeLessThan(n(/Sending ·/)); expect(n(/Sending ·/)).toBeLessThan(n(/✓Sent/)); expect(n(/✓Sent/)).toBeLessThan(n(/^done/));
+  expect(seen.filter(s => /Sending ·/.test(s)).length).toBeGreaterThan(5); await expect(card.locator('.jobt .mut')).toHaveText(/^0:\d\d$/); expect(f.jobs()).toBe(1);
+  await page.click('#printBtn'); await page.click('#doPrint'); await expect(page.locator('.job').last()).toContainText(/left, going by the last sheet like this|done soon/); await expect(page.locator('.job').last()).toHaveAttribute('data-phase', 'done', { timeout: 40_000 });
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
 });
 
 test('ink levels, nozzle check, cleaning, and choosing a printer', async () => {

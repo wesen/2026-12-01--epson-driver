@@ -18,7 +18,7 @@ export const selectLayout = createSelector([selectCtx, (_s: S, sh: Sheet) => sh]
 export const selectChecks = createSelector([selectCtx, (_s: S, sh: Sheet) => sh, (s: S) => s.lots], checkSheet);
 export const selectArrange = createSelector([selectCtx, (s: S) => s.arrange], arrange);
 export const selectStripSheet = createSelector([selectCtx, (s: S) => s.sheets.list, (s: S) => s.strip.img, selectSheet], sheetFor);
-export const selectStrip = createSelector([selectCtx, (s: S) => s.strip, (s: S) => s.sheets.list], stripLayout);
+export const selectStrip = createSelector([selectCtx, (s: S) => s.strip, (s: S) => s.sheets.list, selectStripSheet, (s: S) => s.ui.revealed], stripLayout);
 /** The ICC profile for a sheet's paper in the chosen printer. */
 export const selectProfile = (s: S, sh: Sheet) => s.catalog.papers[sh.paper]?.profiles[s.catalog.printer] ?? null;
 

@@ -3,7 +3,9 @@ package printing
 import (
 	"bytes"
 	"context"
+	"math/rand"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,7 +62,7 @@ func TestPrinting(t *testing.T) {
 			p := ipptest.New()
 			defer p.Close()
 			c.set(p)
-			r := service().Print(spec(p.URI()), page(1356, 2076))
+			r := service().Print(spec(p.URI()), page(1356, 2076), nil)
 			if r.State != c.state || !strings.Contains(r.Message, c.says) {
 				t.Errorf("%+v", r)
 			}
@@ -75,7 +77,7 @@ func TestTheJobArrivesUnchanged(t *testing.T) {
 	p := ipptest.New()
 	defer p.Close()
 	s := spec(p.URI())
-	service().Print(s, page(1356, 2076))
+	service().Print(s, page(1356, 2076), nil)
 	want, _ := s.Job.Build(page(1356, 2076))
 	if !bytes.Equal(p.Document, want) || p.Media != "na_index-4x6_4x6in" {
 		t.Errorf("%d bytes, %s", len(p.Document), p.Media)
@@ -83,7 +85,7 @@ func TestTheJobArrivesUnchanged(t *testing.T) {
 	// Sideways pages are turned.
 	s.Width, s.Height = 2076, 1356
 	side := page(2076, 1356)
-	service().Print(s, side)
+	service().Print(s, side, nil)
 	want, _ = s.Job.Build(escpr.Rotate(side, 2076, 1356))
 	if !bytes.Equal(p.Document, want) {
 		t.Error("the sideways page differs")
@@ -104,13 +106,13 @@ func TestNothingIsSent(t *testing.T) {
 	} {
 		s := spec(p.URI())
 		pg := f(&s)
-		r := service().Print(s, pg)
+		r := service().Print(s, pg, nil)
 		if want := map[bool]string{true: "done", false: "failed"}[name == "dry run"]; r.State != want || len(p.Ops) != 0 {
 			t.Errorf("%s: %+v, %v", name, r, p.Ops)
 		}
 	}
 	p.Close()
-	if r := service().Print(spec(p.URI()), good); r.State != "failed" || !strings.Contains(r.Message, "can't be reached") {
+	if r := service().Print(spec(p.URI()), good, nil); r.State != "failed" || !strings.Contains(r.Message, "can't be reached") {
 		t.Errorf("%+v", r)
 	}
 }
@@ -122,7 +124,7 @@ func TestOneJobAtATime(t *testing.T) {
 	s := service()
 	s.Limit = 300 * time.Millisecond
 	done := make(chan Result)
-	go func() { done <- s.Print(spec(p.URI()), page(1356, 2076)) }()
+	go func() { done <- s.Print(spec(p.URI()), page(1356, 2076), nil) }()
 	for p.Count(9) == 0 {
 		time.Sleep(time.Millisecond)
 	}
@@ -150,5 +152,60 @@ func TestMaintenanceAndStatus(t *testing.T) {
 	st, err := s.Status(context.Background(), p.URI())
 	if err != nil || st.State != "idle" || len(st.Reasons) != 0 || len(st.Inks) != 3 || st.Inks[0] != (Ink{"PB", "#000000", 42}) || st.Inks[1].Level != -1 || st.Inks[2].Level != 100 {
 		t.Errorf("%+v %v", st, err)
+	}
+}
+
+func TestProgress(t *testing.T) {
+	p := ipptest.New()
+	defer p.Close()
+	p.JobState, p.Reasons = []int32{5, 5, 9}, []string{"media-low-warning"}
+	var mu sync.Mutex
+	var got []Progress
+	s := spec(p.URI())
+	big := make([]byte, 3*1356*2076) // noise does not get smaller, so that there is something to send
+	rand.New(rand.NewSource(1)).Read(big)
+	r := service().Print(s, big, func(x Progress) { mu.Lock(); got = append(got, x); mu.Unlock() })
+	if r.State != "done" {
+		t.Fatalf("%+v", r)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	var steps []string
+	last := int64(-1)
+	for _, x := range got {
+		if len(steps) == 0 || steps[len(steps)-1] != x.Step {
+			steps = append(steps, x.Step)
+		}
+		if x.Step == "send" {
+			if x.Sent < last || x.Sent > x.Total || x.Total != int64(len(p.Document)) {
+				t.Errorf("%+v after %d", x, last)
+			}
+			last = x.Sent
+		}
+	}
+	end := got[len(got)-1]
+	if strings.Join(steps, " ") != "check send print" || last != int64(len(p.Document)) || len(got) < 20 {
+		t.Errorf("%v, %d of %d bytes, %d messages", steps, last, len(p.Document), len(got))
+	}
+	if end.Job != 77 || end.State != "processing" || end.Pages != 1 || len(end.Reasons) != 1 || end.Reasons[0] != "media-low-warning" {
+		t.Errorf("%+v", end)
+	}
+	if p.Count(printJob) != 1 {
+		t.Error("sent more than once")
+	}
+}
+
+// A printer that stops answering questions about itself must not change the result.
+func TestProgressCanFail(t *testing.T) {
+	p := ipptest.New()
+	defer p.Close()
+	p.JobState = []int32{5, 9}
+	r := service().Print(spec(p.URI()), page(1356, 2076), func(x Progress) {
+		if x.Step == "print" {
+			p.BreakNow(0x0b, "before")
+		}
+	})
+	if r.State != "done" {
+		t.Errorf("%+v", r)
 	}
 }

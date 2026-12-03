@@ -2,7 +2,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request, type ClientRequest, type IncomingMessage } from 'node:http';
-import type { PrintResult } from '@shared/ipc';
+import type { PrintProgress, PrintResult } from '@shared/ipc';
 
 interface Running { port: number; token: string; child: ChildProcess }
 type Body = object | string | Uint8Array;
@@ -15,6 +15,15 @@ async function all(m: IncomingMessage): Promise<Uint8Array> {
   for await (const d of m) { out.set(d as Buffer, at); at += (d as Buffer).length; }
   if (at !== n) throw new Error('The answer is not complete.');
   return out;
+}
+/** Answers come line by line while a page is being printed. The last line is the result. */
+async function lines(m: IncomingMessage, tell: (p: PrintProgress) => void): Promise<PrintResult> {
+  let rest = '', result: PrintResult | null = null;
+  const line = (s: string) => { if (!s) return; const v = JSON.parse(s) as { progress?: PrintProgress; result?: PrintResult }; if (v.progress) tell(v.progress); if (v.result) result = v.result; };
+  for await (const d of m.setEncoding('utf8')) { const all = (rest + (d as string)).split('\n'); rest = all.pop()!; all.forEach(line); }
+  line(rest);
+  if (!result) throw new Error('The answer is not complete.');
+  return result;
 }
 const json = async <T>(m: IncomingMessage) => JSON.parse(Buffer.from(await all(m)).toString()) as T & { error?: string };
 const specHeader = (spec: object) => ({ 'X-Proofsheet-Spec': Buffer.from(JSON.stringify(spec)).toString('base64') });
@@ -88,11 +97,13 @@ export class BackendPage {
     if (!this.q.write(rgb)) await Promise.race([new Promise(f => this.q.once('drain', f)), new Promise(f => this.q.once('close', f))]);
   }
   abort() { this.q.destroy(); }
-  async finish(): Promise<PrintResult> {
+  async finish(tell: (p: PrintProgress) => void): Promise<PrintResult> {
     const no = this.mayPrint ? 'Not printed: ' : 'Not saved: ';
     try {
       this.ended = true; this.q.end();
-      const a = await this.answer, j = await json<PrintResult>(a);
+      const a = await this.answer;
+      if (a.headers['content-type'] === 'application/x-ndjson') return await lines(a, tell);
+      const j = await json<PrintResult>(a);
       return a.statusCode === 200 ? j : { state: 'failed', message: no + (j.error ?? a.statusCode), details: '' };
     } catch (e) {
       // Once the whole page was handed over, it may be on its way to the printer.

@@ -50,8 +50,8 @@ test('layout, drag and drop, click to place, captions, zoom', async ({ run }) =>
   await page.locator('.ft[data-photo=poppy]').dragTo(page.locator('.cellb').first()); await toast(page, /Poppy field placed/); await expect(page.locator('#page [data-photo=poppy]')).toHaveCount(1);
   await page.click('.ft[data-photo=salt]'); await expect(page.locator('.cellb')).toContainText('Click to place'); await page.click('.cellb'); await expect(page.locator('#page [data-photo=salt]')).toHaveCount(1);
   await expect(panel(page, 'image')).toContainText('Salt flats'); await page.click('text=Remove from sheet'); await expect(page.locator('.cellb')).toHaveCount(1);
-  await page.locator('#rp label', { hasText: 'Captions' }).click(); await expect(page.locator('.cap')).toHaveCount(3);
-  await page.locator('#rp label', { hasText: 'Same margin' }).click(); await expect(panel(page, 'layout').locator('input[type=range]')).toHaveCount(7);
+  await page.locator('#rp label', { hasText: 'Captions' }).click(); await expect(page.locator('#page .ptext')).toHaveCount(3);
+  await page.locator('#rp label', { hasText: 'Same margin' }).click(); await expect(panel(page, 'layout').locator('input[type=range]')).toHaveCount(8);
   const w = () => page.evaluate(() => document.querySelector('#page')!.getBoundingClientRect().width);
   const fit = await w(); await page.click('.tbar >> text=Actual size'); expect(await w()).toBeCloseTo(13 * 96, 0); expect(await w()).toBeGreaterThan(fit); await page.click('.tbar >> text=Fit');
   await page.check('#tG'); await expect(page.locator('.guide')).toHaveCount(1);

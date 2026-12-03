@@ -117,9 +117,11 @@ const strip = createSlice({
     photoChosen: (s, a: PayloadAction<string>) => { if (s.img !== a.payload) s.rect = { x: 0.3, y: 0.3, w: 0.34, h: 0.34 }; s.img = a.payload; },
     changed: (s, a: PayloadAction<Partial<StripSettings>>) => { Object.assign(s, a.payload); },
     axisChanged: (s, a: PayloadAction<{ axis: 'a' | 'b'; change: Partial<Axis> }>) => {
+      const two = s.b.op !== 'none';
       Object.assign(s[a.payload.axis], a.payload.change);
       if (s.b.op !== 'none' && s.a.count > 5) s.a.count = 5;
       if (s.b.op === s.a.op) s.b.op = 'none';
+      if (two && s.b.op === 'none') s.shape = 'fit';      // one variable: tall strips that fill the paper
     }
   },
   extraReducers: b => { b.addCase(workspaceLoaded, (_s, a) => a.payload.strip); b.addCase(photos.actions.removed, (s, a) => { if (s.img === a.payload) s.img = null; }); }

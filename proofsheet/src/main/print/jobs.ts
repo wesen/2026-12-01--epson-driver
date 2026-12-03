@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { PageSpec, PrintResult, ToolsInfo } from '@shared/ipc';
+import type { PageSpec, PrintProgress, PrintResult, ToolsInfo } from '@shared/ipc';
 import type { Backend, BackendPage } from '../backend';
 import { BadRequest, bytes, int, oneOf, str } from '../check';
 import { run } from '../run';
@@ -47,12 +47,12 @@ export class PrintJobs {
 
   async band(id: unknown, rgb: unknown) { const j = this.get(id); await j.page.band(bytes(rgb, MAX_SIDE * 3 * 1024)); }
 
-  async finish(id: string): Promise<PrintResult> {
+  async finish(id: string, tell: (p: PrintProgress) => void): Promise<PrintResult> {
     const j = this.get(id);
     if (j.closed) throw new BadRequest('This page was already sent.');
     j.closed = true;
     try {
-      const r = await j.page.finish();
+      const r = await j.page.finish(tell);
       if (!j.python || r.state !== 'done' || j.target.kind !== 'epson') return r;
       return verdict(await run(j.python.tools.python, epsonArgs(j.python.file, join(j.python.folder, 'job'), j.target), { timeout: 15 * 60e3, cwd: j.python.tools.folder }), j.target.dryRun);
     } catch (e) {

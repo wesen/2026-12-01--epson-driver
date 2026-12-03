@@ -4,6 +4,10 @@ export type Units = 'in' | 'cm';
 
 export const IN = 25400;
 export const DAY = 864e5;
+/** One point: 1/72 inch. */
+export const PT = IN / 72;
+/** About how wide a text is. A little more than in the usual fonts. */
+export const textWidth = (text: string, size: Um) => (text.length * 0.6 + (text.match(/[MWmw×]/g)?.length ?? 0) * 0.35) * size;
 export const inch = (v: number): Um => Math.round(v * IN);
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 

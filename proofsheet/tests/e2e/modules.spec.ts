@@ -18,13 +18,28 @@ test('Arrange: scale, shrink, lock, standard sizes, send, edit again', async ({ 
   await page.click('text=Edit in Arrange'); await expect(page.locator('#app')).toHaveAttribute('data-module', 'arrange'); await page.click('[data-m=print]'); await page.click('text=Convert to grid'); await expect(page.locator('#lRows')).toBeVisible();
 });
 
+test('Test Strip: shape, size and text', async ({ run }) => {
+  const { page } = run; await page.click('[data-m=test-strip]'); await page.selectOption('#sMed', 'letter'); await tilesReady(page);
+  const patch = async () => (await page.locator('.pk').first().boundingBox())!, text = () => page.locator('#page .ptext').nth(1).evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+  let p = await patch(); expect(p.height).toBeGreaterThan(2 * p.width); await expect(page.locator('.tbar')).toContainText('% of the print’s size');
+  await page.locator('#lp').getByText('Print size', { exact: true }).click(); await expect(page.locator('.tbar')).toContainText('at the size of the print'); await page.locator('#lp').getByText('Largest').click();
+  await page.locator('#lp').getByText('Free', { exact: true }).click(); p = await patch(); expect(p.height).toBeLessThan(2 * p.width);
+  await page.selectOption('#sOpb', 'temp'); await expect(page.locator('#page')).toContainText('Warm'); await page.selectOption('#sOpb', 'none'); p = await patch(); expect(p.height).toBeGreaterThan(2 * p.width);      // back to tall strips
+  const before = await text(); await page.uncheck('#sAuto'); await page.locator('#sFont').fill('12'); expect(await text()).toBeGreaterThan(before * 1.5); await page.check('#sAuto'); expect(await text()).toBeCloseTo(before, 1);
+});
+
+test('Captions: size', async ({ run }) => {
+  const { page } = run; await page.locator('#rp label', { hasText: 'Captions' }).click(); const size = () => page.locator('#page .ptext').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize)), a = await size();
+  await page.locator('#lCap').fill('14'); expect(await size()).toBeCloseTo(a * 2, 0); await expect(page.locator('[data-panel=layout]')).toContainText('14 pt');
+});
+
 test('Test Strip: region, two variables, blind, pick, record, apply', async ({ run }) => {
   const { page } = run; await page.click('[data-m=test-strip]'); await tilesReady(page); await expect(page.locator('.pk')).toHaveCount(5);
   const before = await page.locator('#rect').evaluate(e => e.style.left), b = (await page.locator('#rect').boundingBox())!;
   await page.mouse.move(b.x + 20, b.y + 20); await page.mouse.down(); await page.mouse.move(b.x - 10, b.y + 25, { steps: 4 }); await page.mouse.up(); expect(await page.locator('#rect').evaluate(e => e.style.left)).not.toBe(before);
   await page.locator('#rect').focus(); const x = await page.locator('#rect').evaluate(e => e.style.left); await page.keyboard.press('ArrowLeft'); expect(await page.locator('#rect').evaluate(e => e.style.left)).not.toBe(x);
   await page.selectOption('#sOpb', 'contrast'); await expect(page.locator('.pk')).toHaveCount(15); await page.locator('#sStb').fill('8');
-  await page.check('#sBl'); await expect(page.locator('.plabel').first()).toHaveText('A'); await page.locator('.pk').first().click(); await expect(page.locator('.tbar')).toContainText('Pick: A'); await page.click('text=Reveal values'); await expect(page.locator('.plabel').first()).not.toHaveText('A'); await page.uncheck('#sBl');
+  await page.check('#sBl'); await expect(page.locator('#page .ptext').nth(1)).toHaveText('A'); await page.locator('.pk').first().click(); await expect(page.locator('.tbar')).toContainText('Pick: A'); await page.click('text=Reveal values'); await expect(page.locator('#page .ptext').nth(1)).not.toHaveText('A'); await page.uncheck('#sBl');
   await page.click('#stripPrint'); await page.click('#doPrint'); await expect(page.locator('#toast')).toHaveText('TS-0005 recorded. Pick a patch once it dries.');
   await page.locator('.pk').first().click(); await page.click('#stripApply'); await expect(page.locator('#toast')).toHaveText(/B −10 · C −8 applied to Dusk ridge/);
   await page.click('[data-m=history]'); await expect(page.locator('[data-record=TS-0005]')).toContainText('Strip · B −10 · C −8');

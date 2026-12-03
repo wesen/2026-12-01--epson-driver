@@ -20,6 +20,20 @@ type Result struct {
 	Details string `json:"details"`
 }
 
+// Progress of a job, for showing only.
+type Progress struct {
+	Step    string   `json:"step"` // check, send, print
+	Sent    int64    `json:"sent"` // bytes
+	Total   int64    `json:"total"`
+	Job     int      `json:"job"`
+	State   string   `json:"state"`   // of the job
+	Pages   int      `json:"pages"`   // printed; -1: not told
+	Reasons []string `json:"reasons"` // what the printer says about itself, such as media-empty
+}
+
+// Listener hears about progress. It may be nil.
+type Listener func(Progress)
+
 // Service prints. Only one job at a time.
 type Service struct {
 	Dial       ipp.Dialer
@@ -31,7 +45,7 @@ type Service struct {
 }
 
 func New(dial ipp.Dialer) *Service {
-	return &Service{Dial: dial, Step: 5 * time.Second, Limit: 5 * time.Minute, Now: time.Now}
+	return &Service{Dial: dial, Step: 2 * time.Second, Limit: 5 * time.Minute, Now: time.Now}
 }
 
 // Wait returns when no job is being sent or watched.
@@ -69,7 +83,7 @@ func (s Spec) Check() error {
 }
 
 // Print builds a page's job and prints it.
-func (s *Service) Print(spec Spec, page []byte) Result {
+func (s *Service) Print(spec Spec, page []byte, tell Listener) Result {
 	if err := spec.Check(); err != nil {
 		return failed("Not printed: %v.", err)
 	}
@@ -83,7 +97,7 @@ func (s *Service) Print(spec Spec, page []byte) Result {
 	if spec.DryRun {
 		return Result{"done", "The job was built. Nothing was printed.", fmt.Sprintf("%d bytes", len(job))}
 	}
-	return s.send(spec.URI, job, escpr.Media(spec.Size), func(state string, pages int) Result {
+	return s.send(spec.URI, job, escpr.Media(spec.Size), tell, func(state string, pages int) Result {
 		switch {
 		case state == "completed" && pages == 1:
 			return Result{State: "done", Message: "Printed: the printer reports 1 page. Please check the sheet."}
@@ -97,7 +111,7 @@ func (s *Service) Print(spec Spec, page []byte) Result {
 // NozzleCheck prints one pattern sheet from the rear feeder.
 func (s *Service) NozzleCheck(uri string) Result {
 	// The ET-8550 reports 0 pages for a nozzle check, even when the pattern prints.
-	return s.send(uri, escpr.NozzleCheck(s.Now()), escpr.Media("letter"), func(state string, _ int) Result {
+	return s.send(uri, escpr.NozzleCheck(s.Now()), escpr.Media("letter"), nil, func(state string, _ int) Result {
 		if state == "completed" {
 			return Result{State: "done", Message: "The nozzle check was sent. Look at the pattern: gaps in the lines mean clogged nozzles."}
 		}
@@ -107,7 +121,7 @@ func (s *Service) NozzleCheck(uri string) Result {
 
 // CleanHead cleans the print head once. This uses ink.
 func (s *Service) CleanHead(uri string) Result {
-	return s.send(uri, escpr.CleanHead(s.Now()), escpr.Media("letter"), func(state string, _ int) Result {
+	return s.send(uri, escpr.CleanHead(s.Now()), escpr.Media("letter"), nil, func(state string, _ int) Result {
 		if state == "completed" {
 			return Result{State: "done", Message: "The head was cleaned. The printer may still be busy."}
 		}
@@ -149,7 +163,18 @@ func notReady(a ipp.Response) string {
 	return ""
 }
 
-func (s *Service) send(uri string, job []byte, media string, verdict func(state string, pages int) Result) (result Result) {
+// told removes "none", which means that there is nothing to say.
+func told(reasons []string) []string {
+	out := []string{}
+	for _, r := range reasons {
+		if r != "none" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (s *Service) send(uri string, job []byte, media string, tell Listener, verdict func(state string, pages int) Result) (result Result) {
 	if !s.busy.TryLock() {
 		return failed("Not printed: a job is already on its way to the printer.")
 	}
@@ -163,6 +188,14 @@ func (s *Service) send(uri string, job []byte, media string, verdict func(state 
 	}
 	defer func() { result.Details = strings.Join(log, "\n") }()
 
+	now := Progress{Total: int64(len(job)), Pages: -1, Reasons: []string{}}
+	show := func() {
+		if tell != nil {
+			tell(now)
+		}
+	}
+	now.Step = "check"
+	show()
 	p, err := ipp.Open(uri, s.Dial)
 	if err != nil {
 		return failed("Not printed: %v.", err)
@@ -189,7 +222,13 @@ func (s *Service) send(uri string, job []byte, media string, verdict func(state 
 	}
 	note("ticket accepted, sending %d bytes", len(job))
 	ctx, cancel = context.WithTimeout(context.Background(), 15*time.Minute)
-	n, err := p.Print(ctx, media, job)
+	now.Step = "send"
+	show()
+	n, err := p.Print(ctx, media, job, func(sent int64) {
+		if tell != nil {
+			tell(Progress{Step: "send", Sent: sent, Total: int64(len(job)), Pages: -1, Reasons: []string{}})
+		}
+	})
 	cancel()
 	var notSent ipp.NotSent
 	var refused ipp.Refused
@@ -202,6 +241,8 @@ func (s *Service) send(uri string, job []byte, media string, verdict func(state 
 		return Result{State: "unclear", Message: fmt.Sprintf("Not confirmed: %v. A page may have printed. Check the printer before trying again.", err)}
 	}
 	note("sent as job %d", n)
+	now.Step, now.Sent, now.Job = "print", now.Total, n
+	show()
 
 	end, bad := s.Now().Add(s.Limit), 0
 	for {
@@ -211,7 +252,7 @@ func (s *Service) send(uri string, job []byte, media string, verdict func(state 
 		if err != nil {
 			bad++
 			note("%v", err)
-			if bad >= 6 || s.Now().After(end) {
+			if bad >= 15 || s.Now().After(end) {
 				return Result{State: "unclear", Message: fmt.Sprintf("Sent as job %d, but then: %v. A page may have printed. Check the printer before trying again.", n, err)}
 			}
 		} else {
@@ -220,6 +261,16 @@ func (s *Service) send(uri string, job []byte, media string, verdict func(state 
 			if state == "completed" || state == "canceled" || state == "aborted" || s.Now().After(end) {
 				return verdict(state, pages)
 			}
+			// What the printer needs, such as paper. Only for showing.
+			now.State, now.Pages = state, pages
+			if tell != nil {
+				ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+				if a, err := p.Attributes(ctx, "printer-state", "printer-state-reasons"); err == nil {
+					now.Reasons = told(a.Attr["printer-state-reasons"])
+				}
+				cancel()
+			}
+			show()
 		}
 		time.Sleep(s.Step)
 	}
@@ -250,11 +301,7 @@ func (s *Service) Status(ctx context.Context, uri string) (Status, error) {
 		return out, err
 	}
 	out.State = a.State("printer-state")
-	for _, r := range a.Attr["printer-state-reasons"] {
-		if r != "none" {
-			out.Reasons = append(out.Reasons, r)
-		}
-	}
+	out.Reasons = told(a.Attr["printer-state-reasons"])
 	names, colors, levels := a.Attr["marker-names"], a.Attr["marker-colors"], a.Attr["marker-levels"]
 	for i, n := range names {
 		k := Ink{Name: n, Level: -1}

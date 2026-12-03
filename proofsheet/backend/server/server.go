@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wesen/proofsheet/backend/escpr"
@@ -82,9 +83,47 @@ func Handler(o Options) http.Handler {
 			problem(w, 400, fmt.Errorf("the page has too many pixels"))
 			return
 		}
-		answer(w, o.Printing.Print(spec, page))
+		s := newLines(w)
+		s.last(o.Printing.Print(spec, page, s.progress))
 	})
 	return guard(o, mux)
+}
+
+// lines answers with one JSON value per line: {"progress": …} while something happens, and {"result": …} at the end.
+type lines struct {
+	mu   sync.Mutex
+	w    http.ResponseWriter
+	at   time.Time
+	step string
+	end  bool
+}
+
+func newLines(w http.ResponseWriter) *lines {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	return &lines{w: w}
+}
+func (l *lines) write(v any) {
+	c := http.NewResponseController(l.w)
+	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second)) // an app that hangs must not stop a print
+	_ = json.NewEncoder(l.w).Encode(v)
+	_ = c.Flush()
+}
+
+// progress may be called from another goroutine, even after the end.
+func (l *lines) progress(p printing.Progress) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.end || (p.Step == "send" && l.step == "send" && p.Sent < p.Total && time.Since(l.at) < 100*time.Millisecond) {
+		return
+	}
+	l.at, l.step = time.Now(), p.Step
+	l.write(map[string]any{"progress": p})
+}
+func (l *lines) last(r printing.Result) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.end = true
+	l.write(map[string]any{"result": r})
 }
 
 // readSpec reads and checks the settings of a page.

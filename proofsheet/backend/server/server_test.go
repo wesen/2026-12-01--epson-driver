@@ -84,7 +84,9 @@ func TestPrint(t *testing.T) {
 			t.Errorf("%s: %d %s %v", name, st, b, p.Ops)
 		}
 	}
-	if st, b := call(t, "POST", base+"/api/print", page, spec(good)); st != 200 || !strings.Contains(b, `"done"`) || p.Count(2) != 1 {
+	st, b := call(t, "POST", base+"/api/print", page, spec(good))
+	rows := strings.Split(strings.TrimSpace(b), "\n")
+	if st != 200 || p.Count(2) != 1 || !strings.HasPrefix(rows[0], `{"progress":{"step":"check"`) || !strings.HasPrefix(rows[len(rows)-1], `{"result":{"state":"done"`) || strings.Count(b, `"result"`) != 1 || len(rows) < 4 {
 		t.Error(st, b, p.Ops)
 	}
 	uri := []byte(fmt.Sprintf(`{"uri":%q}`, p.URI()))
