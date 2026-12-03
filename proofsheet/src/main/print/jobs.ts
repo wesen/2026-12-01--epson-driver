@@ -4,6 +4,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PageSpec, PrintResult, ToolsInfo } from '@shared/ipc';
 import { makeSrgb } from '@shared/icc/make';
+import { Backend, BackendPage } from '../backend';
 import { BadRequest, bytes, int, oneOf, str } from '../check';
 import type { Profiles } from '../profiles';
 import { run } from '../run';
@@ -19,7 +20,7 @@ export class PrintJobs {
   private jobs = new Map<string, Job>();
   /** Paths the user picked in a save dialog. */
   readonly savePaths = new Set<string>();
-  constructor(private readonly tmp: string, private readonly profiles: Profiles) {}
+  constructor(private readonly tmp: string, private readonly profiles: Profiles, private readonly backend: Backend) {}
 
   async begin(s: PageSpec, tools: () => Promise<ToolsInfo>): Promise<string> {
     const width = int(s.width, 1, MAX_SIDE), height = int(s.height, 1, MAX_SIDE), ppi = int(s.ppi, 72, 1440), title = str(s.title, 300), id = randomUUID(), t = s.target;
@@ -36,6 +37,11 @@ export class PrintJobs {
       job.folder = join(this.tmp, id); await mkdir(job.folder, { recursive: true }); job.path = join(job.folder, 'page.pdf');
     } else {
       if ([...this.jobs.values()].some(j => j.spec.target.kind === 'epson')) throw new BadRequest('A sheet is already on its way to this printer.');
+      if (!t.python) {
+        job.writer = await this.backend.page({ paper: str(t.paper), size: str(t.size), bw: t.bw, uri: str(t.uri), width, height, dryRun: t.dryRun === true });
+        this.jobs.set(id, job);
+        return id;
+      }
       job.tools = await tools(); if (!job.tools.ok) throw new BadRequest(job.tools.message);
       epsonArgs('x', 'y', t);                        // check the settings before rendering
       // The tools' container only sees the repository, so the page has to be inside it.
@@ -58,6 +64,7 @@ export class PrintJobs {
       j.closed = true;
       await j.writer.finish();
       if (t.kind === 'file') return { state: 'done', message: `Saved ${j.path}`, details: j.path };
+      if (j.writer instanceof BackendPage) return await j.writer.result();
       if (t.kind === 'cups') return await sendCups(j.path, j.spec.title, t);
       const r = await run(j.tools!.python, epsonArgs(j.path, join(j.folder!, 'job'), t), { timeout: 15 * 60e3, cwd: j.tools!.folder });
       return verdict(r, t.dryRun);
@@ -72,7 +79,7 @@ export class PrintJobs {
   async cancel(id: string) {
     const j = this.jobs.get(str(id)); if (!j || j.closed) return;
     this.jobs.delete(id); await j.writer.abort();
-    await rm(j.path, { force: true });
+    if (j.path) await rm(j.path, { force: true });
     if (j.folder) await rm(j.folder, { recursive: true, force: true });
   }
 }

@@ -46,7 +46,7 @@ async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, t
     // Paper numbers go out untagged, so that nothing converts them again.
     spec = { kind: 'cups', queue: route.queue, options: [route.options, color.mode === 'paper' ? route.noColorOptions : ''].join(' ').trim(), copies: target.copies, media: { w: page.W, h: page.H } };
     embed = color.mode === 'paper' ? null : 'sRGB';
-  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun };
+  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun, python: !!route.python };
   else throw new Error('This printer has no connection. Save a file, or record the print only.');
 
   // Load only as much of each photo as the page needs.

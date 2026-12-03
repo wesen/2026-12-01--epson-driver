@@ -10,7 +10,7 @@ import { uiActions } from '../store/slices/ui';
 import { findDefaults, resetWorkspace, switchWorkspace } from '../store/thunks/app';
 import { Cancel, Frame } from './Dialogs';
 
-const TABS = [['general', 'General'], ['printers', 'Printers'], ['papers', 'Papers'], ['tools', 'Epson tools'], ['data', 'Data']] as const;
+const TABS = [['general', 'General'], ['printers', 'Printers'], ['papers', 'Papers'], ['tools', 'Python tools'], ['data', 'Data']] as const;
 
 function General() {
   const act = useAct(), s = useApp(x => x.settings), set = (c: Parameters<typeof settingsActions.changed>[0]) => act(settingsActions.changed(c));
@@ -34,7 +34,7 @@ function Tools() {
   const act = useAct(), s = useApp(x => x.settings), [info, setInfo] = useState<ToolsInfo | null>(null);
   useEffect(() => { let on = true; setInfo(null); void window.proofsheet.toolsCheck(s.toolsFolder, s.pythonPath).then(i => on && setInfo(i)); return () => { on = false; }; }, [s.toolsFolder, s.pythonPath]);
   return <>
-    <Mut>The direct ET-8550 route uses the Python tools of the epson-driver repository.</Mut>
+    <Mut>Printing on the ET-8550 is built in and needs nothing here. The older Python tools of the epson-driver repository can be used instead: Settings → Printers → Edit.</Mut>
     <Row label="Folder"><LateInput label="Folder of the repository" value={s.toolsFolder} placeholder="Found automatically" onDone={v => act(settingsActions.changed({ toolsFolder: v.trim() }))} /><Btn onClick={() => void window.proofsheet.chooseFolder('Folder of the epson-driver repository').then(f => { if (f) act(settingsActions.changed({ toolsFolder: f })); })}>Choose…</Btn></Row>
     <Row label="Python"><LateInput label="Python program" value={s.pythonPath} placeholder="The repository’s .venv, or python3" onDone={v => act(settingsActions.changed({ pythonPath: v.trim() }))} /></Row>
     {info ? <div className={info.ok ? 'ok' : 'warn'}>{info.message}{info.ok ? <><br /><span className="mut">{info.folder}</span></> : null}</div> : <Mut>Checking…</Mut>}

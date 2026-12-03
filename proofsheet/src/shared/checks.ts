@@ -35,6 +35,7 @@ export function checkSheet(cx: Ctx, sh: Sheet, lots: Record<string, Lot>): Check
     if (route.kind === 'cups' && !route.noColorOptions.trim()) warn('No “color off” options are set for this print queue, so the driver may change the colors again. Set them in the printer settings.');
   }
   if (sh.color.mode === 'bw') {
+    if (route.kind === 'epson' && !route.python && sh.color.bw.highlightPoint === 'on') err('Highlight point “On” isn’t possible with the built-in printing. Choose “Off” or “Full page”.');
     if (!printer.abw || route.kind !== 'epson') err(`Advanced B&W needs the direct ET-8550 route`);
     else if (P.driverName && EPSON_NO_BW.has(P.driverName)) err(`Epson does not allow Advanced B&W on ${P.short}`);
   }

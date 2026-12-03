@@ -171,3 +171,73 @@ Nothing failed in this step.
 
 - Job state is asked by printer address and job number, not by the address the printer hands out.
   The Python tool uses the latter.
+
+## Step 3: The app prints with the Go program
+
+The app now uses the Go program for the ET-8550: printing, ink levels, nozzle check, cleaning, and
+finding the printer. Python and Docker are only needed if someone chooses the older way.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** Phase 3 of the design.
+
+**Inferred user intent:** Print without installing anything else.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+- `src/main/backend.ts`: starts the Go program and hands it the page, band by band.
+- "Find the printer…" in the Printer panel, and "Find printers" in the printer settings.
+- A box in the printer settings switches to the older Python tools.
+- The print dialog warns that no sheet has been printed with the built-in way yet.
+- `backend/cmd/fakeprinter` and `tests/e2e/builtin.spec.ts`.
+
+### Why
+
+The older way stays until a test print was looked at. It is proven on paper, the new one is not.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Pixels in the job against the page that the Python tools get | Equal in 8 of 8 cases (2 sizes, 2 directions, color and B&W) |
+| Busy, no paper, connection lost, no page, printer off | All told apart, nothing sent twice |
+| The Go program ends with the app | Yes |
+| All tests | 30 app tests, 71 unit tests, all Go tests. 5 Docker tests were skipped |
+
+### What didn't work
+
+1. `strict mode violation: … getByText('360 ppi') resolved to 2 elements`. My test.
+2. My test looked for the text "42". Ink levels are bars, not numbers. My test.
+3. `Expected: 0, Received: 2`: the job against a **saved TIFF**. 518 of 2.8 million pixels differed by
+   1 with sharpening off, and 769 by up to 2 with it on. The two pages are drawn separately and start
+   at a different point, so some values round the other way. I changed the test to compare with the
+   page of the Python way, which is drawn the same way. That one must be, and is, exactly equal.
+
+### What I learned
+
+A test that finds "almost equal" should be replaced by one where "equal" is the only right answer.
+
+### What was tricky to build
+
+- If the settings are wrong, Go answers early and closes the connection, and the answer can get lost.
+  So the settings are checked with a request of their own before the page is drawn.
+
+### What warrants a second pair of eyes
+
+- `BackendPage.result`: before the page is complete, an error means *failed*. After that, *unclear*.
+
+### What should be done in the future
+
+- Phase 5: packages.
+
+### Code review instructions
+
+`cd proofsheet && npm run build && npx playwright test builtin`
+
+### Technical details
+
+- Tests search on a fake network (`PROOFSHEET_MDNS`), so that they can't find the real printer.

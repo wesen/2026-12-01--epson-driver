@@ -13,8 +13,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/wesen/proofsheet/backend/mdns"
@@ -40,6 +43,10 @@ func main() {
 }
 
 func serve(in io.Reader, out io.Writer) error {
+	signal.Ignore(os.Interrupt, syscall.SIGHUP) // the app closes stdin instead, so that a job can be finished
+	if a, err := netip.ParseAddrPort(os.Getenv("PROOFSHEET_MDNS")); err == nil && a.Addr().IsLoopback() {
+		mdns.Group = net.UDPAddrFromAddrPort(a) // tests use a fake network
+	}
 	r := bufio.NewReader(in)
 	line, err := r.ReadString('\n')
 	token := strings.TrimSpace(line)

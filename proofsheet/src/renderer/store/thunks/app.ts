@@ -3,7 +3,7 @@ import { newId } from '@shared/catalog';
 import { DEMO_PAPER_LOOK, DEMO_PROFILE_NAMES } from '@shared/demo';
 import { planDefaults } from '@shared/defaults';
 import { makePaper } from '@shared/icc/make';
-import type { FileInfo, WorkspaceName } from '@shared/ipc';
+import type { FileInfo, FoundPrinter, WorkspaceName } from '@shared/ipc';
 import type { Paper, PaperProfile, Photo, Preset } from '@shared/types';
 import { call, ensurePhoto, ensureProfile, forgetAll, forgetPhoto, sourceOf, whenMissing } from '../../color/client';
 import type { ProfileFacts } from '../../color/protocol';
@@ -158,6 +158,16 @@ export const readInk = (printer: string): Thunk<Promise<void>> => async (d, get)
   d(devicesActions.inkAsked(printer));
   const result = await window.proofsheet.ink(p.route).catch((e: Error) => ({ ok: false as const, message: e.message }));
   d(devicesActions.inkRead({ printer, result, at: Date.now() }));
+};
+export const isEt8550 = (f: FoundPrinter) => /ET-?8550/i.test(`${f.model} ${f.name}`);
+/** Look for the ET-8550 and use it, if there is exactly one. */
+export const findEt8550 = (printer: string): Thunk<Promise<void>> => async (d, get) => {
+  d(toast('Looking for the printer…'));
+  try {
+    const all = (await window.proofsheet.printersFind()).filter(isEt8550), p = get().catalog.printers[printer];
+    if (all.length !== 1 || p?.route.kind !== 'epson') { d(toast(all.length ? 'More than one ET-8550 answered. Choose one.' : 'No ET-8550 answered. Is it on, and on the same network?', true)); d(uiActions.dialogOpened({ kind: 'printer', id: printer })); return; }
+    d(catalogActions.printerSaved({ ...p, route: { ...p.route, uri: all[0].uri } })); d(toast(`Found ${all[0].name}`));
+  } catch (e) { d(problem(e)); }
 };
 export const findQueues = (): Thunk<Promise<void>> => async d => { d(devicesActions.queuesFound(await window.proofsheet.queues().catch(() => []))); };
 

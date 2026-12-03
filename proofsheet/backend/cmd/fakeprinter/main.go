@@ -1,0 +1,95 @@
+// fakeprinter is a printer for tests. It prints nothing. It keeps every job in a folder, and the file
+// "mode" in that folder says how it behaves: busy, no-paper, lost, no-page, or anything else for normal.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/wesen/proofsheet/backend/ipp/ipptest"
+)
+
+func main() {
+	dir, jobs := os.Args[1], 0
+	p := ipptest.New()
+	inner := p.Server.Config.Handler
+	p.Server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := os.ReadFile(filepath.Join(dir, "mode"))
+		mode := strings.TrimSpace(string(b))
+		p.Reset()
+		switch mode {
+		case "busy":
+			p.State = 4
+		case "no-paper":
+			p.Reasons = []string{"media-empty-error"}
+		case "lost":
+			p.Break[2] = "after"
+		case "no-page":
+			p.Pages = 0
+		}
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		inner.ServeHTTP(w, r)
+		if len(body) > 4 && binary.BigEndian.Uint16(body[2:]) == 2 {
+			jobs++
+			_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("job-%d.escpr", jobs)), p.Document, 0o600)
+		}
+	})
+	answerSearches(p.Server)
+	_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"uri": p.URI(), "mdns": mdnsAddr})
+	_, _ = io.Copy(io.Discard, os.Stdin) // until the test ends
+}
+
+var mdnsAddr string
+
+// answerSearches pretends to be a network with one ET-8550.
+func answerSearches(s *httptest.Server) {
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		panic(err)
+	}
+	mdnsAddr = c.LocalAddr().String()
+	_, ps, _ := net.SplitHostPort(s.Listener.Addr().String())
+	port, _ := strconv.Atoi(ps)
+	name := func(n string) (b []byte) {
+		for _, l := range strings.Split(n, ".") {
+			b = append(append(b, byte(len(l))), l...)
+		}
+		return append(b, 0)
+	}
+	rr := func(n string, typ byte, data []byte) []byte {
+		b := append(name(n), 0, typ, 0, 1, 0, 0, 0, 60, byte(len(data)>>8), byte(len(data)))
+		return append(b, data...)
+	}
+	const service = "_ipps._tcp.local"
+	full := "EPSON Test Printer." + service
+	var txt []byte
+	for _, kv := range []string{"rp=ipp/print", "ty=EPSON ET-8550 Series"} {
+		txt = append(append(txt, byte(len(kv))), kv...)
+	}
+	msg := make([]byte, 12)
+	msg[2], msg[7] = 0x84, 3
+	msg = append(msg, rr(service, 12, name(full))...)
+	msg = append(msg, rr(full, 33, append([]byte{0, 0, 0, 0, byte(port >> 8), byte(port)}, name("127.0.0.1")...))...)
+	msg = append(msg, rr(full, 16, txt)...)
+	go func() {
+		b := make([]byte, 9000)
+		for {
+			_, from, err := c.ReadFromUDP(b)
+			if err != nil {
+				return
+			}
+			_, _ = c.WriteToUDP(msg, from)
+		}
+	}()
+}

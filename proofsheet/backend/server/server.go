@@ -54,17 +54,15 @@ func Handler(o Options) http.Handler {
 	}))
 	mux.HandleFunc("POST /api/printer/nozzle-check", withURI(func(w http.ResponseWriter, _ *http.Request, uri string) { answer(w, o.Printing.NozzleCheck(uri)) }))
 	mux.HandleFunc("POST /api/printer/clean", withURI(func(w http.ResponseWriter, _ *http.Request, uri string) { answer(w, o.Printing.CleanHead(uri)) }))
+	mux.HandleFunc("POST /api/check", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := readSpec(r); err != nil {
+			problem(w, 400, err)
+			return
+		}
+		answer(w, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("POST /api/print", func(w http.ResponseWriter, r *http.Request) {
-		var spec printing.Spec
-		b, err := base64.StdEncoding.DecodeString(r.Header.Get(SpecHeader))
-		if err == nil {
-			d := json.NewDecoder(strings.NewReader(string(b)))
-			d.DisallowUnknownFields()
-			err = d.Decode(&spec)
-		}
-		if err == nil {
-			err = spec.Check()
-		}
+		spec, err := readSpec(r)
 		if err != nil {
 			problem(w, 400, err)
 			return
@@ -82,6 +80,20 @@ func Handler(o Options) http.Handler {
 		answer(w, o.Printing.Print(spec, page))
 	})
 	return guard(o, mux)
+}
+
+// readSpec reads and checks the settings of a page.
+func readSpec(r *http.Request) (spec printing.Spec, err error) {
+	b, err := base64.StdEncoding.DecodeString(r.Header.Get(SpecHeader))
+	if err != nil {
+		return spec, err
+	}
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&spec); err != nil {
+		return spec, err
+	}
+	return spec, spec.Check()
 }
 
 // guard: only programs on this computer that know the token. The Host check keeps web pages out.

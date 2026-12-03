@@ -1,0 +1,101 @@
+/** Printing with the Go program inside the app, to a fake printer. No Python tools, no Docker. */
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { answerOpen, expect, start, test, tilesReady, type Running } from './app';
+import { folder, png } from './fixtures';
+
+const backend = resolve(import.meta.dirname, '../../backend'), python = process.env.PROOFSHEET_PYTHON ?? resolve(import.meta.dirname, '../../../.venv/bin/python');
+const dir = folder(), program = join(dir, 'fakeprinter'), photo = join(dir, 'Noise.png');
+test.beforeAll(() => {
+  execFileSync('go', ['build', '-o', program, './cmd/fakeprinter'], { cwd: backend });
+  let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) % 256;
+  png(photo, 900, 600, (x, y) => (x < 300 ? [rnd(), rnd(), rnd()] : x < 600 ? [200, 30, 40] : [y >> 2, 255, 255]));
+});
+
+interface Fake { uri: string; mdns: string; dir: string; mode(m: string): void; jobs(): number; stop(): void }
+async function fake(): Promise<Fake> {
+  const d = folder(), p: ChildProcess = spawn(program, [d], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const line = await new Promise<string>(f => p.stdout!.once('data', (b: Buffer) => f(b.toString())));
+  return { ...JSON.parse(line) as { uri: string; mdns: string }, dir: d, mode: m => writeFileSync(join(d, 'mode'), m), jobs: () => readdirSync(d).filter(f => f.endsWith('.escpr')).length, stop: () => p.stdin!.end() };
+}
+async function ready(f: Fake, env: Record<string, string> = {}): Promise<Running> {
+  const r = await start(undefined, { PROOFSHEET_MDNS: f.mdns, ...env }), { page } = r; await page.setViewportSize({ width: 1440, height: 900 });
+  await answerOpen(r.app, [photo]); await page.click('#importBtn'); await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page);
+  return r;
+}
+const print = async (r: Running, phase: string) => { await r.page.click('#printBtn'); await r.page.click('#doPrint'); await expect(r.page.locator('.job').last()).toHaveAttribute('data-phase', phase, { timeout: 30_000 }); };
+
+/** Unpacks a job with code of its own, and compares it with a page file. */
+const compare = (job: string, tiff: string) => JSON.parse(execFileSync(python, ['-I', '-c', `
+import sys, json
+from PIL import Image, ImageChops
+b = open(sys.argv[1], 'rb').read(); m = b'\\x1b(R\\x06\\x00\\x00ESCPR'; i = b.index(m) + len(m); names = []; rows = {}
+while b[i] == 0x1b and b[i+6:i+10].isalnum():
+    n = int.from_bytes(b[i+2:i+6], 'little'); name = chr(b[i+1]) + '-' + b[i+6:i+10].decode(); d = b[i+10:i+10+n]; i += 10 + n
+    if name == 'j-setj': w, h = int.from_bytes(d[12:16], 'big'), int.from_bytes(d[16:20], 'big')
+    if name == 'd-dsnd':
+        y, p, out = int.from_bytes(d[2:4], 'big'), d[7:], b''
+        if d[4] == 0: out = p
+        else:
+            while p:
+                if p[0] > 127: out += p[1:4] * (257 - p[0]); p = p[4:]
+                else: k = 3 * (p[0] + 1); out += p[1:1+k]; p = p[1+k:]
+        rows[y] = out
+    elif name not in names: names.append(name)
+a = Image.frombytes('RGB', (w, h), b''.join(rows.get(y, b'\\xff' * 3 * w) for y in range(h)))
+t = Image.open(sys.argv[2]).convert('RGB')
+if t.width > t.height: t = t.transpose(Image.Transpose.ROTATE_270)
+print(json.dumps({'size': [w, h], 'names': names, 'max': max(x[1] for x in ImageChops.difference(a, t).getextrema()), 'rows': len(rows)}))`, job, tiff]).toString()) as { size: number[]; names: string[]; max: number; rows: number };
+
+test('the job has exactly the pixels that the older Python tools get, upright and sideways, color and B&W', async () => {
+  // A fake of the Python tools keeps the page it was given. Both ways draw the page in the same way, so it must be equal.
+  const tools = folder(), py = join(tools, 'py'); mkdirSync(join(tools, 'tools')); writeFileSync(join(tools, 'tools/epson_print.py'), ''); writeFileSync(py, `#!/bin/sh\ncase "$1" in -c) echo 3.12; exit 0;; esac\ncp "$2" "${tools}/page.tif"\necho "Printed."\n`); chmodSync(py, 0o755);
+  const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  await page.click('#settingsBtn'); await page.click('[data-tab=tools]'); await page.locator('[aria-label="Folder of the repository"]').fill(tools); await page.keyboard.press('Enter'); await page.locator('[aria-label="Python program"]').fill(py); await page.keyboard.press('Enter'); await expect(page.locator('#dlg')).toContainText('Python 3.12');
+  await page.click('[data-tab=printers]'); await page.click('text=New printer…'); await page.fill('#prnName', 'Older way'); await page.selectOption('#prnRoute', 'epson'); await page.fill('#prnUri', 'ipps://printer.invalid/ipp/print'); await page.check('#prnPython'); await page.locator('#dlg label', { hasText: 'Rear feeder' }).click(); await page.click('#printerSave'); await page.click('text=Done');
+  let n = 0;
+  for (const turn of ['Portrait', 'Landscape']) for (const [size, pixels] of [['4x6', [1356, 2076]], ['letter', [2976, 3876]]] as const) for (const bw of [false, true]) {
+    for (const printer of ['Epson ET-8550', 'Older way']) {
+      await page.selectOption('#pPrinter', { label: printer }); await page.locator('[data-panel=paper]').getByText(turn).click(); await page.selectOption('#pMedia', size); await page.locator('[data-panel=color]').getByText(bw ? 'B&W' : 'Printer', { exact: true }).click(); await tilesReady(page);
+      await print(r, 'done'); await page.locator('.job [aria-label=Close]').first().click();
+    }
+    n++; expect(f.jobs()).toBe(n);
+    const got = compare(join(f.dir, `job-${n}.escpr`), join(tools, 'page.tif')); expect(got.size).toEqual([...pixels]); expect(got.max, `${turn} ${size} ${bw ? 'B&W' : 'color'}`).toBe(0); expect(got.rows).toBeGreaterThan(500);
+    expect(got.names).toEqual(['q-setq', 'q-seti', ...(bw ? ['q-setb'] : []), 'm-seti', 'm-setm', 'u-chku', 'j-setj', 'p-sttp', 'p-setq', 'p-setn', 'p-endp', 'j-endj']);
+  }
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('failed, unclear and done are told apart, and nothing is sent twice', async () => {
+  const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  await page.click('#printBtn'); await expect(page.locator('#dlg')).toContainText('No sheet has been printed with it yet'); await page.keyboard.press('Escape');
+  f.mode('busy'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('the printer is processing'); expect(f.jobs()).toBe(0);
+  f.mode('no-paper'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('media-empty'); expect(f.jobs()).toBe(0);
+  f.mode('lost'); await print(r, 'unclear'); await expect(page.locator('.job').last()).toContainText('may have printed'); expect(f.jobs()).toBe(1);
+  f.mode('no-page'); await print(r, 'unclear'); await expect(page.locator('.job').last()).toContainText('reports no page');
+  f.mode(''); await page.click('#printBtn'); await page.check('#pdDry'); await page.click('#doPrint'); await expect(page.locator('.job').last()).toContainText('Nothing was printed', { timeout: 30_000 }); expect(f.jobs()).toBe(2);
+  await page.click('[data-m=history]'); await expect(page.locator('[data-record]')).toHaveCount(2);       // the two unclear ones
+  await page.click('[data-m=print]'); f.stop(); await page.waitForTimeout(300); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText("can't be reached");
+  await r.app.close(); expect(r.errors).toEqual([]);
+});
+
+test('ink levels, nozzle check, cleaning, and choosing a printer', async () => {
+  const f = await fake(), r = await ready(f), { page } = r;
+  await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click('#prnFind'); await expect(page.locator('#prnFound')).toContainText('EPSON Test Printer'); await page.click('#prnFound >> text=Use'); await expect(page.locator('#prnUri')).toHaveValue(f.uri.replace('localhost', '127.0.0.1')); await page.click('#printerSave'); await page.click('text=Done');
+  await page.click('text=Read ink levels'); await expect(page.locator('[data-panel=printer] [role=img]')).toHaveAttribute('aria-label', 'Ink levels: PB 42, C unknown, MB 100'); await expect(page.locator('[data-panel=printer]')).toContainText('idle');
+  const tool = async (name: string, says: string) => { await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click(`text=${name}`); await page.click('#toolGo'); await expect(page.locator('#dlg')).toContainText(says, { timeout: 20_000 }); await page.click('#dlg >> text=Close'); };
+  f.mode('no-page'); await tool('Nozzle check…', 'The nozzle check was sent.'); await tool('Clean print head…', 'The head was cleaned.'); expect(f.jobs()).toBe(2);
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('Highlight Point On is refused; a missing backend says so; quitting stops the program', async () => {
+  const f = await fake(), r = await ready(f, { PROOFSHEET_BACKEND: join(dir, 'nothing') }), { page } = r;
+  await page.click('text=Read ink levels'); await expect(page.locator('[data-panel=printer]')).toContainText('No printer address');
+  await page.click('#findPrinter'); await expect(page.locator('#toast')).toContainText('is missing'); await r.app.close();
+  const q = await ready(f); await q.page.click('#findPrinter'); await expect(q.page.locator('#toast')).toHaveText('Found EPSON Test Printer'); await q.page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click();
+  expect(await q.page.locator('label:has-text("Highlight pt.") + select option, select[aria-label="Highlight pt."] option').allTextContents()).not.toContain('On (photo only)');
+  const mine = () => execFileSync('sh', ['-c', 'ps -axo ppid,command | grep "proofsheet-backend serv[e]" || true']).toString().split('\n').filter(l => l.trim().startsWith(String(pid) + ' ')).length, pid = q.app.process().pid!;
+  expect(mine()).toBe(1); await q.app.close(); await new Promise(x => setTimeout(x, 500)); expect(mine()).toBe(0);
+  f.stop(); expect(existsSync(program)).toBe(true);
+});

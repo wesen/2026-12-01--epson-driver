@@ -33,6 +33,14 @@ func New() *Printer {
 	return p
 }
 
+// Reset makes it a normal, ready printer again.
+func (p *Printer) Reset() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.State, p.Queued, p.Reasons, p.JobState, p.Pages, p.NoJobID = 3, 0, []string{"none"}, []int32{9}, 1, false
+	p.Status, p.Break = map[uint16]uint16{}, map[uint16]string{}
+}
+
 // URI of the printer.
 func (p *Printer) URI() string { return "ipps" + strings.TrimPrefix(p.URL, "https") + "/ipp/print" }
 

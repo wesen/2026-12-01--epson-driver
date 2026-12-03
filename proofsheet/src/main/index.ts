@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Api, MenuCommand, WorkspaceName } from '@shared/ipc';
 import { BadRequest, bytes, list, name, oneOf, str } from './check';
+import { Backend } from './backend';
 import { isPrinterUri, queues, readInk } from './ink';
 import { PHOTO_TYPES, Photos } from './photos';
 import { Profiles } from './profiles';
@@ -20,7 +21,9 @@ if (!single) app.quit();
 let win: BrowserWindow | null = null, quitting = false;
 const data = app.getPath('userData');
 const workspaces = new Workspaces(data), photos = new Photos(join(data, 'thumbs')), profiles = new Profiles(join(data, 'profiles'));
-const jobs = new PrintJobs(join(app.getPath('temp'), 'proofsheet'), profiles);
+/** The Go program: inside the packaged app, or built from this repository. */
+const backend = new Backend(process.env.PROOFSHEET_BACKEND ?? (app.isPackaged ? join(process.resourcesPath, 'bin/proofsheet-backend') : resolve(here, '../../backend/bin/proofsheet-backend')));
+const jobs = new PrintJobs(join(app.getPath('temp'), 'proofsheet'), profiles, backend);
 /** Folders where the printing tools may be when none is set: this repository, when running from it. */
 const toolFolders = [resolve(here, '../../..'), resolve(app.getAppPath(), '..')];
 const tools = (folder: unknown, python: unknown) => findTools(str(folder), str(python), toolFolders);
@@ -80,10 +83,12 @@ const api: { [K in keyof Api]: (...a: never[]) => ReturnType<Api[K]> } = {
   chooseFolder: async (title: string) => { const r = await dialog.showOpenDialog(win!, { title: str(title, 200), properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
 
   queues: () => queues(),
-  ink: (r: Parameters<Api['ink']>[0]) => readInk(r, join(data, 'ipp')),
+  ink: (r: Parameters<Api['ink']>[0]) => readInk(r, backend),
   toolsCheck: (f: string, py: string) => tools(f, py),
-  printerTool: async (t: 'nozzle-check' | 'clean', uri: string, f: string, py: string) => {
+  printersFind: () => backend.find(),
+  printerTool: async (t: 'nozzle-check' | 'clean', uri: string, usePython: boolean, f: string, py: string) => {
     oneOf(t, ['nozzle-check', 'clean'] as const); if (!isPrinterUri(str(uri))) throw new BadRequest('Set the printer’s address first.');
+    if (!usePython) return backend.tool(t, uri);
     const info = await tools(f, py);
     return info.ok ? epsonTool(t, uri, info) : { state: 'failed' as const, message: info.message, details: '' };
   },

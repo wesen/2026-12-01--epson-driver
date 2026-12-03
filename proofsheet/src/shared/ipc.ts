@@ -16,11 +16,12 @@ export interface PageSpec {
   target:
     | { kind: 'file'; path: string; format: 'tiff' | 'pdf' }
     | { kind: 'cups'; queue: string; options: string; copies: number; media: { w: number; h: number } }
-    | { kind: 'epson'; uri: string; paper: string; size: string; bw: EpsonBw | null; dryRun: boolean };
+    | { kind: 'epson'; uri: string; paper: string; size: string; bw: EpsonBw | null; dryRun: boolean; python: boolean };
 }
 export interface EpsonBw { tone: string; brightness: number; contrast: number; shadow: number; highlight: number; maxDensity: number; horizontal: number; vertical: number; highlightPoint: string }
 /** 'unclear': something may have printed. Never retried automatically. */
 export interface PrintResult { state: 'done' | 'failed' | 'unclear'; message: string; details: string }
+export interface FoundPrinter { name: string; model: string; uri: string }
 export interface ToolsInfo { ok: boolean; folder: string; python: string; message: string }
 export type MenuCommand = 'import' | 'settings' | 'print' | 'print-all' | 'module:print' | 'module:arrange' | 'module:test-strip' | 'module:history';
 
@@ -52,7 +53,9 @@ export interface Api {
   queues(): Promise<string[]>;
   ink(route: PrintRoute): Promise<InkResult>;
   toolsCheck(folder: string, python: string): Promise<ToolsInfo>;
-  printerTool(tool: 'nozzle-check' | 'clean', uri: string, folder: string, python: string): Promise<PrintResult>;
+  printersFind(): Promise<FoundPrinter[]>;
+  /** With python: the older Python tools. */
+  printerTool(tool: 'nozzle-check' | 'clean', uri: string, usePython: boolean, folder: string, python: string): Promise<PrintResult>;
   pageBegin(spec: PageSpec, folder: string, python: string): Promise<string>;
   pageBand(id: string, rgb: Uint8Array): Promise<void>;
   pageFinish(id: string): Promise<PrintResult>;
@@ -62,7 +65,7 @@ export interface Api {
 export const API_NAMES: (keyof Api)[] = [
   'workspaceLoad', 'workspaceSave', 'workspaceCurrent', 'photosChoose', 'photosRegister', 'photoRead', 'photoExists', 'thumbRead', 'thumbWrite',
   'profileChoose', 'profilesInstalled', 'profileImportPath', 'profileRead', 'profileStore', 'saveText', 'openText', 'copyText', 'savePath', 'savePdf', 'chooseFolder',
-  'queues', 'ink', 'toolsCheck', 'printerTool', 'pageBegin', 'pageBand', 'pageFinish', 'pageCancel'
+  'queues', 'ink', 'toolsCheck', 'printersFind', 'printerTool', 'pageBegin', 'pageBand', 'pageFinish', 'pageCancel'
 ];
 
 export interface Bridge extends Api {

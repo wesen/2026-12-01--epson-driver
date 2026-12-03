@@ -28,7 +28,7 @@ for (const [size, label] of [['4x6', '4 × 6'], ['5x7', '5 × 7'], ['8x10', '8 �
   const photo = join(folder(), 'Noise.png'); let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) % 256;
   png(photo, 700, 900, () => [rnd(), rnd(), rnd()]);
   const r = await start(), { page } = r;
-  await answerOpen(r.app, [photo]); await page.click('#importBtn'); await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page); await page.selectOption('#pMedia', size);
+  await answerOpen(r.app, [photo]); await page.click('#importBtn'); await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page); await page.selectOption('#pMedia', size); await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.check('#prnPython'); await page.click('#printerSave'); await page.click('text=Done');
   for (const turn of ['Portrait', 'Landscape']) for (const bw of size === '4x6' ? [false, true] : [false]) {
     await page.locator('[data-panel=paper]').getByText(turn).click(); await page.locator('[data-panel=color]').getByText(bw ? 'B&W' : 'Printer', { exact: true }).click();
     await page.click('#printBtn'); await page.check('#pdDry'); await page.click('#doPrint'); const job = page.locator('.job').last(); await expect(job).not.toHaveAttribute('data-phase', /rendering|sending/, { timeout: 300_000 });

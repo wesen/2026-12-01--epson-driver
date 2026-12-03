@@ -13,7 +13,7 @@ import { profileName, profileText, selectChecks, selectCtx, selectLayout, select
 import { adjustmentsActions, catalogActions } from '../store/slices/data';
 import { sheetsActions as sh$ } from '../store/slices/sheets';
 import { uiActions as ui$ } from '../store/slices/ui';
-import { chooseAndImport, importDropped, importPreset, readInk, switchWorkspace, toast } from '../store/thunks/app';
+import { chooseAndImport, importDropped, findEt8550, importPreset, readInk, switchWorkspace, toast } from '../store/thunks/app';
 import { applyPreset, editInArrange, sheetPaper, toStrip } from '../store/thunks/sheets';
 import { saveNow } from '../boot';
 
@@ -56,6 +56,7 @@ export function Inks({ printer }: { printer: string }) {
     <Row label="Inks">{inks
       ? <div className="inks" role="img" aria-label={'Ink levels: ' + inks.map(i => `${i.name} ${i.level ?? 'unknown'}`).join(', ')}>{inks.map(i => <span key={i.name} title={`${i.name} ${i.level === null ? 'unknown' : i.level + '%'}`}><i style={{ height: `${i.level ?? 0}%`, background: i.color }} /></span>)}</div>
       : <span className="mut">{read?.ok === null ? 'Asking the printer…' : read && !read.ok ? read.message : 'Not read yet'}</span>}</Row>
+    {p.route.kind === 'epson' && !p.route.uri ? <div><Btn id="findPrinter" onClick={() => void act(findEt8550(printer))}>Find the printer…</Btn></div> : null}
     {p.demoInk ? null : <div><Btn disabled={p.route.kind === 'none' || read?.ok === null} onClick={() => void act(readInk(printer))}>Read ink levels</Btn>{read?.ok && read.state ? <span className="mut"> {read.state}</span> : null}</div>}
     {inks?.filter(i => i.level !== null && i.level < 20).map(i => <div key={i.name} className="warn">{i.name === 'Y' ? 'Yellow' : i.name} is at {i.level}%. A new cartridge mid-edition can shift color.</div>)}
   </>;
@@ -145,7 +146,7 @@ function ColorPanel() {
     </> : c.mode === 'driver' ? <Mut>The printer’s driver picks the color settings for this paper. Use it for papers without a profile.</Mut> : <>
       <Select label="Tone" value={c.bw.tone} options={TONES} onChange={v => act(sh$.bwChanged({ tone: v as typeof c.bw.tone }))} />
       {bwRow('brightness', 'Brightness')}{bwRow('contrast', 'Contrast')}{bwRow('shadow', 'Shadows')}{bwRow('highlight', 'Highlights')}{bwRow('maxDensity', 'Max density')}{bwRow('horizontal', 'Tint left–right')}{bwRow('vertical', 'Tint down–up')}
-      <Select label="Highlight pt." value={c.bw.highlightPoint} options={[['off', 'Off'], ['on', 'On (photo only)'], ['full-page', 'Full page']]} onChange={v => act(sh$.bwChanged({ highlightPoint: v as typeof c.bw.highlightPoint }))} />
+      <Select label="Highlight pt." value={c.bw.highlightPoint} options={[['off', 'Off'], ...(c.bw.highlightPoint === 'on' || (printer.route.kind === 'epson' && printer.route.python) ? [['on', 'On (photo only)'] as const] : []), ['full-page', 'Full page']]} onChange={v => act(sh$.bwChanged({ highlightPoint: v as typeof c.bw.highlightPoint }))} />
       <Mut>The printer makes the grays. These settings change the print, not the picture on screen.</Mut>
     </>}
     <ProofChecks sheet={sheet} />

@@ -10,7 +10,8 @@ export interface Feeder { id: string; name: string; margin: Margins; roll?: bool
 export interface Media { id: string; label: string; w: Um; h?: Um; roll?: boolean }
 
 export type PrintRoute =
-  | { kind: 'epson'; uri: string }
+  /** python: print with the older Python tools instead of the built-in way. */
+  | { kind: 'epson'; uri: string; python?: boolean }
   | { kind: 'cups'; queue: string; options: string; noColorOptions: string }
   | { kind: 'none' };
 

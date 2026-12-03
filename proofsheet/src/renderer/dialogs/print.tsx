@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BUILT_IN_TESTED } from '@shared/catalog';
 import { checkSheet, hasErrors } from '@shared/checks';
 import { layoutOf } from '@shared/geometry';
 import { Btn, Check, KV, Msgs, Mut, Row, Seg } from '../components/controls';
@@ -25,6 +26,7 @@ function useTarget(name: string) {
     {how === 'file' ? <><Seg label="File" value={format} options={[['tiff', 'TIFF'], ['pdf', 'PDF']]} onChange={setFormat} /><Mut>A file is not a print, so it isn’t written into History.</Mut></> : null}
     {how === 'print' && printer.route.kind === 'cups' ? <Row label="Copies" id="pdN"><input id="pdN" type="number" min={1} max={99} value={copies} style={{ maxWidth: 100 }} onChange={e => setCopies(Math.max(1, Math.min(99, Math.round(+e.target.value) || 1)))} /></Row> : null}
     {how === 'print' && printer.route.kind === 'epson' ? <Check id="pdDry" label="Only build the job, don’t print (to test)" on={dry} onChange={setDry} /> : null}
+    {how === 'print' && !dry && printer.route.kind === 'epson' && !printer.route.python && !BUILT_IN_TESTED ? <div className="warn">The built-in printing is new. No sheet has been printed with it yet, so start with one test sheet.</div> : null}
     {how === 'record' ? <Mut>{can ? 'Writes the full recipe into History, for a print made elsewhere. ' : `${printer.name} has no connection${printer.demo ? ', because it is a demo printer' : ''}. `}Uses a sheet from the box{can ? '' : ' and numbers the edition'}.</Mut> : null}
   </>;
   return { how, fields, make, dry: how === 'print' && dry, verb: how === 'file' ? 'Save…' : how === 'record' ? 'Record' : dry ? 'Build' : 'Print' };

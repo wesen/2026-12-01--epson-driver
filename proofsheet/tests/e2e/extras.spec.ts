@@ -13,12 +13,12 @@ test('print all sheets; menu and keyboard', async ({ run }) => {
   await page.click('.demo'); await expect(page.locator('.demo')).toHaveCount(0); await page.click('[data-m=print]'); await expect(page.locator('.hello')).toBeVisible();
 });
 
-test('nozzle check and cleaning ask first, and say what they use up', async () => {
+test('older Python tools: nozzle check and cleaning ask first, and say what they use up', async () => {
   const tools = folder(), py = join(tools, 'py'); mkdirSync(join(tools, 'tools')); writeFileSync(join(tools, 'tools/epson_print.py'), ''); writeFileSync(py, `#!/bin/sh\ncase "$1" in -c) echo 3.12; exit 0;; esac\necho "$*" >> "${tools}/calls"\necho "The printer says the job is completed."\n`); chmodSync(py, 0o755);
   const r = await start(), { page } = r, calls = () => (existsSync(join(tools, 'calls')) ? readFileSync(join(tools, 'calls'), 'utf8').trim().split('\n') : []);
   await page.click('#settingsBtn'); await page.click('[data-tab=tools]'); await page.locator('[aria-label="Folder of the repository"]').fill(tools); await page.keyboard.press('Enter'); await page.locator('[aria-label="Python program"]').fill(py); await page.keyboard.press('Enter'); await expect(page.locator('#dlg')).toContainText('Python 3.12');
   const edit = async () => { await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); };
-  await edit(); await page.fill('#prnUri', 'ipps://printer.invalid/ipp/print'); await page.click('#printerSave');
+  await edit(); await page.fill('#prnUri', 'ipps://printer.invalid/ipp/print'); await page.check('#prnPython'); await page.click('#printerSave');
   await edit(); await page.click('text=Clean print head…'); await expect(page.locator('#dlg')).toContainText('Ink, and room in the waste ink box'); await page.click('#dlg >> text=Cancel'); expect(calls()).toEqual([]);
   await page.click('#settingsBtn'); await edit(); await page.click('text=Nozzle check…'); await expect(page.locator('#dlg')).toContainText('One sheet from the rear feeder'); await page.click('#toolGo'); await expect(page.locator('#dlg')).toContainText('The nozzle check was sent.'); expect(calls()).toEqual(['tools/epson_nozzle_check.py --feeder rear --printer ipps://printer.invalid/ipp/print']);
   await page.click('#dlg >> text=Close'); await page.click('#settingsBtn'); await edit(); await page.click('text=Clean print head…'); await page.click('#toolGo'); await expect(page.locator('#dlg')).toContainText('The head was cleaned.'); expect(calls()[1]).toBe('tools/epson_clean_head.py --yes --printer ipps://printer.invalid/ipp/print');
