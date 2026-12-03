@@ -42,12 +42,8 @@ export const BW_RANGES = {
   brightness: [-25, 25], contrast: [-25, 25], shadow: [-25, 25], highlight: [-25, 25], maxDensity: [-50, 0], horizontal: [-75, 75], vertical: [-75, 75]
 } as const;
 
-const epsonPaper = (driverName: string, name: string, surface: string, black: 'PK' | 'MK'): Paper => ({
-  id: 'et-' + driverName, name: 'Epson ' + name, short: name, surface, black, oba: null, platen: '', dry: 0, borderless: false,
-  feeds: ['et-rear'], sizes: Object.keys(EPSON_PIXELS), driverName, profiles: {}
-});
-
-export function realCatalog(): Catalog {
+/** Printers, feeders and sizes. The papers come from defaults.ts. */
+export function realCatalog(papers: Paper[]): Catalog {
   const feeders: Feeder[] = [
     { id: 'et-rear', name: 'Rear feeder', margin: { t: EPSON_MARGIN, b: EPSON_MARGIN, l: EPSON_MARGIN, r: EPSON_MARGIN } },
     { id: 'auto', name: 'Printer’s choice', margin: even(0.125) },
@@ -55,12 +51,6 @@ export function realCatalog(): Catalog {
   ];
   const printers: Printer[] = [
     { id: 'et8550', name: 'Epson ET-8550', route: { kind: 'epson', uri: '' }, maxW: inch(13), borderlessWidths: [], feeders: ['et-rear'], abw: true }
-  ];
-  const papers = [
-    epsonPaper('premium-glossy', 'Premium Glossy', 'Glossy', 'PK'), epsonPaper('premium-semigloss', 'Premium Semigloss', 'Semigloss', 'PK'),
-    epsonPaper('photo-paper-glossy', 'Photo Paper Glossy', 'Glossy', 'PK'), epsonPaper('ultra-glossy', 'Ultra Glossy', 'Glossy', 'PK'),
-    epsonPaper('matte', 'Matte', 'Matte', 'MK'), epsonPaper('velvet-fine-art', 'Velvet Fine Art', 'Matte', 'MK'),
-    epsonPaper('photo-quality-ink-jet', 'Photo Quality Ink Jet', 'Matte', 'MK')
   ];
   return {
     feeders: Object.fromEntries(feeders.map(f => [f.id, f])), printers: Object.fromEntries(printers.map(p => [p.id, p])),

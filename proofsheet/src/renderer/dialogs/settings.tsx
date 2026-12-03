@@ -4,9 +4,10 @@ import type { Units } from '@shared/units';
 import { saveNow } from '../boot';
 import { Btn, LateInput, Mut, Row, Seg } from '../components/controls';
 import { useAct, useApp } from '../store';
+import { profileName } from '../store/selectors';
 import { settingsActions } from '../store/slices/data';
 import { uiActions } from '../store/slices/ui';
-import { resetWorkspace, switchWorkspace } from '../store/thunks/app';
+import { findDefaults, resetWorkspace, switchWorkspace } from '../store/thunks/app';
 import { Cancel, Frame } from './Dialogs';
 
 const TABS = [['general', 'General'], ['printers', 'Printers'], ['papers', 'Papers'], ['tools', 'Epson tools'], ['data', 'Data']] as const;
@@ -25,9 +26,9 @@ function Printers() {
     <div><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'printer', id: null }))}>New printer…</Btn></div></>;
 }
 function Papers() {
-  const act = useAct(), cat = useApp(s => s.catalog);
-  return <><div className="lst">{Object.values(cat.papers).map(p => <div key={p.id}><span className="grow">{p.name}<br /><span className="mut">{Object.entries(p.profiles).map(([k, v]) => `${cat.printers[k]?.name ?? k}: ${v.description}`).join(' · ') || 'No ICC profile'}</span></span><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'paper', id: p.id, printer: cat.printer, back: true }))}>Edit…</Btn></div>)}</div>
-    <div><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'paper', id: null, printer: cat.printer, back: true }))}>New paper…</Btn></div></>;
+  const act = useAct(), cat = useApp(s => s.catalog), demo = useApp(s => s.ui.workspace === 'demo');
+  return <><div className="lst">{Object.values(cat.papers).map(p => <div key={p.id}><span className="grow">{p.name}<br /><span className="mut">{Object.entries(p.profiles).map(([k, v]) => `${cat.printers[k]?.name ?? k}: ${profileName(v)}`).join(' · ') || 'No ICC profile'}</span></span><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'paper', id: p.id, printer: cat.printer, back: true }))}>Edit…</Btn></div>)}</div>
+    <div><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'paper', id: null, printer: cat.printer, back: true }))}>New paper…</Btn> {demo ? null : <Btn id="findProfiles" onClick={() => void act(findDefaults())}>Find profiles on this computer</Btn>}</div></>;
 }
 function Tools() {
   const act = useAct(), s = useApp(x => x.settings), [info, setInfo] = useState<ToolsInfo | null>(null);

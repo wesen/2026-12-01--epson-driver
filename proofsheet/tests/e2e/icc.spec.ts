@@ -46,10 +46,27 @@ test('a paper made from scratch, profiles for two printers, replace and remove',
   await expect(page.locator('#dlg')).toContainText('Epson ET-8550: My Matte Paper · File only: Gloss Two');
 });
 
-test('installed profiles can be listed', async ({ run }) => {
-  const { page } = run; await page.click('#cImport'); await page.click('#iccInstalled'); await expect(page.locator('#installed')).toBeVisible();
-  test.skip(await page.locator('#installed button').count() === 0, 'no paper profiles on this computer');
-  const name = (await page.locator('#installed button .grow').first().innerText()).split('\n')[0]; await page.locator('#installed button').first().click(); await expect(page.locator('.facts')).toContainText(name);
+test('installed profiles can be listed', async () => {
+  const r = await start(undefined, { PROOFSHEET_PROFILES: dir }), { page } = r; await page.click('#cImport'); await page.click('#iccInstalled'); await expect(page.locator('#installed')).toBeVisible();
+  await expect(page.locator('#installed button')).toHaveCount(2);      // not the screen profile, not the damaged ones
+  const name = (await page.locator('#installed button .grow').first().innerText()).split('\n')[0]; await page.locator('#installed button').first().click(); await expect(page.locator('.facts')).toContainText(name); await r.app.close();
+});
+
+test('the first start finds Epson’s and Canon’s profiles and gives them to their papers', async () => {
+  const icc = folder(), put = (name: string, look = DEMO_PAPER_LOOK.rag) => writeFileSync(join(icc, name.replace(/\W+/g, '_') + '.icc'), makePaper(name, look, 'v2'));
+  for (const n of ['Matte', 'Photo Glossy', 'Premium Glossy', 'Premium Luster', 'Velvet Fine Art', 'Standard']) put(`EPSON ET-8550 L8180 Series ${n}`);
+  put('EPSON ET-8500 L8160 Series Ultra Glossy'); put('Canon PRO-300 series Photo Paper Pro Luster'); put('Canon PRO-300 series Photo Paper Plus Glossy II -P'); put('CanonSelphy CP1500 - P KP36IP - F288v2');
+  const r = await start(undefined, { PROOFSHEET_PROFILES: icc }), { page } = r; await expect(page.locator('#toast')).toHaveText(/ICC profiles found for 1\d papers/);
+  await page.click('#settingsBtn'); await page.click('[data-tab=papers]'); const row = (n: string) => page.locator('#dlg .lst > div').filter({ has: page.getByText(n) }).first();
+  await expect(row('Epson Premium Luster')).toContainText('Epson ET-8550: EPSON ET-8550 L8180 Series Premium Luster'); await expect(row('Epson Photo Paper Glossy')).toContainText('Series Photo Glossy');
+  await expect(row('Epson Ultra Glossy')).toContainText('No ICC profile');      // the ET-8500's is not the ET-8550's
+  await expect(row('Canon Photo Paper Pro Luster')).toContainText('Epson ET-8550: EPSON ET-8550 L8180 Series Premium Luster (stand-in) · Canon PRO-300 series: Canon PRO-300 series Photo Paper Pro Luster');
+  await expect(row('Canon Photo Paper Plus Glossy II')).toContainText('Canon PRO-300 series Photo Paper Plus Glossy II'); await expect(row('Canon KP postcard')).toContainText('Canon SELPHY CP1500: CanonSelphy');
+  await page.click('#findProfiles'); await expect(page.locator('#toast')).toHaveText('No more ICC profiles were found on this computer');
+  await page.click('[data-tab=printers]'); await expect(page.locator('#dlg')).toContainText('Canon PRO-300 series'); await expect(page.locator('#dlg')).toContainText('Canon SELPHY CP1500'); await page.click('text=Done');
+  await expect(page.locator('#tP')).toBeEnabled(); await page.selectOption('#pPaper', { label: 'Canon Matte Photo Paper' }); await page.check('#tP'); await expect(page.locator('.tbar')).toContainText('(stand-in)'); await expect(page.locator('[data-panel=color]')).toContainText('made for Epson Matte, not for this paper');
+  await page.selectOption('#pPrinter', { label: 'Canon SELPHY CP1500' }); await page.selectOption('#pPaper', { label: 'Canon KP postcard (SELPHY)' }); await expect(page.locator('#pMedia')).toHaveValue('postcard'); await expect(page.locator('#pBl')).toBeEnabled();
+  await r.app.close(); expect(r.errors).toEqual([]);
 });
 
 test('everything is still there after a restart; missing files are found again', async () => {

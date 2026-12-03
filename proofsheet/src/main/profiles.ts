@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, extname, join } from 'node:path';
+import { basename, delimiter, extname, join } from 'node:path';
 import type { InstalledProfile, ProfileFile } from '@shared/ipc';
 import { parseProfile } from '@shared/icc/profile';
 import { BadRequest, str } from './check';
@@ -11,6 +11,7 @@ const isIcc = (f: string) => ['.icc', '.icm'].includes(extname(f).toLowerCase())
 
 /** Where systems keep ICC profiles. */
 function folders(): string[] {
+  if (process.env.PROOFSHEET_PROFILES) return process.env.PROOFSHEET_PROFILES.split(delimiter);      // for tests
   const h = homedir();
   return process.platform === 'darwin'
     ? ['/Library/ColorSync/Profiles', join(h, 'Library/ColorSync/Profiles'), '/Library/Printers']

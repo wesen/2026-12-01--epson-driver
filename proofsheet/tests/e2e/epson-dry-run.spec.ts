@@ -27,7 +27,7 @@ for (const [size, label] of [['4x6', '4 × 6'], ['5x7', '5 × 7'], ['8x10', '8 �
   test.setTimeout(600_000);
   const photo = join(folder(), 'Noise.png'); let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) % 256;
   png(photo, 700, 900, () => [rnd(), rnd(), rnd()]);
-  const r = await start(undefined, { PATH: process.env.PATH! }), { page } = r;
+  const r = await start(), { page } = r;
   await answerOpen(r.app, [photo]); await page.click('#importBtn'); await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page); await page.selectOption('#pMedia', size);
   for (const turn of ['Portrait', 'Landscape']) for (const bw of size === '4x6' ? [false, true] : [false]) {
     await page.locator('[data-panel=paper]').getByText(turn).click(); await page.locator('[data-panel=color]').getByText(bw ? 'B&W' : 'Printer', { exact: true }).click();

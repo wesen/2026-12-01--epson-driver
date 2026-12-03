@@ -1,6 +1,7 @@
 /** The saved slices, except sheets, presets and history. */
 import { createAction, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { PSIZE_IDS, arrangeDefaults, realCatalog, settingsDefaults, stripDefaults } from '@shared/catalog';
+import { POSTCARD } from '@shared/defaults';
 import type { Adjustment, AppSettings, ArrangeSettings, Axis, Catalog, Edition, EditionNumber, HistoryRecord, Lot, Paper, PaperProfile, Photo, Printer, PrintSizeId, Status, StripSettings } from '@shared/types';
 import type { Um } from '@shared/units';
 import type { SavedWorkspace } from '../saved';
@@ -22,8 +23,10 @@ const settings = createSlice({
 // ---- catalog: printers, papers, sizes, feeders --------------------------------------------------------
 export interface CatalogState extends Catalog { printer: string }
 const catalog = createSlice({
-  name: 'catalog', initialState: { ...realCatalog(), printer: 'et8550' } as CatalogState,
+  name: 'catalog', initialState: { ...realCatalog([]), printer: 'et8550' } as CatalogState,
   reducers: {
+    /** Default printers and papers that were not there yet. */
+    defaultsAdded: (s, a: PayloadAction<{ printers: Printer[]; papers: Paper[] }>) => { for (const p of a.payload.printers) s.printers[p.id] ??= p; for (const p of a.payload.papers) s.papers[p.id] ??= p; s.media[POSTCARD.id] ??= POSTCARD; },
     printerChosen: (s, a: PayloadAction<string>) => { if (s.printers[a.payload]) s.printer = a.payload; },
     printerSaved: (s, a: PayloadAction<Printer>) => { s.printers[a.payload.id] = a.payload; },
     printerDeleted: (s, a: PayloadAction<string>) => {

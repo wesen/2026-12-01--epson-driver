@@ -1,6 +1,7 @@
 /** Starting, switching workspaces, messages, photos, and paper profiles. */
 import { newId } from '@shared/catalog';
 import { DEMO_PAPER_LOOK, DEMO_PROFILE_NAMES } from '@shared/demo';
+import { planDefaults } from '@shared/defaults';
 import { makePaper } from '@shared/icc/make';
 import type { FileInfo, WorkspaceName } from '@shared/ipc';
 import type { Paper, PaperProfile, Photo, Preset } from '@shared/types';
@@ -30,6 +31,7 @@ export const openWorkspace = (name: WorkspaceName): Thunk<Promise<void>> => asyn
   const r = await window.proofsheet.workspaceLoad(name);
   let note = r.note, w;
   try { w = r.json ? readWorkspace(r.json, name) : newWorkspace(name); } catch (e) { d(uiActions.dialogOpened({ kind: 'message', title: 'Can’t open the saved data', text: (e as Error).message })); return; }
+  const fresh = !r.json && name === 'main';
   if (!r.json && name === 'demo') w.catalog.papers = await demoProfiles(w.catalog.papers);
   forgetAll();
   d(workspaceLoaded(w));
@@ -37,6 +39,7 @@ export const openWorkspace = (name: WorkspaceName): Thunk<Promise<void>> => asyn
   whenMissing(id => { const p = get().photos.byId[id]; if (p && !p.missing) d(checkFiles()); });
   void d(checkFiles());
   void d(missingThumbs());
+  if (fresh) void d(findDefaults(true));
   if (note) d(toast(note, true));
 };
 export const switchWorkspace = (name: WorkspaceName, save: () => Promise<void>): Thunk<Promise<void>> => async d => {
@@ -130,6 +133,22 @@ export const pickProfile = (path?: string): Thunk<Promise<PaperProfile | null>> 
   const facts = await ensureProfile(f.fileId, f.bytes);
   d(devicesActions.profileState({ fileId: f.fileId, state: { state: 'ok', white: facts.white, black: facts.black, paperRgb: rgbText(facts.whiteRgb) } }));
   return profileFrom(f.fileId, f.fileName, facts);
+};
+/** Look for Epson's and Canon's ICC profiles on this computer and give them to their papers. Only fills gaps. */
+export const findDefaults = (quiet = false): Thunk<Promise<number>> => async (d, get) => {
+  if (get().ui.workspace !== 'main') return 0;
+  const [installed, queues] = await Promise.all([window.proofsheet.profilesInstalled().catch(() => []), window.proofsheet.queues().catch(() => [])]), plan = planDefaults(get().catalog, installed, queues);
+  if (plan.printers.length || plan.papers.length) d(catalogActions.defaultsAdded(plan));
+  let n = 0; const bad: string[] = [];
+  for (const p of plan.profiles) {
+    if (get().ui.workspace !== 'main') return n;
+    try { const got = await d(pickProfile(p.path)); if (got) { d(catalogActions.profileSet({ paper: p.paper, printer: p.printer, profile: p.standIn ? { ...got, standIn: p.standIn } : got })); n++; } }
+    catch (e) { bad.push(`${p.path.split('/').pop()}: ${(e as Error).message}`); }
+  }
+  if (bad.length) d(toast(`Some profiles can’t be used. ${bad.join('; ')}`, true));
+  else if (n) d(toast(`ICC profiles found for ${n} papers`));
+  else if (!quiet) d(toast('No more ICC profiles were found on this computer'));
+  return n;
 };
 export const setProfile = (paper: string, printer: string, profile: PaperProfile | null): Thunk => d => { d(catalogActions.profileSet({ paper, printer, profile })); };
 

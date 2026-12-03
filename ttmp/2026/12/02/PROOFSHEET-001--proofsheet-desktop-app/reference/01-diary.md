@@ -561,3 +561,83 @@ from the test, and the printing programs by fake ones in a private folder.
 ### Technical details
 
 - Page raster for 4×6: 1356 × 2076 pixels at 360 ppi, without the 8.4 point margins.
+
+## Step 8: Epson and Canon papers with ICC profiles from the start
+
+The app now starts with a list of Epson and Canon papers. On the first start it looks for ICC
+profiles on the computer and gives them to the right papers. On this Mac, 16 of 16 papers got one.
+
+### Prompt Context
+
+**User prompt (verbatim):** "set up the default with icc profiles for epson and canon papers"
+
+**Assistant interpretation:** A new user should not have to import profiles by hand. The normal
+(not the demo) paper list should have Epson's and Canon's papers with profiles.
+
+**Inferred user intent:** Soft proof should just work.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+- `src/shared/defaults.ts`: the papers, and the rules that match profiles to them.
+- `findDefaults` in `store/thunks/app.ts`: runs on the first start, and with the button
+  Settings → Papers → "Find profiles on this computer". It only fills gaps.
+- Looked up Canon's paper names with a subagent (it only read one web page, so it kept no diary):
+  https://ij.manual.canon/ij/webmanual/ProfessionalPrintLayout/All/CO/EN/DPPG/dppg_2-05.html
+- Profiles that were made for another paper are marked **stand-in**: in the paper editor, below the
+  soft proof box, in the status line, in History, and as a warning before printing.
+
+| Paper | Printer | Profile |
+|---|---|---|
+| 8 Epson papers | ET-8550 | Epson's own, installed with the driver |
+| Canon KP postcard | SELPHY CP1500 | The one in `~/Library/ColorSync/Profiles` |
+| 7 Canon photo papers | ET-8550 | Stand-in: the Epson paper with the most similar surface |
+| Canon photo papers | Canon printers | Found when Canon's software is installed |
+
+### Why
+
+- The profile files belong to Epson and Canon, and this repository is public. So none are added to
+  it. The app finds them on the computer.
+- A profile fits one paper in **one printer**. Canon's profiles are for Canon printers. Three web
+  searches found no official profile for a Canon paper in the ET-8550.
+
+### What worked
+
+A first start with the real profiles of this Mac: "ICC profiles found for 16 papers". The test used
+a temporary data folder and a fake `lp`, so nothing could be printed.
+
+### What didn't work
+
+- `zsh: no matches found: --include=*.ts` : a `grep` option needed quotes.
+
+### What I learned
+
+- Epson's driver also has a profile for Premium Luster, which the direct printing tool does not
+  know. The paper is in the list, but printing it the direct way asks for a matching Epson paper.
+- The "Standard" profile is left out (see Step 4).
+
+### What was tricky to build
+
+- "Photo Paper Plus Glossy II" is also the start of "Photo Paper Plus Glossy II A". The longest name
+  that fits wins.
+- Tests must not depend on the profiles and print queues of this Mac. They use their own profile
+  folder (`PROOFSHEET_PROFILES`) and fake print programs.
+
+### What warrants a second pair of eyes
+
+- The stand-ins are **my** choice by surface (glossy, luster, matte). Nobody measured them.
+- Canon's profile names were not seen on a real computer. The rule follows Canon's guide: printer
+  name, then paper name.
+
+### What should be done in the future
+
+- Real profiles for Canon papers in the ET-8550, if the user gets or makes some.
+
+### Code review instructions
+
+`npx playwright test icc -g "first start"`
+
+### Technical details
+
+- Default sizes of all papers are the five sizes of the direct route. They can be changed.

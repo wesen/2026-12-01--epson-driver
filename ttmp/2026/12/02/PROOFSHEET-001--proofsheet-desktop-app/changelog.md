@@ -14,3 +14,8 @@ Step 1: imported the design unchanged, created the ticket, made diaries mandator
 
 Steps 2-4: design document; project and pure logic equal to the prototype; ICC code equal to LittleCMS up to rounding
 
+
+## 2026-12-02
+
+Epson and Canon papers with ICC profiles from the first start; stand-ins are marked
+

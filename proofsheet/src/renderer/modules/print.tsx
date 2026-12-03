@@ -9,7 +9,7 @@ import { Btn, Check, Icon, KV, LenSlider, Msgs, Mut, NumSlider, Panel, Row, Seg,
 import { SheetPicture, Tile, useSize } from '../components/pictures';
 import type { View } from '../color/protocol';
 import { useAct, useApp } from '../store';
-import { profileText, selectChecks, selectCtx, selectLayout, selectPaper, selectPrinter, selectProfile, selectProofState, selectSheet } from '../store/selectors';
+import { profileName, profileText, selectChecks, selectCtx, selectLayout, selectPaper, selectPrinter, selectProfile, selectProofState, selectSheet } from '../store/selectors';
 import { adjustmentsActions, catalogActions } from '../store/slices/data';
 import { sheetsActions as sh$ } from '../store/slices/sheets';
 import { uiActions as ui$ } from '../store/slices/ui';
@@ -72,7 +72,7 @@ function PaperPanel() {
       : <Seg label="Orientation" value={sheet.orient} options={[['portrait', 'Portrait'], ['landscape', 'Landscape']]} onChange={v => set({ orient: v })} />}
     <Check id="pBl" label={<>Borderless{bl.ok ? null : <span className="mut"> · {bl.why}</span>}</>} on={sheet.borderless && bl.ok} disabled={!bl.ok} onChange={v => set({ borderless: v })} />
     {P ? <KV rows={[
-      ['Handling', `${P.platen ? `Platen gap ${P.platen.toLowerCase()} · ` : ''}${P.dry ? `${P.dry} s drying · ` : ''}${P.black} black`],
+      ['Handling', `${P.platen ? `Platen gap ${P.platen.toLowerCase()} · ` : ''}${P.dry ? `${P.dry} s drying · ` : ''}${P.black ? P.black + ' black' : P.surface}`],
       ['Box', <>{lot ? `Lot ${lot.lot} · ${lot.left === null ? 'not counted' : `${lot.left} ${lot.unit} left`}` : 'None recorded'} <button className="btn" style={{ minHeight: 22, padding: '0 8px', marginLeft: 4 }} onClick={() => act(ui$.dialogOpened({ kind: 'new-box', paper: sheet.paper }))}>New box…</button></>]
     ]} /> : null}
   </Panel>;
@@ -121,6 +121,7 @@ export function ProofChecks({ sheet, compare = true }: { sheet: Sheet; compare?:
   return <>
     <Check id="cProof" label="Soft proof (paper white and black)" on={state.ui.proof && ok.ok} disabled={!ok.ok} onChange={on => act(ui$.viewToggled({ key: 'proof', on }))} />
     <Check id="cGam" label="Gamut warning" on={state.ui.gamut && ok.ok} disabled={!ok.ok} onChange={on => act(ui$.viewToggled({ key: 'gamut', on }))} />
+    {ok.ok && (state.ui.proof || state.ui.gamut) && selectProfile(state, sheet)?.standIn ? <div className="warn">Stand-in: this profile was made for {selectProfile(state, sheet)!.standIn}, not for this paper.</div> : null}
     {ok.ok ? compare ? <Check id="cCmp" label="Compare relative and perceptual" on={state.ui.compare} disabled={!state.ui.proof} onChange={on => act(ui$.viewToggled({ key: 'compare', on }))} /> : null : <>
       <div className="warn">{ok.why}</div>
       {sheet.color.mode !== 'bw' ? <button className="link" id="cImport" onClick={() => act(ui$.dialogOpened({ kind: 'paper', id: sheet.paper, printer: state.catalog.printer }))}>Import an ICC profile for this paper…</button> : null}
@@ -136,7 +137,7 @@ function ColorPanel() {
   return <Panel id="color" title="Color" extra={c.mode === 'app' ? (c.intent === 'rel' ? 'Relative' : 'Perceptual') : c.mode === 'bw' ? 'Advanced B&W' : 'Driver'}>
     <Seg label="Handled by" value={c.mode} options={modes} onChange={v => act(sh$.colorChanged({ mode: v }))} />
     {c.mode === 'app' ? <>
-      <KV rows={[['Profile', prof ? prof.description : 'None imported for this paper', prof ? '' : 'warn']]} />
+      <KV rows={[['Profile', profileName(prof) ?? 'None imported for this paper', prof ? '' : 'warn']]} />
       <Seg label="Intent" value={c.intent} options={[['rel', 'Relative'], ['per', 'Perceptual']] as [Intent, string][]} onChange={v => act(sh$.colorChanged({ intent: v }))} />
       <Mut>{c.intent === 'rel' ? 'Printable colors stay exact; the few the paper can’t reach are clipped.' : 'Everything shifts slightly so vivid areas keep their detail.'}</Mut>
       <Check id="cBpc" label="Black point compensation" on={c.bpc} onChange={v => act(sh$.colorChanged({ bpc: v }))} />
@@ -225,7 +226,7 @@ export function PrintCenter() {
       <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>Sheet {sheets.cur + 1} of {sheets.list.length}</span>
       <button className="ib" aria-label="Next sheet" onClick={() => { act(sh$.stepped(1)); act(ui$.cellSelected(0)); }}><Icon d="M9 18l6-6-6-6" /></button>
       <span className="st">{sheetSize(selectCtx(state), sheet)} · {P?.short} · {Math.round(lo.used * 100)}% covered</span>
-      {ui.proof && proof.ok ? <span className="st ok">Soft proof: {selectProfile(state, sheet)?.description}</span> : null}
+      {ui.proof && proof.ok ? <span className="st ok">Soft proof: {profileName(selectProfile(state, sheet))}</span> : null}
       <span className="sp" />
       <Seg row={false} label="Zoom" value={ui.zoom} options={[['fit', 'Fit'], ['actual', 'Actual size'], ['100', '100 %']]} onChange={v => act(ui$.zoomChanged(v))} />
       <Check id="tG" label="Margins" on={ui.guides} onChange={on => act(ui$.viewToggled({ key: 'guides', on }))} />

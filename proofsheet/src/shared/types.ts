@@ -26,6 +26,8 @@ export interface Ink { name: string; color: string; level: number | null }
 export interface PaperProfile {
   fileId: string; fileName: string; description: string; copyright: string; version: string;
   white: Lab; black: Lab; intents: Intent[]; demo?: boolean;
+  /** Made for this other paper. Used because there is none for the right one. */
+  standIn?: string;
 }
 export interface Paper {
   id: string; name: string; short: string; surface: string; black: string; oba: boolean | null; platen: string;

@@ -17,7 +17,7 @@ export function ProfileFactsView({ p }: { p: PaperProfile }) {
   const st = useApp(s => s.devices.profiles[p.fileId]);
   return <div className="facts" data-profile={p.fileId}>
     <KV rows={[
-      ['Profile', p.description], ['File', p.fileName], !!p.demo && ['Note', 'Made up for the demo. Not a measured paper.', 'warn'], ['Version', p.version], !!p.copyright && ['Maker', p.copyright.slice(0, 120)],
+      ['Profile', p.description], ['File', p.fileName], !!p.standIn && ['Stand-in', `Made for ${p.standIn}, not for this paper. Colors may be off.`, 'warn'], !!p.demo && ['Note', 'Made up for the demo. Not a measured paper.', 'warn'], ['Version', p.version], !!p.copyright && ['Maker', p.copyright.slice(0, 120)],
       ['Paper white', <>{st?.state === 'ok' ? <span className="swatch" style={{ background: st.paperRgb }} /> : null} {labText(p.white)}</>], ['Black', labText(p.black)],
       ['Intents', p.intents.map(i => (i === 'rel' ? 'Relative' : 'Perceptual')).join(', ')]
     ]} />
@@ -60,7 +60,7 @@ export function PaperDialog({ id, printer: start, back }: { id: string | null; p
     <div className="two">
       <TextRow id="ppName" label="Name" value={p.name} onChange={v => set({ name: v })} placeholder="Maker and paper" /><TextRow id="ppShort" label="Short name" value={p.short} onChange={v => set({ short: v })} placeholder="Shown in lists" />
       <TextRow id="ppSurface" label="Surface" value={p.surface} onChange={v => set({ surface: v })} />
-      <Select id="ppBlack" label="Black ink" value={p.black} options={[['PK', 'Photo black (PK)'], ['MK', 'Matte black (MK)']]} onChange={v => set({ black: v })} />
+      <Select id="ppBlack" label="Black ink" value={p.black} options={[['', 'Not known or none'], ['PK', 'Photo black (PK)'], ['MK', 'Matte black (MK)']]} onChange={v => set({ black: v })} />
       <Select id="ppOba" label="Brighteners" value={p.oba === null ? 'unknown' : p.oba ? 'yes' : 'no'} options={[['unknown', 'Not known'], ['no', 'None'], ['yes', 'Contains brighteners']]} onChange={v => set({ oba: v === 'unknown' ? null : v === 'yes' })} />
       <TextRow id="ppPlaten" label="Platen gap" value={p.platen} onChange={v => set({ platen: v })} placeholder="Empty: not set" />
       <TextRow id="ppDry" label="Drying (s)" type="number" value={String(p.dry)} onChange={v => set({ dry: Math.max(0, Math.round(+v) || 0) })} />

@@ -4,7 +4,7 @@ import { layoutOf, type Ctx } from '@shared/geometry';
 import { arrange } from '@shared/pack';
 import { opLabel } from '@shared/catalog';
 import { sheetFor, stripLayout } from '@shared/strip';
-import type { HistoryRecord, Sheet } from '@shared/types';
+import type { HistoryRecord, PaperProfile, Sheet } from '@shared/types';
 import type { RootState } from './index';
 
 type S = RootState;
@@ -40,7 +40,8 @@ export const selectHistoryRows = createSelector([(s: S) => s.history.records, (s
 });
 export const selectRecord = (s: S) => s.history.records.find(r => r.id === s.ui.histSel) ?? null;
 
-export const profileText = (s: S, sh: Sheet) => sh.color.mode === 'app' ? selectProfile(s, sh)?.description ?? 'No profile' : sh.color.mode === 'bw' ? 'Advanced Black & White' : 'Printer driver, automatic';
+export const profileName = (p: PaperProfile | null) => (p ? p.description + (p.standIn ? ' (stand-in)' : '') : null);
+export const profileText = (s: S, sh: Sheet) => sh.color.mode === 'app' ? profileName(selectProfile(s, sh)) ?? 'No profile' : sh.color.mode === 'bw' ? 'Advanced Black & White' : 'Printer driver, automatic';
 
 /** What is different now from when a print was made. */
 export function changesSince(s: S, r: HistoryRecord): { level: 'warn' | 'ok'; text: string }[] {

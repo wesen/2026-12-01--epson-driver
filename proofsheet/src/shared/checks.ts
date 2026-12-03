@@ -29,6 +29,8 @@ export function checkSheet(cx: Ctx, sh: Sheet, lots: Record<string, Lot>): Check
   }
   if (sh.color.mode === 'app') {
     if (!P.profiles[printer.id]) (route.kind === 'none' ? warn : err)(`No ${printer.name} profile for ${P.short}. Import its ICC profile, or let the printer handle color.`);
+    const standIn = P.profiles[printer.id]?.standIn;
+    if (standIn) warn(`There is no profile for ${P.short} in the ${printer.name}. The one for ${standIn} stands in, so colors may be off.`);
     if (route.kind === 'epson') err('The direct ET-8550 route can’t switch off the printer’s own color conversion yet, so the paper profile would be applied twice. Let the printer handle color, use a system print queue, or save a file.');
     if (route.kind === 'cups' && !route.noColorOptions.trim()) warn('No “color off” options are set for this print queue, so the driver may change the colors again. Set them in the printer settings.');
   }

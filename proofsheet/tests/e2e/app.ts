@@ -1,14 +1,19 @@
-import { mkdtempSync } from 'node:fs';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { _electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 
 const root = resolve(import.meta.dirname, '../..');
 export interface Running { app: ElectronApplication; page: Page; data: string; errors: string[] }
 
+/** Stand in front of the real print programs, so that no test can print. */
+const fakeBin = mkdtempSync(join(tmpdir(), 'ps-bin-'));
+for (const n of ['lp', 'lpstat', 'ipptool']) { writeFileSync(join(fakeBin, n), '#!/bin/sh\nexit 1\n'); chmodSync(join(fakeBin, n), 0o755); }
+const noProfiles = mkdtempSync(join(tmpdir(), 'ps-noicc-'));
+
 /** Start the built app with its own data folder. */
 export async function start(data = mkdtempSync(join(tmpdir(), 'ps-e2e-')), env: Record<string, string> = {}): Promise<Running> {
-  const app = await _electron.launch({ args: [root, ...(process.env.CI || process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env as Record<string, string>, PROOFSHEET_DATA: data, ...env } });
+  const app = await _electron.launch({ args: [root, ...(process.env.CI || process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env as Record<string, string>, PATH: fakeBin + delimiter + process.env.PATH, PROOFSHEET_PROFILES: noProfiles, PROOFSHEET_DATA: data, ...env } });
   const page = await app.firstWindow(), errors: string[] = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));

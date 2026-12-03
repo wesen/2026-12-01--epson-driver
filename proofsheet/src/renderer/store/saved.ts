@@ -1,8 +1,9 @@
 /** The saved workspace: its shape, new ones, and reading old or odd files. */
 import { arrangeDefaults, COLOR_DEFAULT, grid, newSheet, OUT_DEFAULT, realCatalog, settingsDefaults, stripDefaults } from '@shared/catalog';
 import { DEMO_ORDER, demoAdjustments, demoArrange, demoCatalog, demoEditions, demoHistory, demoLots, demoPhotos, demoPresets, demoSheets, demoStrip } from '@shared/demo';
+import { CANON_PAPERS, canonPaper, EPSON_PAPERS, POSTCARD } from '@shared/defaults';
 import type { WorkspaceName } from '@shared/ipc';
-import type { Adjustment, AppSettings, ArrangeSettings, Edition, HistoryRecord, Lot, Preset, Sheet, StripSettings } from '@shared/types';
+import type { Adjustment, AppSettings, ArrangeSettings, Catalog, Edition, HistoryRecord, Lot, Preset, Sheet, StripSettings } from '@shared/types';
 import type { CatalogState, PhotosState } from './slices/data';
 import type { UiState } from './slices/ui';
 
@@ -13,10 +14,15 @@ export interface SavedWorkspace {
   history: { records: HistoryRecord[]; counters: { ps: number; ts: number } }; ui: Partial<UiState> | null;
 }
 
+/** Epson's and Canon's papers. Their ICC profiles are looked for when the app first starts. */
+export function startCatalog(): Catalog {
+  const c = realCatalog([...EPSON_PAPERS, ...CANON_PAPERS.filter(x => x.like).map(canonPaper)]);
+  return { ...c, media: { ...c.media, [POSTCARD.id]: POSTCARD } };
+}
 export function emptyWorkspace(): SavedWorkspace {
-  const first = newSheet({ paper: 'et-premium-glossy', media: '4x6', source: 'et-rear', layout: grid(1, 1, 0.1, 0.25, { cropMarks: false }) });
+  const first = newSheet({ paper: 'et-premium-glossy', media: '4x6', source: 'et-rear', layout: grid(1, 1, 0.15, 0.25, { cropMarks: false }) });
   return {
-    version: VERSION, settings: settingsDefaults(), catalog: { ...realCatalog(), printer: 'et8550' }, photos: { byId: {}, order: [] }, sheets: { list: [first], cur: 0 }, presets: [],
+    version: VERSION, settings: settingsDefaults(), catalog: { ...startCatalog(), printer: 'et8550' }, photos: { byId: {}, order: [] }, sheets: { list: [first], cur: 0 }, presets: [],
     adjustments: {}, lots: {}, editions: {}, arrange: arrangeDefaults('et-premium-glossy', 'letter'), strip: stripDefaults('4x6'), history: { records: [], counters: { ps: 0, ts: 0 } }, ui: null
   };
 }
