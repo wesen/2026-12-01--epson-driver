@@ -1083,3 +1083,91 @@ Contrast works on pairs of numbers at once, with masks instead of jumps. I wrote
 - Addresses (x86_64): `internal_UIProcAbwp` 0x10008b728, `Proc` 0x10008bf5c, `ProcContrast` 0x10008c0d8,
   `ProcGamma` 0x10008c362, last step `ImageEnhancement::Gamma`.
 - Color chart: 18 patches of 31.3 × 22.4 mm, the same layout as the gray chart of EPSON-001, Step 166.
+
+## Step 15: Where saving a file spends its time, and a trial that is up to 4 times as fast
+
+The user asked how saving and exporting can become faster. I timed each stage of "Save as file", tried four fixes
+in a copy outside the repository, and timed again. The files have the same pixels as before.
+
+The app itself is unchanged. The trial is kept as a patch, because the user asked how, and has not said to do it.
+
+### Prompt Context
+
+**User prompt (verbatim):** "how can we speed up the saving / exporting ?"
+
+**Assistant interpretation:** "Save as file" (TIFF and PDF). Find what is slow, and show what would help.
+
+**Inferred user intent:** Wait less for files.
+
+**Commit (code):** none. The app's code did not change in this step.
+
+### What I did
+
+- Put stopwatches into a copy of the app and saved one 24-megapixel photo in ten ways, before and after.
+- Timed squeezing (zlib) alone in Go, with one and with all processors.
+- Tried: five more workers for the pixels, working ahead during the handover, a faster sharpening loop, and
+  squeezing on all processors.
+
+### Why
+
+Measuring first shows which part is slow. Trying shows what a fix really gains.
+
+### What worked
+
+Sums of all stages, on an M1 Max with 10 processors, one run each:
+
+| File | Before | Trial |
+|---|---:|---:|
+| 4x6, 360 ppi, TIFF | 0.43 s | 0.35 s |
+| 4x6, 720 ppi, TIFF | 0.97 s | 0.57 s |
+| Letter, 360 ppi, TIFF | 0.89 s | 0.56 s |
+| Letter, 720 ppi, TIFF | 2.38 s | 0.77 s |
+| Letter, 720 ppi, PDF | 3.12 s | 0.76 s |
+| 13x19, 360 ppi, TIFF | 1.87 s | 0.65 s |
+| 13x19, 720 ppi, TIFF | 7.11 s | 1.87 s |
+
+All six TIFF files: same pixels as before (Pillow). One PDF (Letter, 360 ppi): the same when macOS opens it.
+
+### What didn't work
+
+- `npx playwright test speed` ran all 46 tests of the copy, because the folder's name matched too. Seven failed
+  there. I told the user six. The ones I looked at need the repository's Python, which the copy does not have.
+  I did not look at each one. None can print.
+- The first stopwatch test: `strict mode violation: locator('[data-panel=job]').getByText('360 ppi') resolved to 2 elements`.
+- The first trial looked slow (6.7 s of handover for 13x19 at 720 ppi), because it still used the old Go program.
+- I told the user "0.9 s" and "7.4 s". The test looks for the result only now and then, so those were rounded up.
+
+### What I learned
+
+- Before: pixels take most of the time on big pages (5.0 of 7.1 s: half sharpening, 40% drawing). Squeezing
+  (57 MB of pixels a second) is the next limit, and holds up everything else once the pixels are fast.
+- On small pages, opening the photo takes half the time. The trial makes that part 20% slower, because five
+  workers open the photo at once.
+- A paper profile adds about 0.1 s (4x6) to 1.2 s (Letter, 720 ppi) of pixel time before the changes.
+
+### What was tricky to build
+
+A PDF picture is one stream. Parts are squeezed on their own, each ends at a byte border, and one checksum of all
+pixels follows at the end.
+
+### What warrants a second pair of eyes
+
+- Memory: each worker keeps its own copy of the photo. By calculation about 100 MB for 24 megapixels, so about
+  500 MB for five workers. Not measured. A sheet with many photos needs more.
+- The trial's worker count is fixed. A laptop with fewer processors or less memory needs fewer.
+- Not timed with the trial: paper profiles, sheets with several photos, Linux. No full test run with the trial.
+
+### What should be done in the future
+
+- If the user wants it: put it in, choose the number of workers by processors and photo size, test fully.
+- Opening the photo once, and giving the workers a copy, would shorten small pages. Not tried.
+
+### Code review instructions
+
+- `scripts/06-trial-faster-saving.patch` (`git apply` in the repository, then `npm run backend`, `npm run build`).
+- It also has the stopwatches and the timing test. They must not go into the app.
+
+### Technical details
+
+- Go, 72 MB of pixels: level 6 takes 1.25 s on one processor, 0.19 s on all. Level 1: 0.34 s and 0.05 s, but the
+  file is 67 MB instead of 62 MB.

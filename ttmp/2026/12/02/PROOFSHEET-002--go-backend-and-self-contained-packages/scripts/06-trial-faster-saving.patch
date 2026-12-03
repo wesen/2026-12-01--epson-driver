@@ -1,0 +1,263 @@
+diff -ruN a/proofsheet/backend/pages/pages.go b/proofsheet/backend/pages/pages.go
+--- a/proofsheet/backend/pages/pages.go	2026-12-03 01:11:21.680919651 -0500
++++ b/proofsheet/backend/pages/pages.go	2026-12-03 01:11:21.685930832 -0500
+@@ -3,12 +3,15 @@
+ 
+ import (
+ 	"bytes"
++	"compress/flate"
+ 	"compress/zlib"
+ 	"encoding/binary"
+ 	"errors"
+ 	"fmt"
++	"hash/adler32"
+ 	"io"
+ 	"regexp"
++	"runtime"
+ 	"strings"
+ )
+ 
+@@ -46,14 +49,47 @@
+ 	return z.Bytes()
+ }
+ 
++// part squeezes some bytes so that parts can follow each other in one stream.
++func part(b []byte) []byte {
++	var z bytes.Buffer
++	w, _ := flate.NewWriter(&z, flate.DefaultCompression)
++	_, _ = w.Write(b)
++	_ = w.Flush()
++	return z.Bytes()
++}
++
++// eachSqueezed squeezes the strips on all processors, and gives them to put in order.
++func eachSqueezed(p Info, pixels io.Reader, squeeze func([]byte) []byte, put func([]byte) error) error {
++	queue, done := make(chan chan []byte, runtime.NumCPU()), make(chan error, 1)
++	go func() {
++		var err error
++		for q := range queue {
++			if z := <-q; err == nil {
++				err = put(z)
++			}
++		}
++		done <- err
++	}()
++	err := eachStrip(p, pixels, func(b []byte) error {
++		own, q := bytes.Clone(b), make(chan []byte, 1)
++		go func() { q <- squeeze(own) }()
++		queue <- q
++		return nil
++	})
++	close(queue)
++	if e := <-done; err == nil {
++		err = e
++	}
++	return err
++}
++
+ // TIFF writes the page, squeezed without loss.
+ func TIFF(w io.WriteSeeker, p Info, pixels io.Reader) error {
+ 	at, offsets, counts := uint32(8), []uint32{}, []uint32{}
+ 	if _, err := w.Write([]byte{'I', 'I', 42, 0, 0, 0, 0, 0}); err != nil {
+ 		return err
+ 	}
+-	err := eachStrip(p, pixels, func(b []byte) error {
+-		z := squeeze(b)
++	err := eachSqueezed(p, pixels, squeeze, func(z []byte) error {
+ 		offsets, counts = append(offsets, at), append(counts, uint32(len(z)))
+ 		if len(z)&1 == 1 {
+ 			z = append(z, 0)
+@@ -158,11 +194,14 @@
+ 	}
+ 	start(5)
+ 	put("<< /Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /ColorSpace %s /Interpolate false /Filter /FlateDecode /Length 6 0 R >>\nstream\n", p.Width, p.Height, space)
+-	from, z := c.at, zlib.NewWriter(c)
+-	if err := eachStrip(p, pixels, func(b []byte) error { _, err := z.Write(b); return err }); err != nil {
++	from, sum := c.at, adler32.New()
++	if _, err := c.Write([]byte{0x78, 0x9c}); err != nil {
++		return err
++	}
++	if err := eachSqueezed(p, io.TeeReader(pixels, sum), part, func(z []byte) error { _, err := c.Write(z); return err }); err != nil {
+ 		return err
+ 	}
+-	if err := z.Close(); err != nil {
++	if _, err := c.Write(sum.Sum([]byte{1, 0, 0, 0xff, 0xff})); err != nil {
+ 		return err
+ 	}
+ 	length := c.at - from
+diff -ruN a/proofsheet/src/renderer/color/client.ts b/proofsheet/src/renderer/color/client.ts
+--- a/proofsheet/src/renderer/color/client.ts	2026-12-03 01:11:21.588854896 -0500
++++ b/proofsheet/src/renderer/color/client.ts	2026-12-03 01:11:21.593438867 -0500
+@@ -3,13 +3,19 @@
+ import type { Call, Calls, Source, TileRequest } from './protocol';
+ 
+ const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
++const EXTRA = 5, helpers = Array.from({ length: EXTRA }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+ const waiting = new Map<number, { ok: (v: never) => void; no: (e: Error) => void }>();
+ let next = 1;
+-worker.onmessage = (e: MessageEvent<{ id: number; out?: never; error?: string }>) => {
++const answer = (e: MessageEvent<{ id: number; out?: never; error?: string }>) => {
+   const w = waiting.get(e.data.id); if (!w) return;
+   waiting.delete(e.data.id);
+   if (e.data.error !== undefined) w.no(new Error(e.data.error)); else w.ok(e.data.out as never);
+ };
++worker.onmessage = answer; for (const h of helpers) h.onmessage = answer;
++const on = <K extends Call>(w: Worker, name: K, arg: Calls[K]['in']): Promise<Calls[K]['out']> => new Promise((ok, no) => { const id = next++; waiting.set(id, { ok: ok as (v: never) => void, no }); w.postMessage({ id, call: name, arg }); });
++export const PARTS = EXTRA;
++export const onHelper = <K extends Call>(i: number, name: K, arg: Calls[K]['in']) => on(helpers[i % EXTRA], name, arg);
++export const onHelpers = <K extends Call>(name: K, arg: Calls[K]['in']) => Promise.all(helpers.map(h => on(h, name, arg)));
+ export function call<K extends Call>(name: K, arg: Calls[K]['in'], move: Transferable[] = []): Promise<Calls[K]['out']> {
+   return new Promise((ok, no) => { const id = next++; waiting.set(id, { ok: ok as (v: never) => void, no }); worker.postMessage({ id, call: name, arg }, move); });
+ }
+@@ -64,6 +70,7 @@
+     p = (async () => {
+       const b = bytes ?? (await window.proofsheet.profileRead(fileId));
+       if (!b) throw new Error('The profile’s file is no longer in the library. Import it again.');
++      await onHelpers('profile', { id: fileId, bytes: b });
+       return call('profile', { id: fileId, bytes: b });
+     })();
+     profileLoads.set(fileId, p);
+diff -ruN a/proofsheet/src/renderer/color/worker.ts b/proofsheet/src/renderer/color/worker.ts
+--- a/proofsheet/src/renderer/color/worker.ts	2026-12-03 01:11:21.611355833 -0500
++++ b/proofsheet/src/renderer/color/worker.ts	2026-12-03 01:11:21.616128971 -0500
+@@ -70,7 +70,9 @@
+ }
+ 
+ /** Some rows of a page, as RGB bytes. */
++const W: Record<string, number> = {}; const tick = (k: string, a: number) => { const n = performance.now(); W[k] = (W[k] ?? 0) + n - a; return n; };
+ function band(r: BandRequest): Uint8Array {
++  let t = performance.now();
+   const { page, scale, width, rows, y0 } = r, out = new Uint8Array(width * rows * 3).fill(255);
+   const px = (v: number, o: number) => Math.round((v - o) * scale);
+   for (const it of page.items) {
+@@ -83,16 +85,18 @@
+     const c = new OffscreenCanvas(w, b - a), x = c.getContext('2d', { willReadFrequently: true })!;
+     x.fillStyle = '#fff'; x.fillRect(0, 0, w, b - a);
+     drawPart(x, held.bitmap, it.crop, it.rot, 0, t0 - a, w, h);
+-    const d = x.getImageData(0, 0, w, b - a);
+-    applyAdjustments(d.data, it.adj); sharpen(d.data, w, b - a, r.sharpen);
++    t = tick('setup', t); const d = x.getImageData(0, 0, w, b - a); t = tick('draw+read', t);
++    applyAdjustments(d.data, it.adj); t = tick('adjust', t); sharpen(d.data, w, b - a, r.sharpen); t = tick('sharpen', t);
+     const src = need(held.space), col = r.color;
+     if (col.mode === 'paper') applyBaked(d.data, w, table(['print', held.space, col.paper, col.intent, col.bpc].join('|'), () => bake(65, toPaper(src, need(col.paper), col.intent, col.bpc))), false);
+     else if (held.space !== 'sRGB') applyBaked(d.data, w, table('print|' + held.space, () => bake(65, toSpace(src, SRGB))), false);
++    t = tick('color', t);
+     for (let y = Math.max(a, y0); y < Math.min(b, y0 + rows); y++) for (let i = Math.max(0, -x0); i < w && x0 + i < width; i++) {
+       const s = ((y - a) * w + i) * 4, o = ((y - y0) * width + x0 + i) * 3;
+       out[o] = d.data[s]; out[o + 1] = d.data[s + 1]; out[o + 2] = d.data[s + 2];
+     }
+   }
++  t = tick('copy', t);
+   const top = r.oy + y0 / scale, bottom = r.oy + (y0 + rows) / scale, near = 400 + Math.max(0, ...page.texts.map(t => t.size));
+   const lines = page.lines.filter(l => Math.max(l.y0, l.y1) >= top - near && Math.min(l.y0, l.y1) <= bottom + near), texts = page.texts.filter(t => t.y >= top - near && t.y <= bottom + near);
+   if (lines.length || texts.length) {
+@@ -121,7 +125,7 @@
+   },
+   tile,
+   async full({ key, source, max }) { const h = await open(source); full.get(key)?.bitmap.close(); full.set(key, { ...h, bitmap: await shrink(h.bitmap, max) }); return { px: h.px }; },
+-  fullDrop() { for (const h of full.values()) h.bitmap.close(); full.clear(); return null; },
++  fullDrop() { console.log('SPEED worker ' + JSON.stringify(W)); for (const k in W) delete W[k]; for (const h of full.values()) h.bitmap.close(); full.clear(); return null; },
+   band
+ };
+ 
+diff -ruN a/proofsheet/src/renderer/store/thunks/print.ts b/proofsheet/src/renderer/store/thunks/print.ts
+--- a/proofsheet/src/renderer/store/thunks/print.ts	2026-12-03 01:11:21.634866440 -0500
++++ b/proofsheet/src/renderer/store/thunks/print.ts	2026-12-03 01:11:21.639805287 -0500
+@@ -8,7 +8,7 @@
+ import { patches, stripSource } from '@shared/strip';
+ import type { EditionNumber, HistoryRecord, JobInfo, Op, Sheet } from '@shared/types';
+ import { IN, inch } from '@shared/units';
+-import { call, ensureProfile, sourceOf } from '../../color/client';
++import { ensureProfile, onHelper, onHelpers, PARTS, sourceOf } from '../../color/client';
+ import type { PageColor } from '../../color/protocol';
+ import { pageThumb } from '../../images/thumb';
+ import { adjustmentsActions, nextEdition, printRecorded, statusChanged } from '../slices/data';
+@@ -56,23 +56,24 @@
+   // Load only as much of each photo as the page needs.
+   const ids = [...new Set(page.items.map(i => i.photo))];
+   const id = await api.pageBegin({ width: r.width, height: r.height, ppi: r.ppi, title, embed, target: spec }, s.settings.toolsFolder, s.settings.pythonPath);
+-  let finishing = false;
++  let finishing = false; const T: Record<string, number> = {}; const time = async <X,>(k: string, f: () => Promise<X>) => { const a = performance.now(), r = await f(); T[k] = (T[k] ?? 0) + performance.now() - a; return r; };
+   try {
+     for (const p of ids) {
+       const uses = page.items.filter(i => i.photo === p), need = Math.max(...uses.map(i => { const [w, h] = i.rot ? [i.h, i.w] : [i.w, i.h]; return Math.max((w * r.scale) / i.crop.w, (h * r.scale) / i.crop.h); }));
+-      await call('full', { key: p, source: await sourceOf(s.photos.byId[p]), max: Math.ceil(need * 1.5) });
++      const source = await time('read photo', () => sourceOf(s.photos.byId[p])); await time('decode+shrink', () => onHelpers('full', { key: p, source, max: Math.ceil(need * 1.5) }));
+     }
+-    for (let y = 0; y < r.height; y += BAND) {
+-      const rows = Math.min(BAND, r.height - y);
+-      await api.pageBand(id, await call('band', { page, scale: r.scale, width: r.width, height: r.height, ox: r.ox, oy: r.oy, y0: y, rows, color, sharpen: sh.out.sharpen }));
+-      progress((y + rows) / r.height);
++    const bandOf = (n: number) => { const y = n * BAND, rows = Math.min(BAND, r.height - y); const q = onHelper(n, 'band', { page, scale: r.scale, width: r.width, height: r.height, ox: r.ox, oy: r.oy, y0: y, rows, color, sharpen: sh.out.sharpen }); q.catch(() => undefined); return q; };
++    const count = Math.ceil(r.height / BAND), ahead: Promise<Uint8Array>[] = []; let asked = 0;
++    for (let n = 0; n < count; n++) {
++      while (asked < count && asked < n + PARTS + 2) ahead[asked] = bandOf(asked++);
++      const b = await time('wait for pixels', () => ahead[n]); delete ahead[n]; await time('handover', () => api.pageBand(id, b)); progress(Math.min(1, ((n + 1) * BAND) / r.height));
+     }
+     finishing = true; progress(1, true); reports.set(id, report);
+-    return await api.pageFinish(id);
++    const res = await time('finish (squeeze+write)', () => api.pageFinish(id)); console.log('SPEED ' + JSON.stringify({ px: [r.width, r.height], ...T })); return res;
+   } catch (e) {
+     if (!finishing) await api.pageCancel(id).catch(() => undefined);
+     throw e;
+-  } finally { reports.delete(id); void call('fullDrop', null); }
++  } finally { reports.delete(id); void onHelpers('fullDrop', null); }
+ }
+ 
+ // ---- records ---------------------------------------------------------------------------------------------------
+diff -ruN a/proofsheet/src/shared/adjust.ts b/proofsheet/src/shared/adjust.ts
+--- a/proofsheet/src/shared/adjust.ts	2026-12-03 01:11:21.658269838 -0500
++++ b/proofsheet/src/shared/adjust.ts	2026-12-03 01:11:21.662949810 -0500
+@@ -27,16 +27,15 @@
+ /** Sharpen RGBA pixels: add back the difference from a 3×3 blur. `margin` rows at top and bottom are context only. */
+ export function sharpen(d: Uint8ClampedArray, W: number, H: number, amount: SharpenAmount): void {
+   const k = AMOUNT[amount]; if (!k || W < 3 || H < 3) return;
+-  const src = d.slice();
++  const src = d.slice(), n = W * 4, v = new Int32Array(n), last = n - 4;
+   for (let y = 0; y < H; y++) {
+-    const up = (y ? y - 1 : y) * W * 4, mid = y * W * 4, dn = (y < H - 1 ? y + 1 : y) * W * 4;
+-    for (let x = 0; x < W; x++) {
+-      const l = (x ? x - 1 : x) * 4, c = x * 4, r = (x < W - 1 ? x + 1 : x) * 4;
+-      for (let ch = 0; ch < 3; ch++) {
+-        const v = src[mid + c + ch];
+-        const blur = (src[up + l + ch] + 2 * src[up + c + ch] + src[up + r + ch] + 2 * src[mid + l + ch] + 4 * v + 2 * src[mid + r + ch] + src[dn + l + ch] + 2 * src[dn + c + ch] + src[dn + r + ch]) / 16;
+-        d[mid + c + ch] = v + (v - blur) * k;
+-      }
++    const mid = y * n, up = y ? mid - n : mid, dn = y < H - 1 ? mid + n : mid;
++    for (let i = 0; i < n; i++) v[i] = src[up + i] + 2 * src[mid + i] + src[dn + i];
++    for (let c = 0; c < n; c += 4) {
++      const l = c ? c - 4 : c, r = c < last ? c + 4 : c, o = mid + c;
++      let p = src[o]; d[o] = p + (p - (v[l] + 2 * v[c] + v[r]) / 16) * k;
++      p = src[o + 1]; d[o + 1] = p + (p - (v[l + 1] + 2 * v[c + 1] + v[r + 1]) / 16) * k;
++      p = src[o + 2]; d[o + 2] = p + (p - (v[l + 2] + 2 * v[c + 2] + v[r + 2]) / 16) * k;
+     }
+   }
+ }
+diff -ruN a/proofsheet/tests/e2e/speed.spec.ts b/proofsheet/tests/e2e/speed.spec.ts
+--- a/proofsheet/tests/e2e/speed.spec.ts	1969-12-31 19:00:00.000000000 -0500
++++ b/proofsheet/tests/e2e/speed.spec.ts	2026-12-03 01:11:21.702688503 -0500
+@@ -0,0 +1,24 @@
++
++import { readFileSync, statSync, mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { answerOpen, answerSave, expect, start, test, tilesReady } from './app';
++test('speed', async () => {
++  test.setTimeout(900_000);
++  const photos = JSON.parse(readFileSync(process.env.CHOSEN!, 'utf8')) as string[], r = await start(), { page, app } = r, dir = mkdtempSync(join(tmpdir(), 'ps-speed-'));
++  page.on('console', m => { if (m.text().startsWith('SPEED')) console.log('   ' + m.text()); });
++  await page.setViewportSize({ width: 1440, height: 900 }); await answerOpen(app, photos.slice(0, 1)); await page.click('#importBtn'); await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page);
++  const save = async (kind: 'TIFF' | 'PDF', note: string) => {
++    await page.click('#printBtn'); await page.click('#dlg >> text=Save as file'); await page.locator('#dlg').getByText(kind, { exact: true }).click();
++    const f = join(dir, note.replace(/ /g, '-') + '.' + kind.toLowerCase()); await answerSave(app, f); const a = Date.now(); await page.click('#doPrint'); await expect(page.locator('.job').last()).toHaveAttribute('data-phase', 'done', { timeout: 300_000 });
++    await page.waitForTimeout(50); console.log(`${note} ${kind}: ${((Date.now() - a) / 1000).toFixed(1)} s, ${(statSync(f).size / 1e6).toFixed(0)} MB`); await page.locator('.job').last().getByRole('button').last().click().catch(() => undefined);
++  };
++  const sel = page.locator('[data-panel=paper] select');
++  for (const m of ['4x6', 'letter', '13x19']) {
++    for (const x of await sel.all()) if ((await x.locator('option').evaluateAll(o => o.map(e => (e as HTMLOptionElement).value))).includes(m)) await x.selectOption(m);
++    await tilesReady(page);
++    for (const ppi of ['360 ppi', '720 ppi']) { await page.locator('[data-panel=job]').getByRole('button', { name: ppi }).click(); await save('TIFF', m + ' ' + ppi); if (m !== '13x19') await save('PDF', m + ' ' + ppi); }
++  }
++  if (process.env.KEEP) { const { cpSync, readdirSync } = await import('node:fs'); cpSync(dir, process.env.KEEP, { recursive: true }); void readdirSync; }
++  await app.close();
++});
