@@ -1816,3 +1816,64 @@ Nothing.
 ### Technical details
 
 - The task for the workflow stays open until a run on `main` and a release have been seen.
+
+## Step 25: The main page links to the newest release
+
+The main README now starts with download links. They always lead to the newest release, so nobody has to change them
+after a tag. There is no release yet, so they cannot work before the first tag.
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok, can we link the main release in the README or somehow on th emainpage, after the build?
+ok, can we link the main release in the README or somehow on th emainpage, after the build tag"
+
+**Assistant interpretation:** Put links to the newest release on the project's main page.
+
+**Inferred user intent:** Let people download Proofsheet without searching for it.
+
+**Commit (code):** 47bcfa2 — "Link the newest release in the README"
+
+### What I did
+
+- Added a download section to the main README, and links to the install part of Proofsheet's README.
+- Took the version out of the names of the published files.
+- Corrected what Proofsheet's README says about Linux (see Step 24).
+
+### Why
+
+GitHub's address `releases/latest/download/<name>` needs a name that stays the same.
+
+### What worked
+
+| Check, with a stand-in for `gh` | Result |
+|---|---|
+| Names in the links and names of the published files | the same |
+| Files with another version than the tag | the step stops |
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+- Only the published files lose the version in their name. Files built by hand keep it.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The links themselves could not be tried, because there is no release.
+
+### What should be done in the future
+
+- Click both links after the first tag.
+
+### Code review instructions
+
+- `git show 47bcfa2`
+
+### Technical details
+
+- The folder inside the `.tar.gz` still has the version in its name.
