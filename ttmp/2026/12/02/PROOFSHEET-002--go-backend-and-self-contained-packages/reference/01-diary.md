@@ -1335,3 +1335,84 @@ Middle of three runs each, on an M1 Max with 10 processors and 64 GB:
   half the parts of the page (256 rows each). At least 1.
 - A PDF picture is still one zlib stream: start bytes, parts that end at a byte border, an empty last block, Adler-32.
 - The trial patch of Step 15 (`scripts/06-trial-faster-saving.patch`) stays as a record. It no longer applies.
+
+## Step 18: The memory that stays after saving is not a leak
+
+Step 17 left a question: about 200 MB stay in use after saving. The Go program holds them, not the helpers. Go's
+own log shows that nothing is still in use once it has cleaned up.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "do you think it's just GC behavior or it's a leak?"
+
+**Assistant interpretation:** Find out which it is, with measurements.
+
+**Inferred user intent:** Know if the faster saving is safe to keep.
+
+**Commit (code):** none. No code changed in this step.
+
+### What I did
+
+- Measured each part of the app with `ps` and `footprint`: after 3, 30 and 60 saves, after waiting, after a forced
+  cleanup in the window and the main part, and after telling the window that memory is short. Old and new app.
+- Ran the new app again with Go's cleanup log (`GODEBUG=gctrace=1`, through a wrapper in the scratch folder), and
+  waited until Go's cleanup for idle programs (`scripts/08-memory-after-saving.spec.ts`).
+
+### Why
+
+A leak grows with each save, and stays in use after a cleanup. Garbage does neither.
+
+### What worked
+
+Letter, 720 ppi, TIFF, one photo. Resident memory / macOS's own count, in MB, for the Go program:
+
+| When | Go program | Still in use after the last cleanup |
+|---|---:|---:|
+| Start | 12 / 8 | no cleanup yet |
+| 3 saves | 201 / 120 | 57 |
+| 30 saves | 206 / 121 | 54 |
+| 60 saves | 207 / 125 | 54 |
+| Idle 1 minute | 207 / 125 | no new cleanup |
+| Idle 2 min 15 s | 207 / 125 | 0 |
+| Idle 4 min 25 s | 207 / 75 | 0 |
+
+The window, where the helpers are, does not grow: 280 MB at the start, 298 after 3 saves, 222 after 60, 196 after
+one idle minute.
+
+### What didn't work
+
+- The first run waited one minute. Go's cleanup for idle programs comes after two, so it looked stuck.
+- Forced cleanups in the window and the main part changed nothing. They do not reach the Go program.
+- In the first run, resident memory went from 171 MB after 3 saves to 226 MB after 70, so it was not flat there.
+
+### What I learned
+
+- Resident memory on macOS still counts pages that Go has already given back. `footprint` does not, and falls.
+- Step 17 said that I don't know what holds the 200 MB. It is garbage in the Go program and pages counted as used.
+- The old app had 38 MB in the Go program, because it squeezed on one processor only.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- One kind of page only. PDF, print queues and the direct printer route were not measured this way.
+- macOS only. Linux and small memory were not tried.
+
+### What should be done in the future
+
+- If the user wants it: reuse the squeezers and buffers between the parts, so that less garbage is made, and give
+  memory back when a page is done. Neither was tried.
+
+### Code review instructions
+
+- Put a wrapper around the Go program that sets `GODEBUG=gctrace=1`, and give it in `PROOFSHEET_BACKEND`. Then
+  copy the script into `tests/e2e/` and set `CHOSEN` and `GCLOG`.
+
+### Technical details
+
+- Cleanups: 27 after 3 saves, 272 after 30, 546 after 60. In the log, `93->0->0 MB` style lines give the memory
+  before, during and after each one.

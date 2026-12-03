@@ -59,3 +59,8 @@ Step 14: exact Advanced B&W screen preview (73949cc), color chart file.
 
 Step 17: saving files is 2-3 times as fast (9844bc0), at most three helpers.
 
+
+## 2026-12-03
+
+Step 18: the memory left after saving is garbage in the Go program, not a leak.
+
