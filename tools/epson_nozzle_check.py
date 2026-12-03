@@ -27,10 +27,13 @@ def remote(name: bytes, data: bytes = b'') -> bytes:
     return name + len(data).to_bytes(2, 'little') + data
 
 
+def clock(now: time.struct_time) -> bytes:
+    return b'\x00' + now.tm_year.to_bytes(2, 'big') + bytes((now.tm_mon, now.tm_mday, now.tm_hour, now.tm_min, min(now.tm_sec, 59)))
+
+
 def build(now: time.struct_time, feeder: str = 'auto') -> bytes:
-    clock = b'\x00' + now.tm_year.to_bytes(2, 'big') + bytes((now.tm_mon, now.tm_mday, now.tm_hour, now.tm_min, min(now.tm_sec, 59)))
     return (START + RESET + RESET
-            + ENTER + remote(b'TI', clock) + remote(b'JS', bytes(4)) + remote(b'PP', b'\x00' + FEEDERS[feeder].to_bytes(2, 'big'))
+            + ENTER + remote(b'TI', clock(now)) + remote(b'JS', bytes(4)) + remote(b'PP', b'\x00' + FEEDERS[feeder].to_bytes(2, 'big'))
             + remote(b'NC', bytes(2)) + EXIT
             + b'\r\n\r\n'
             + ENTER + remote(b'VI', bytes(2)) + remote(b'LD') + EXIT + b'\x0c'

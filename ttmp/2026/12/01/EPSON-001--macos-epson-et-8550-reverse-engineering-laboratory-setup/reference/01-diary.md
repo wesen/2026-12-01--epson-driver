@@ -12902,3 +12902,59 @@ None.
 ### Technical details
 
 Epson's file lists cleaning type 6 for this printer. It is not added.
+
+## Step 186: A head cleaning command
+
+### Prompt Context
+
+**User prompts (verbatim):** "clean", "and then nozzle check", "add a cleaning command yes, good job"
+
+**Assistant interpretation:** Add a cleaning command, clean once, then check the nozzles.
+
+**Inferred user intent:** Fix the bad nozzles.
+
+### What I did
+
+- Read Epson's cleaning type 6 and added `tools/epson_clean_head.py`.
+- Started one cleaning, with a nozzle check after it. Results are not in this entry.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The touchscreen does not work. The nozzle check showed gaps.
+
+### What worked
+
+- Epson's file says cleaning type 6. The program's table sends 6 to type 6.
+- Type 6 sends: reset twice, TI, CH. CH data is 00 00.
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+Epson's program can also send a larger cleaning command (CH with 4 bytes). Its name says it is
+for large-format printers. It is not used.
+
+### What was tricky to build
+
+The job may end before the printer has finished cleaning. So the script waits for the printer
+to be idle four times in a row.
+
+### What warrants a second pair of eyes
+
+Whether the printer really cleans. Only the next pattern can show it.
+
+### What should be done in the future
+
+Compare the two patterns. Don't clean again without asking.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_clean_head.py`.
+
+### Technical details
+
+The command needs `--yes`, and sends at most one job.
