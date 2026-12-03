@@ -78,7 +78,7 @@ const lots = createSlice({
   reducers: { opened: (s, a: PayloadAction<{ paper: string; lot: Lot }>) => { s[a.payload.paper] = a.payload.lot; } },
   extraReducers: b => {
     b.addCase(workspaceLoaded, (_s, a) => a.payload.lots);
-    b.addCase(printRecorded, (s, a) => { const lot = s[a.payload.record.sheet.paper]; if (lot && lot.unit === 'sheets' && lot.left !== null) lot.left = Math.max(0, lot.left - a.payload.sheetsUsed); });
+    b.addCase(printRecorded, (s, a) => { const lot = s[a.payload.record.sheet.paper]; if (lot && lot.lot === a.payload.record.lot && lot.unit === 'sheets' && lot.left !== null) lot.left = Math.max(0, lot.left - a.payload.sheetsUsed); });
   }
 });
 
@@ -91,12 +91,13 @@ const editions = createSlice({
     b.addCase(statusChanged, (s, a) => { for (const e of a.payload.released) { const E = s[e.img]; if (!E) continue; E.used = E.used.filter(n => n !== e.n); if (!E.released.includes(e.n)) E.released.push(e.n); } });
   }
 });
-/** The number the next print of a photo gets: a given-back one first. null when the edition is sold out. */
-export function nextEdition(E: Edition | undefined, img: string, of: number): EditionNumber | null {
-  if (!E) return { img, n: 1, of };
-  const n = E.released.length ? Math.min(...E.released) : (E.used.length ? Math.max(...E.used) : 0) + 1;
-  return n > E.of ? null : { img, n, of: E.of };
+/** The numbers that the next prints of a photo get: the lowest free ones. null when there are not enough left. `taken`: prints that are still under way. */
+export function nextEditions(E: Edition | undefined, img: string, of: number, count: number, taken: number[] = []): EditionNumber[] | null {
+  const size = E?.of ?? of, free: EditionNumber[] = [];
+  for (let n = 1; n <= size && free.length < count; n++) if (!E?.used.includes(n) && !taken.includes(n)) free.push({ img, n, of: size });
+  return free.length < count ? null : free;
 }
+export const nextEdition = (E: Edition | undefined, img: string, of: number): EditionNumber | null => nextEditions(E, img, of, 1)?.[0] ?? null;
 
 // ---- arrange ---------------------------------------------------------------------------------------------------------
 const arrange = createSlice({

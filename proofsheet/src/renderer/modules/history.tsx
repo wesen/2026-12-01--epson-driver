@@ -54,7 +54,7 @@ export function HistoryRight() {
           ['Color', `${r.profile}${c.mode === 'app' ? ` · ${c.intent === 'rel' ? 'Relative' : 'Perceptual'}${c.bpc ? ' · BPC' : ''}` : c.mode === 'bw' ? ` · ${c.bw.tone}` : ''}`],
           ['Output', `${sh.out.quality === 'max' ? 'Max' : 'High'} · ${sh.out.ppi} ppi · ${sh.out.sharpen} sharpening`], ['Preset', r.preset ? `${r.preset.name} v${r.preset.v}` : 'None'],
           !!r.strip && ['Strip', `${r.strip.op} steps of ${r.strip.step}, ${r.strip.count} patches, ${r.strip.region}; picked ${r.strip.pick ?? 'not yet'}`],
-          ['Edition', r.edition ? r.edition.map(e => <div key={e.img}>{r.imgs.find(i => i.id === e.img)?.name} {e.n} of {e.of}</div>) : 'Not numbered']
+          ['Edition', r.edition ? r.edition.map(e => <div key={`${e.img} ${e.n}`}>{r.imgs.find(i => i.id === e.img)?.name} {e.n} of {e.of}</div>) : 'Not numbered']
         ]} />
         {r.kind === 'print' ? <div><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'certificate', record: r.id }))}>Certificate or back label…</Btn></div> : null}
       </Panel>

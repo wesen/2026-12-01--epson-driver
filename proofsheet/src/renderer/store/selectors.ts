@@ -1,10 +1,10 @@
 import { createSelector } from '@reduxjs/toolkit';
 import { checkSheet } from '@shared/checks';
-import { layoutOf, type Ctx } from '@shared/geometry';
+import { layoutOf, profileFor, type Ctx } from '@shared/geometry';
 import { arrange } from '@shared/pack';
 import { opLabel } from '@shared/catalog';
 import { sheetFor, stripLayout } from '@shared/strip';
-import type { HistoryRecord, PaperProfile, Sheet } from '@shared/types';
+import type { HistoryRecord, Sheet, SheetProfile } from '@shared/types';
 import type { RootState } from './index';
 
 type S = RootState;
@@ -20,7 +20,7 @@ export const selectArrange = createSelector([selectCtx, (s: S) => s.arrange], ar
 export const selectStripSheet = createSelector([selectCtx, (s: S) => s.sheets.list, (s: S) => s.strip.img, selectSheet], sheetFor);
 export const selectStrip = createSelector([selectCtx, (s: S) => s.strip, (s: S) => s.sheets.list, selectStripSheet, (s: S) => s.ui.revealed], stripLayout);
 /** The ICC profile for a sheet's paper in the chosen printer. */
-export const selectProfile = (s: S, sh: Sheet) => s.catalog.papers[sh.paper]?.profiles[s.catalog.printer] ?? null;
+export const selectProfile = (s: S, sh: Sheet) => profileFor(s.catalog, s.catalog.printer, sh);
 
 /** Can this sheet be soft proofed? */
 export function selectProofState(s: S, sh: Sheet): { ok: boolean; why: string } {
@@ -40,7 +40,7 @@ export const selectHistoryRows = createSelector([(s: S) => s.history.records, (s
 });
 export const selectRecord = (s: S) => s.history.records.find(r => r.id === s.ui.histSel) ?? null;
 
-export const profileName = (p: PaperProfile | null) => (p ? p.description + (p.standIn ? ' (stand-in)' : '') : null);
+export const profileName = (p: SheetProfile | null) => (p ? p.description + (p.standIn ? ' (stand-in)' : '') : null);
 export const profileText = (s: S, sh: Sheet) => sh.color.mode === 'app' ? profileName(selectProfile(s, sh)) ?? 'No profile' : sh.color.mode === 'bw' ? 'Advanced Black & White' : 'Printer driver, automatic';
 
 /** What is different now from when a print was made. */
@@ -51,7 +51,7 @@ export function changesSince(s: S, r: HistoryRecord): { level: 'warn' | 'ok'; te
   if (!s.catalog.printers[r.printer]) warn(`The printer ${r.printerName} is no longer in your list`);
   if (r.sheet.color.mode === 'app' && P) {
     const now = P.profiles[r.printer];
-    if (!now) warn('Profile changed: now none'); else if (r.profileId ? now.fileId !== r.profileId : now.description !== r.profile) warn(`Profile changed: now ${now.description}`);
+    if (!now) warn('Profile changed: now none'); else if (r.profileId ? now.fileId !== r.profileId : now.description !== r.profile) warn(`Profile changed: now ${now.description}${r.profileId ? '. Reprint exactly keeps the old one.' : ''}`);
   }
   if (r.preset) { const p = s.presets.find(x => x.id === r.preset!.id); if (!p) warn(`${r.preset.name} was deleted. Reprint exactly still works.`); else if (p.v !== r.preset.v) warn(`${p.name} is now v${p.v}; this print used v${r.preset.v}. Reprint exactly keeps v${r.preset.v}.`); }
   if (r.kind !== 'strip') for (const i of r.imgs) {

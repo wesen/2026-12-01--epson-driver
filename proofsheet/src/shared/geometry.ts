@@ -1,6 +1,6 @@
 /** Where things go on a sheet. Pure functions, same results as the prototype. */
 import { CAPTION_PT } from './catalog';
-import type { Adjustment, Box, Catalog, Margins, Photo, Printer, Sheet } from './types';
+import type { Adjustment, Box, Catalog, Margins, Photo, Printer, Sheet, SheetProfile } from './types';
 import { IN, inch, len, PT, size, type Um, type Units } from './units';
 
 export interface Ctx { catalog: Catalog; printer: Printer; photos: Record<string, Photo>; units: Units }
@@ -37,6 +37,11 @@ export function effectiveMargins(cx: Ctx, sh: Sheet): Margins {
   return { t: Math.max(base.t, s.t), b: Math.max(base.b, s.b), l: Math.max(base.l, s.l), r: Math.max(base.r, s.r) };
 }
 
+/** The ICC profile of a sheet in a printer: the one that an exact reprint keeps, or the paper's own. */
+export function profileFor(cat: Catalog, printer: string, sh: Sheet): SheetProfile | null {
+  const kept = sh.lock?.profile;
+  return kept && kept.paper === sh.paper && kept.printer === printer ? kept : cat.papers[sh.paper]?.profiles[printer] ?? null;
+}
 export const adjustmentsFor = (sh: Sheet | null, id: string, adj: Record<string, Adjustment[]>): Adjustment[] => sh?.lock?.adj[id] ?? adj[id] ?? [];
 
 /** Put a photo in a box: whole photo (fit) or filling the box (crop). May turn it. */

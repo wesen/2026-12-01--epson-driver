@@ -4,9 +4,10 @@ import { layoutOf } from '@shared/geometry';
 import { Btn, Check, KV, Msgs, Mut, Row, Seg } from '../components/controls';
 import { useAct, useApp } from '../store';
 import { profileText, selectCtx, selectStripSheet } from '../store/selectors';
-import { nextEdition } from '../store/slices/data';
+import { nextEdition, nextEditions } from '../store/slices/data';
 import { nextRecordId } from '../store/slices/history';
 import { printSheets, printStrip, stripSheet, type Target } from '../store/thunks/print';
+import { printsOf } from '../store/thunks/sheets';
 import { Cancel, Frame } from './Dialogs';
 
 type How = 'print' | 'file' | 'record';
@@ -27,7 +28,7 @@ function useTarget(name: string) {
     {how === 'print' && printer.route.kind === 'epson' ? <Check id="pdDry" label="Only build the job, don’t print (to test)" on={dry} onChange={setDry} /> : null}
     {how === 'record' ? <Mut>{can ? 'Writes the full recipe into History, for a print made elsewhere. ' : `${printer.name} has no connection${printer.demo ? ', because it is a demo printer' : ''}. `}Uses a sheet from the box{can ? '' : ' and numbers the edition'}.</Mut> : null}
   </>;
-  return { how, fields, make, dry: how === 'print' && dry, verb: how === 'file' ? 'Save…' : how === 'record' ? 'Record' : dry ? 'Build' : 'Print' };
+  return { how, fields, make, copies: how === 'print' && printer.route.kind === 'cups' ? copies : 1, dry: how === 'print' && dry, verb: how === 'file' ? 'Save…' : how === 'record' ? 'Record' : dry ? 'Build' : 'Print' };
 }
 
 export function PrintDialog({ ids }: { ids: string[] }) {
@@ -48,7 +49,7 @@ export function PrintDialog({ ids }: { ids: string[] }) {
     {can ? <>
       <Check id="pdEd" label="Number as a limited edition" on={ed} onChange={setEd} />
       <Row label="Edition size" id="pdOf"><input id="pdOf" type="number" min={1} max={999} value={of} disabled={!ed} style={{ maxWidth: 100 }} onChange={e => setOf(e.target.value)} /></Row>
-      {ed && !many ? <Mut>{all[0].photos.map(i => { const e = nextEdition(state.editions[i], i, size); return `${cx.photos[i].name}: ${e ? `${e.n} of ${e.of}` : 'sold out'}`; }).join(' · ')}</Mut> : null}
+      {ed && !many ? <Mut>{[...printsOf(layoutOf(cx, sh).items.map(i => i.id), t.copies)].map(([i, count]) => { const e = nextEditions(state.editions[i], i, size, count); return `${cx.photos[i].name}: ${e ? `${e.map(x => x.n).join(', ')} of ${e[0].of}` : nextEdition(state.editions[i], i, size) ? `not enough numbers left for ${count} prints` : 'sold out'}`; }).join(' · ')}</Mut> : null}
     </> : null}
     {t.how === 'print' && !t.dry ? <Mut>Printing starts as soon as you press Print. The exact recipe is kept in History.</Mut> : null}
   </Frame>;

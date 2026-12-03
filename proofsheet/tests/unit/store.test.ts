@@ -1,15 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import { newSheet } from '@shared/catalog';
+import { COLOR_DEFAULT, newSheet } from '@shared/catalog';
+import { checkSheet } from '@shared/checks';
 import { toCsv } from '@shared/csv';
 import type { HistoryRecord } from '@shared/types';
 import { makeStore, toSaved } from '../../src/renderer/store';
 import { demoWorkspace, emptyWorkspace, readWorkspace } from '../../src/renderer/store/saved';
-import { changesSince, selectHistoryRows, selectSheet } from '../../src/renderer/store/selectors';
-import { adjustmentsActions, catalogActions, lotsActions, nextEdition, photosActions, printRecorded, statusChanged, stripActions, workspaceLoaded } from '../../src/renderer/store/slices/data';
+import { changesSince, selectCtx, selectHistoryRows, selectProfile, selectSheet } from '../../src/renderer/store/selectors';
+import { adjustmentsActions, catalogActions, lotsActions, nextEdition, nextEditions, photosActions, printRecorded, statusChanged, stripActions, workspaceLoaded } from '../../src/renderer/store/slices/data';
 import { nextRecordId } from '../../src/renderer/store/slices/history';
 import { presetsActions } from '../../src/renderer/store/slices/presets';
 import { sheetsActions } from '../../src/renderer/store/slices/sheets';
 import { uiActions } from '../../src/renderer/store/slices/ui';
+import { printsOf, reprintExactly } from '../../src/renderer/store/thunks/sheets';
+
+/** The color worker exists only in the app. These tests don't need it. */
+vi.hoisted(() => { (globalThis as { Worker?: unknown }).Worker ??= class { postMessage() {} addEventListener() {} }; });
 
 const demo = () => { const s = makeStore(null); s.dispatch(workspaceLoaded(demoWorkspace(1.75e12))); s.dispatch(uiActions.loaded({ workspace: 'demo', saved: null })); return s; };
 const rec = (o: Partial<HistoryRecord> = {}): HistoryRecord => ({ id: 'PS-0013', kind: 'print', t: 1, printer: 'p900', printerName: 'P', status: 'kept', reason: '', notes: '', sheet: newSheet({ paper: 'rag', media: '13x19', source: 'fine' }), paperName: 'Rag', imgs: [{ id: 'dusk', name: 'Dusk ridge', adj: [] }], lot: '7B1124', preset: null, edition: null, profile: '', profileId: null, job: { route: 'record', state: 'done', message: '', copies: 1 }, thumb: '', ...o });
@@ -36,6 +41,16 @@ describe('counting', () => {
     expect([r.status, r.reason, r.edition, r.notes]).toEqual(['rejected', 'Head strike', null, 'Edition number 1 released.']);
     expect(nextEdition(s.getState().editions.salt, 'salt', 9)).toEqual(one);
   });
+  it('a print from the box before does not count for a new box', () => {
+    const s = demo(), old = s.getState().lots.rag; s.dispatch(lotsActions.opened({ paper: 'rag', lot: { lot: 'NEW', left: 25, unit: 'sheets' } }));
+    s.dispatch(printRecorded({ record: rec({ lot: old.lot }), sheetsUsed: 1 })); expect(s.getState().lots.rag.left).toBe(25);
+  });
+  it('edition numbers for several prints: lowest free ones, never one that is under way, never too many', () => {
+    const E = { of: 6, used: [1, 4], released: [2] }, n = (count: number, taken: number[] = []) => nextEditions(E, 'a', 9, count, taken)?.map(e => e.n) ?? null;
+    expect(n(2)).toEqual([2, 3]); expect(n(2, [2])).toEqual([3, 5]); expect(n(4)).toEqual([2, 3, 5, 6]); expect(n(5)).toBeNull(); expect(n(4, [6])).toBeNull();
+    expect(nextEditions(undefined, 'a', 2, 2)).toEqual([{ img: 'a', n: 1, of: 2 }, { img: 'a', n: 2, of: 2 }]); expect(nextEditions(undefined, 'a', 2, 3)).toBeNull();
+  });
+  it('a photo that is twice on a sheet makes two prints per copy', () => { expect([...printsOf(['a', 'b', 'a'], 3)]).toEqual([['a', 6], ['b', 3]]); });
   it('record numbers go on counting', () => { const s = demo(); expect(nextRecordId(s.getState().history, 'print')).toBe('PS-0013'); s.dispatch(printRecorded({ record: rec(), sheetsUsed: 1 })); expect(nextRecordId(s.getState().history, 'print')).toBe('PS-0014'); s.dispatch(printRecorded({ record: rec(), sheetsUsed: 1 })); expect(s.getState().history.records.filter(x => x.id === 'PS-0013')).toHaveLength(1); });
 });
 
@@ -75,6 +90,23 @@ describe('rules across slices', () => {
     const old = s.getState().history.records.find(r => r.id === 'PS-0007')!;
     expect(changesSince(s.getState(), old).map(x => x.text).join('\n')).toMatch(/Paper is now lot 7B1124; this print used 7A0913/);
   });
+});
+
+describe('exact reprints', () => {
+  const print = (o: Partial<HistoryRecord> = {}) => rec({ profileId: 'old', profile: 'Old Profile', sheet: newSheet({ paper: 'rag', media: '13x19', source: 'fine', color: { ...COLOR_DEFAULT, mode: 'app' } }), ...o });
+  it('keep their profile, but only for that paper in that printer, and until they are unlocked', () => {
+    const s = demo(), now = () => selectProfile(s.getState(), selectSheet(s.getState())); s.dispatch(reprintExactly(print()));
+    expect(now()).toMatchObject({ fileId: 'old', description: 'Old Profile' });
+    s.dispatch(catalogActions.printerChosen('p700')); expect(now()?.fileId).not.toBe('old'); s.dispatch(catalogActions.printerChosen('p900')); expect(now()?.fileId).toBe('old');
+    s.dispatch(sheetsActions.paperChanged({ paper: 'luster' })); expect(now()?.fileId).not.toBe('old'); s.dispatch(sheetsActions.paperChanged({ paper: 'rag' })); expect(now()?.fileId).toBe('old');
+    const w = toSaved(s.getState()); expect(readWorkspace(JSON.stringify(w), 'demo').sheets.list.at(-1)!.lock!.profile!.fileId).toBe('old');
+    s.dispatch(sheetsActions.unlocked()); expect(now()?.fileId).not.toBe('old');
+  });
+  it('are checked with their own profile', () => {
+    const s = demo(); s.dispatch(catalogActions.profileSet({ paper: 'rag', printer: 'p900', profile: null })); const text = () => checkSheet(selectCtx(s.getState()), selectSheet(s.getState()), {}).map(c => c.text).join();
+    s.dispatch(reprintExactly(print())); expect(text()).not.toContain('No '); s.dispatch(sheetsActions.unlocked()); expect(text()).toMatch(/No .* profile for/);
+  });
+  it('without a recorded profile use the paper’s own', () => { const s = demo(); s.dispatch(reprintExactly(print({ profileId: null }))); expect(selectSheet(s.getState()).lock).not.toHaveProperty('profile'); });
 });
 
 describe('saving', () => {

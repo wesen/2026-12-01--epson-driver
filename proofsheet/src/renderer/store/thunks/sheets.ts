@@ -1,7 +1,7 @@
 /** Presets, arrange, and reprints. */
 import { grid, newId, newSheet, stripDefaults } from '@shared/catalog';
-import type { Group, HistoryRecord, Preset, PresetData, Sheet } from '@shared/types';
-import { arrangeActions, catalogActions, nextEdition, stripActions } from '../slices/data';
+import type { EditionNumber, Group, HistoryRecord, Lock, Preset, PresetData, Sheet } from '@shared/types';
+import { arrangeActions, catalogActions, nextEditions, stripActions } from '../slices/data';
 import { presetsActions } from '../slices/presets';
 import { sheetsActions } from '../slices/sheets';
 import { uiActions } from '../slices/ui';
@@ -60,9 +60,16 @@ export const sheetPaper = (paper: string): Thunk => (d, get) => {
 };
 
 // ---- from history ------------------------------------------------------------------------------------------
-export const reprintExactly = (r: HistoryRecord): Thunk => d => {
+/** The profile that a print was made with. Its file stays in the library when the paper gets another one. */
+function keptProfile(s: RootState, r: HistoryRecord): Lock['profile'] {
+  if (!r.profileId) return undefined;
+  const same = Object.values(s.catalog.papers[r.sheet.paper]?.profiles ?? {}).find(p => p.fileId === r.profileId);
+  return { paper: r.sheet.paper, printer: r.printer, fileId: r.profileId, description: same?.description ?? r.profile, ...(same?.standIn ? { standIn: same.standIn } : {}) };
+}
+export const reprintExactly = (r: HistoryRecord): Thunk => (d, get) => {
+  const profile = keptProfile(get(), r);
   d(catalogActions.printerChosen(r.printer));
-  d(sheetsActions.added([{ ...copy(r.sheet), id: newId('sh'), lock: { from: r.id, adj: Object.fromEntries(r.imgs.map(i => [i.id, copy(i.adj)])) } }]));
+  d(sheetsActions.added([{ ...copy(r.sheet), id: newId('sh'), lock: { from: r.id, adj: Object.fromEntries(r.imgs.map(i => [i.id, copy(i.adj)])), ...(profile ? { profile } : {}) } }]));
   d(uiActions.cellSelected(0)); d(uiActions.moduleOpened('print')); d(toast(`Sheet added with the exact recipe of ${r.id}`));
 };
 export const reprintToday = (r: HistoryRecord): Thunk => d => {
@@ -75,7 +82,16 @@ export const openStrip = (r: HistoryRecord): Thunk => (d, get) => {
 };
 export const toStrip = (photo: string | null): Thunk => d => { if (photo) d(stripActions.photoChosen(photo)); d(uiActions.moduleOpened('test-strip')); };
 
-/** Edition numbers for the photos of a sheet. Throws when an edition is sold out. */
-export function editionNumbers(s: RootState, ids: string[], of: number) {
-  return ids.map(id => { const e = nextEdition(s.editions[id], id, of); if (!e) throw new Error(`The edition of ${s.photos.byId[id].name} is complete (${s.editions[id].of} of ${s.editions[id].of}).`); return e; });
+/** How many prints of each photo a sheet makes. ids: the photo of each picture on it. */
+export function printsOf(ids: string[], copies: number): Map<string, number> {
+  const m = new Map<string, number>(); for (const id of ids) m.set(id, (m.get(id) ?? 0) + copies);
+  return m;
+}
+/** A number for every print. Throws when an edition has not enough left. taken: numbers of prints that are still under way. */
+export function editionNumbers(s: RootState, prints: Map<string, number>, of: number, taken: EditionNumber[]): EditionNumber[] {
+  return [...prints].flatMap(([id, count]) => {
+    const E = s.editions[id], mine = taken.filter(e => e.img === id).map(e => e.n), got = nextEditions(E, id, of, count, mine); if (got) return got;
+    const size = E?.of ?? of, name = s.photos.byId[id].name; let left = 0; while (nextEditions(E, id, of, left + 1, mine)) left++;
+    throw new Error(left ? `Only ${left} number${left > 1 ? 's are' : ' is'} left in the edition of ${name} (${size}), but this makes ${count} prints.` : `The edition of ${name} is complete (${size} of ${size}).`);
+  });
 }

@@ -143,7 +143,7 @@ function ColorPanel() {
   return <Panel id="color" title="Color" extra={c.mode === 'app' ? (c.intent === 'rel' ? 'Relative' : 'Perceptual') : c.mode === 'bw' ? 'Advanced B&W' : 'Driver'}>
     <Seg label="Handled by" value={c.mode} options={modes} onChange={v => act(sh$.colorChanged({ mode: v }))} />
     {c.mode === 'app' ? <>
-      <KV rows={[['Profile', profileName(prof) ?? 'None imported for this paper', prof ? '' : 'warn']]} />
+      <KV rows={[['Profile', prof ? profileName(prof) + (sheet.lock && prof === sheet.lock.profile ? ` (locked to ${sheet.lock.from})` : '') : 'None imported for this paper', prof ? '' : 'warn']]} />
       <Seg label="Intent" value={c.intent} options={[['rel', 'Relative'], ['per', 'Perceptual']] as [Intent, string][]} onChange={v => act(sh$.colorChanged({ intent: v }))} />
       <Mut>{c.intent === 'rel' ? 'Printable colors stay exact; the few the paper can’t reach are clipped.' : 'Everything shifts slightly so vivid areas keep their detail.'}</Mut>
       <Check id="cBpc" label="Black point compensation" on={c.bpc} onChange={v => act(sh$.colorChanged({ bpc: v }))} />

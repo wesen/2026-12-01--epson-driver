@@ -19,7 +19,7 @@ import { uiActions } from '../slices/ui';
 import { photoNames, profileText, selectCtx, selectPrinter, selectProfile, selectSheet, selectStripSheet } from '../selectors';
 import type { RootState, Thunk } from '../index';
 import { problem, toast } from './app';
-import { editionNumbers } from './sheets';
+import { editionNumbers, printsOf } from './sheets';
 
 export type Target = { kind: 'print'; copies: number; dryRun: boolean } | { kind: 'file'; path: string; format: 'tiff' | 'pdf' } | { kind: 'record' };
 const BAND = 256, MAX_PAGE = 40000;
@@ -101,15 +101,18 @@ export function lastTime(s: RootState, sh: Sheet): number | null {
   return s.history.records.find(r => r.job.seconds && r.job.state === 'done' && r.job.copies === 1 && r.printer === s.catalog.printer && r.sheet.media === sh.media && r.sheet.paper === sh.paper && r.sheet.out.quality === sh.out.quality && bw(r.sheet) === bw(sh))?.job.seconds ?? null;
 }
 
-/** Do it, and write it down. A failed job leaves no record. A saved file is not a print, so it isn't recorded either. */
-async function output(d: Parameters<Thunk>[0], get: () => RootState, sh: Sheet, page: Page, target: Target, title: string, kind: 'print' | 'strip', more: () => Partial<HistoryRecord>): Promise<HistoryRecord | null> {
-  let job: JobInfo = { route: routeName(get(), target), state: 'done', message: 'Recorded only. Proofsheet did not print it.', copies: target.kind === 'print' ? target.copies : 1 };
+/**
+ * Do it, and write it down. A failed job leaves no record. A saved file is not a print, so it isn't recorded either.
+ * s: everything as it was at the start. The user may change it while the job runs, but the record says what was printed.
+ */
+async function output(d: Parameters<Thunk>[0], get: () => RootState, s: RootState, sh: Sheet, page: Page, target: Target, title: string, kind: 'print' | 'strip', more: () => Partial<HistoryRecord>): Promise<HistoryRecord | null> {
+  let job: JobInfo = { route: routeName(s, target), state: 'done', message: 'Recorded only. Proofsheet did not print it.', copies: target.kind === 'print' ? target.copies : 1 };
   if (target.kind !== 'record') {
-    const id = nanoid(), from = Date.now(), route = get().catalog.printers[get().catalog.printer].route.kind;
-    d(jobsActions.started({ id, title, from, to: target.kind === 'file' ? 'file' : target.dryRun ? 'test' : route === 'cups' ? 'queue' : 'printer', last: target.kind === 'print' && !target.dryRun ? lastTime(get(), sh) : null }));
+    const id = nanoid(), from = Date.now(), route = s.catalog.printers[s.catalog.printer].route.kind;
+    d(jobsActions.started({ id, title, from, to: target.kind === 'file' ? 'file' : target.dryRun ? 'test' : route === 'cups' ? 'queue' : 'printer', last: target.kind === 'print' && !target.dryRun ? lastTime(s, sh) : null }));
     let last = 0;
     try {
-      const r = await renderPage(get(), sh, page, target, title, (part, sending) => { if (sending || part - last > 0.02) { last = part; d(jobsActions.progressed({ id, part, phase: sending ? 'sending' : undefined })); } }, p => d(jobsActions.reported({ id, progress: p, at: Date.now() })));
+      const r = await renderPage(s, sh, page, target, title, (part, sending) => { if (sending || part - last > 0.02) { last = part; d(jobsActions.progressed({ id, part, phase: sending ? 'sending' : undefined })); } }, p => d(jobsActions.reported({ id, progress: p, at: Date.now() })));
       const until = Date.now();
       d(jobsActions.ended({ id, phase: r.state, message: r.message, details: r.details, until }));
       if (r.state === 'failed' || target.kind === 'file' || (target.kind === 'print' && target.dryRun)) { d(toast(r.message, true)); return null; }
@@ -118,12 +121,16 @@ async function output(d: Parameters<Thunk>[0], get: () => RootState, sh: Sheet, 
       d(jobsActions.ended({ id, phase: 'failed', message: (e as Error).message, details: '', until: Date.now() })); d(problem(e)); return null;
     }
   }
-  const s = get(), record = makeRecord(s, sh, page, { id: nextRecordId(s.history, kind), kind, thumb: await pageThumb(page), job, ...more() });
+  // The number is taken last, right before the record is kept. Another job may have ended meanwhile.
+  const thumb = await pageThumb(page), record = makeRecord(s, sh, page, { id: nextRecordId(get().history, kind), kind, thumb, job, ...more() });
   if (job.state === 'unclear') record.notes = `Not sure it printed: ${job.message}`;
   d(printRecorded({ record, sheetsUsed: job.copies }));
   d(uiActions.recordSelected(record.id));
   return record;
 }
+
+/** Edition numbers of prints that are still under way. */
+let taken: EditionNumber[] = [];
 
 export const printSheets = (ids: string[], target: Target, edition: { of: number } | null): Thunk<Promise<void>> => async (d, get) => {
   d(uiActions.dialogClosed());
@@ -133,9 +140,10 @@ export const printSheets = (ids: string[], target: Target, edition: { of: number
     const cx = selectCtx(s), checks = checkSheet(cx, sh, s.lots), name = `Sheet ${s.sheets.list.indexOf(sh) + 1}`;
     if (target.kind !== 'record' && target.kind !== 'file' && hasErrors(checks)) { d(toast(`${name}: ${checks.find(c => c.level === 'err')!.text}`, true)); break; }
     const page = sheetPage(cx, sh, s.adjustments); if (!page.items.length) { d(toast(`${name} has no photos`)); continue; }
-    let numbers: EditionNumber[] | null = null;
-    if (edition) try { numbers = editionNumbers(s, [...new Set(page.items.map(i => i.photo))], edition.of); } catch (e) { d(problem(e)); break; }
-    const r = await output(d, get, sh, page, target, `Proofsheet ${name}`, 'print', () => ({ edition: numbers }));
+    let numbers: EditionNumber[] | null = null, r: HistoryRecord | null;
+    if (edition) try { numbers = editionNumbers(s, printsOf(page.items.map(i => i.photo), target.kind === 'print' ? target.copies : 1), edition.of, taken); } catch (e) { d(problem(e)); break; }
+    const mine = numbers ?? []; taken = [...taken, ...mine];
+    try { r = await output(d, get, s, sh, page, target, `Proofsheet ${name}`, 'print', () => ({ edition: numbers })); } finally { taken = taken.filter(e => !mine.includes(e)); }
     if (r) { done.push(r); if (r.job.state === 'unclear') break; } else if (target.kind === 'print') break;
   }
   if (done.length === 1) { const r = done[0]; d(toast(r.job.state === 'unclear' ? `${r.id}: ${r.job.message}` : `${r.id} recorded${r.edition ? ' · edition ' + r.edition.map(e => e.n + '/' + e.of).join(', ') : ''}`, r.job.state === 'unclear')); }
@@ -158,7 +166,7 @@ export const printStrip = (target: Target): Thunk<Promise<void>> => async (d, ge
   d(uiActions.dialogClosed());
   const s = get(), page = selectStripPage(s), T = s.strip; if (!page || !T.img) return;
   const sh = stripSheet(s), own = structuredClone(s.adjustments[T.img] ?? []), name = s.photos.byId[T.img].name;
-  const r = await output(d, get, sh, page, target, `Proofsheet strip ${name}`, 'strip', () => ({
+  const r = await output(d, get, s, sh, page, target, `Proofsheet strip ${name}`, 'strip', () => ({
     status: 'test', imgs: [{ id: T.img!, name, adj: own }],
     strip: { op: OPS[T.a.op as Op].name + (T.b.op !== 'none' ? ' × ' + OPS[T.b.op].name : ''), step: T.a.step, count: patches(T).list.length, region: T.region === 'detail' ? 'detail' : 'whole photo', pick: null, setup: structuredClone(T) }
   }));

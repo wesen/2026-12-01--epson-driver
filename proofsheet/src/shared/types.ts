@@ -80,7 +80,10 @@ export interface BwSettings {
 export interface ColorSettings { mode: ColorMode; intent: Intent; bpc: boolean; bw: BwSettings }
 export interface OutputSettings { quality: 'high' | 'max'; ppi: 360 | 720; sharpen: 'off' | 'low' | 'standard' | 'high' }
 
-export interface Lock { from: string; adj: Record<string, Adjustment[]> }
+/** What a sheet needs to know about its ICC profile. */
+export type SheetProfile = Pick<PaperProfile, 'fileId' | 'description' | 'standIn'>;
+/** An exact reprint. profile: the one the print was made with, for that paper in that printer. */
+export interface Lock { from: string; adj: Record<string, Adjustment[]>; profile?: SheetProfile & { paper: string; printer: string } }
 export interface Sheet {
   id: string; paper: string; media: string; source: string; orient: 'portrait' | 'landscape'; borderless: boolean; rollLen: Um;
   layout: Layout; cells: (string | null)[]; preset: { id: string; v: number } | null; dirty: boolean; lock: Lock | null;
