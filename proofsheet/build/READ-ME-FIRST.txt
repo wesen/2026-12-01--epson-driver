@@ -1,0 +1,14 @@
+Proofsheet: how to install it
+=============================
+
+1. Drag Proofsheet onto "Applications".
+2. Open Proofsheet from the Applications folder. macOS says that it can't check the app.
+   That is expected, because the app is not registered with Apple. Press "Done".
+3. Open System Settings, then Privacy & Security. Scroll down to "Proofsheet was blocked".
+   Press "Open Anyway" and confirm. This is needed only once.
+4. When macOS asks if Proofsheet may find devices on your local network, press "Allow".
+   Otherwise it can't find the printer.
+5. In Proofsheet, press "Find the printer" on the right side.
+
+Proofsheet prints directly on the Epson ET-8550. Other printers work through the Mac's own
+printer list: Settings (the gear), Printers, New printer, "System print queue".

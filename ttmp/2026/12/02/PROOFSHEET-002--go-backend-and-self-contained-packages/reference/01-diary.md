@@ -241,3 +241,71 @@ A test that finds "almost equal" should be replaced by one where "equal" is the 
 ### Technical details
 
 - Tests search on a fake network (`PROOFSHEET_MDNS`), so that they can't find the real printer.
+
+## Step 4: A DMG that works on its own
+
+There is a DMG for Macs with an Apple chip. The app from it printed to a fake printer with nothing
+else installed. An Intel Mac version and the Linux packages still need downloads.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** Phase 5 of the design.
+
+**Inferred user intent:** Send one file to a person who is not technical.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+- `electron-builder.yml`, `scripts/build-backend.sh`, `scripts/make-dmg.sh`, an icon, a "Read me first"
+  text inside the DMG, `README.md`, `tests/e2e/packaged.spec.ts`.
+- Built with download addresses pointed at nothing, so that nothing could be downloaded by accident.
+
+### Why
+
+`hdiutil` makes the DMG, because electron-builder may download a tool for that.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| DMG for Apple chips | 125 MB |
+| `codesign --verify --deep --strict` | Valid (ad hoc) |
+| App copied out of the DMG; empty home, `PATH` of a fresh Mac, no Docker, Python or repository in reach: find printer, print color and B&W to the fake printer | Passes |
+| Private paths in the app | None |
+| Go tests in a Linux container, ARM | All pass |
+| Go program starts on Linux, ARM and Intel | Yes |
+
+### What didn't work
+
+- `spctl -a` says **rejected**. Expected: there is no Apple certificate. A person has to press "Open
+  Anyway" once.
+- `grep -c` printed nothing for the private paths. I counted with Python instead.
+
+### What I learned
+
+- Electron 45 needs macOS 13 or newer.
+- Only Electron for Apple chips is on this Mac.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- **Not tested:** a DMG that was really downloaded on another Mac (the macOS warning and the local
+  network question), and the app window on Linux.
+
+### What should be done in the future
+
+- Download Electron for Intel Macs and for Linux, if the user agrees. Then build and test those.
+
+### Code review instructions
+
+`npm run dist:mac`, then `PROOFSHEET_APP=…/Contents/MacOS/Proofsheet npx playwright test packaged`
+
+### Technical details
+
+- The Go program is in `Contents/Resources/bin`. Its path inside the app: `process.resourcesPath`.

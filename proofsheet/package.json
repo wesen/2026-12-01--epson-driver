@@ -15,8 +15,8 @@
     "test": "vitest run && cd backend && go test ./...",
     "e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build",
-    "dist:mac": "npm run build && electron-builder --mac",
-    "dist:linux": "npm run build && electron-builder --linux"
+    "dist:mac": "scripts/make-dmg.sh",
+    "dist:linux": "scripts/build-backend.sh linux-x64 && electron-vite build && electron-builder --linux --x64 --publish never"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

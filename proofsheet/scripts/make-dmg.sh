@@ -1,0 +1,21 @@
+#!/bin/sh
+# Make the Mac app and its DMG.   scripts/make-dmg.sh [arm64|x64]
+set -eu
+cd "$(dirname "$0")/.."
+arch=${1:-$(uname -m | sed 's/x86_64/x64/')}
+version=$(node -p "require('./package.json').version")
+scripts/build-backend.sh "mac-$arch"
+npx electron-vite build
+# The Electron that npm installed is used if it is for this kind of Mac. Otherwise electron-builder downloads it.
+dist=''
+[ "$arch" = "$(uname -m | sed 's/x86_64/x64/')" ] && dist='-c.electronDist=node_modules/electron/dist'
+npx electron-builder --mac dir "--$arch" $dist --publish never
+app=release/mac/Proofsheet.app
+[ "$arch" = arm64 ] && app=release/mac-arm64/Proofsheet.app
+codesign --verify --deep --strict "$app"
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+cp -R "$app" "$work/"; ln -s /Applications "$work/Applications"; cp build/READ-ME-FIRST.txt "$work/Read me first.txt"
+out="release/Proofsheet-$version-mac-$arch.dmg"
+rm -f "$out"
+hdiutil create -quiet -volname "Proofsheet $version" -srcfolder "$work" -format UDZO "$out"
+ls -lh "$out"
