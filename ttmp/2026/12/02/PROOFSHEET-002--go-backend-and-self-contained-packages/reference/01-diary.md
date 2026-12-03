@@ -2029,3 +2029,77 @@ Nothing.
 ### Technical details
 
 - Issuer: Developer ID Certification Authority, G2. An expired certificate for another tool is also on this Mac.
+
+## Step 28: The five secrets are on GitHub
+
+The user made the key for Apple's check and stored all five secrets. Their names match the workflow. Signing with
+them has not run yet, because only a version tag gets them.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "my keychain access is indeed empty for the most part it seems?"
+
+**User prompt (verbatim):** "I don't see Team Keys"
+
+**User prompt (verbatim):** "ok it's ~/Downloads/*p8"
+
+**User prompt (verbatim, Key ID left out):** "~/Downloads/AuthKey_[…].p8"
+
+**User prompt (verbatim):** "ok push"
+
+**Assistant interpretation:** Help with the last steps at Apple and GitHub, then push the branch.
+
+**Inferred user intent:** Have the signing ready for the first release.
+
+**Commit (code):** none. No code changed in this step.
+
+### What I did
+
+- Counted the entries of the login keychain, without reading passwords.
+- Looked up why "Team Keys" was missing: the account had no API access yet. The user asked Apple for it.
+- Found the key file by its name, and moved it to `~/apple-keys`. Did not open it or the certificate.
+- Compared the names of the secrets with the workflow.
+
+### Why
+
+The user stores keys and passwords. I do not handle their contents.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Login keychain | 241 passwords and similar entries, 228 certificates |
+| Its size before and after the cleanup of Step 26 | the same |
+| Names of the secrets | five, the same as in the workflow |
+| Key ID or private key text in the commits to push | not found |
+
+### What didn't work
+
+- My first two searches missed the key file. The Downloads folder is a link into Dropbox, and they did not follow it.
+
+### What I learned
+
+- Files in Downloads go to Dropbox. The key was there for a few minutes.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- Only the names of the secrets are checked. Their values show at the first tag.
+- I did not see the keychain search list before my test in Step 26.
+
+### What should be done in the future
+
+- Merge, set the first tag, and look at signing, Apple's check and the download links.
+
+### Code review instructions
+
+- `gh secret list`
+
+### Technical details
+
+- The Key ID is left out of this diary, because the repository is public.
