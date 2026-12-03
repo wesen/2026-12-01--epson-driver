@@ -13,7 +13,7 @@ const noProfiles = mkdtempSync(join(tmpdir(), 'ps-noicc-'));
 
 /** Start the built app with its own data folder. */
 export async function start(data = mkdtempSync(join(tmpdir(), 'ps-e2e-')), env: Record<string, string> = {}): Promise<Running> {
-  const app = await _electron.launch({ args: [root, ...(process.env.CI || process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env as Record<string, string>, PATH: fakeBin + delimiter + process.env.PATH, PROOFSHEET_PROFILES: noProfiles, PROOFSHEET_DATA: data, ...env } });
+  const app = await _electron.launch({ args: [root, ...(process.env.CI || process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env as Record<string, string>, PATH: fakeBin + delimiter + process.env.PATH, PROOFSHEET_PROFILES: noProfiles, PROOFSHEET_QUIET: '1', PROOFSHEET_DATA: data, ...env } });
   const page = await app.firstWindow(), errors: string[] = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));

@@ -122,7 +122,10 @@ function createWindow() {
     width: 1440, height: 900, minWidth: 420, minHeight: 480, backgroundColor: '#121212', title: 'Proofsheet', show: false,
     webPreferences: { preload: join(here, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
   });
-  win.once('ready-to-show', () => win?.show());
+  // For tests: stay in the background, and let the real mouse pass through.
+  const quiet = process.env.PROOFSHEET_QUIET === '1';
+  if (quiet) { app.setActivationPolicy?.('accessory'); win.setIgnoreMouseEvents(true); }
+  win.once('ready-to-show', () => (quiet ? win?.showInactive() : win?.show()));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   let saved = false;

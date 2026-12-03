@@ -8,6 +8,6 @@
 - [x] Phase 4: ICC code checked against LittleCMS <!-- t:onk3 -->
 - [x] Phase 5: the four screens and dialogs <!-- t:pr1p -->
 - [x] Phase 6: paper editor with ICC import, soft proof, gamut warning <!-- t:fo35 -->
-- [ ] Phase 7: rendering and the print routes <!-- t:gaz8 -->
-- [ ] Phase 8: extras from the concept screens <!-- t:t86k -->
+- [x] Phase 7: rendering and the print routes <!-- t:gaz8 -->
+- [x] Phase 8: extras from the concept screens <!-- t:t86k -->
 - [ ] Phase 9: macOS and Linux packages <!-- t:6obt -->

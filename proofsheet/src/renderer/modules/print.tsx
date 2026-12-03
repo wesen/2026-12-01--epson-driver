@@ -42,6 +42,7 @@ export function PrintLeft() {
         <Btn onClick={() => act(sh$.addedEmpty())}>+ Sheet</Btn>
         <Btn onClick={() => { act(sh$.duplicated()); act(toast('Sheet duplicated')); }}>Duplicate</Btn>
         <Btn disabled={sheets.list.length < 2} onClick={() => act(sh$.removed())}>Remove</Btn>
+        <Btn id="printAll" disabled={sheets.list.length < 2} onClick={() => act(ui$.dialogOpened({ kind: 'print', sheets: sheets.list.map(s => s.id) }))}>Print all…</Btn>
       </div>
     </Panel>
   </>;

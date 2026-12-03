@@ -641,3 +641,83 @@ a temporary data folder and a fake `lp`, so nothing could be printed.
 ### Technical details
 
 - Default sizes of all papers are the five sizes of the direct route. They can be changed.
+
+## Step 9: Photo types, very big pages, and a test that failed once
+
+Ten kinds of photo files print in the right colors and the right way up. A 13 × 19 inch page at
+720 ppi takes about 6 seconds. One older test failed once. We do not know why for sure.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1. Later: "maybe its just because i interfered with the
+computer at some point?"
+
+**Assistant interpretation:** Check the remaining risky parts, and find out whether the failed test
+shows a real fault.
+
+**Inferred user intent:** No surprises on paper. Tests that can be trusted.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+- `formats.spec.ts`: ten photo files, and one very big page.
+- `extras.spec.ts`: print all sheets, menus, nozzle check, cleaning, and what the page may not do.
+  The nozzle check and the cleaning used **fake** programs. Nothing reached the printer.
+- New button "Print all…" below the queue.
+- Test windows now stay in the background and ignore the real mouse (`PROOFSHEET_QUIET`).
+
+### Why
+
+Photos come in many forms. A wrong one costs ink and paper.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| JPEG, turned JPEG, WebP, PNG with transparency, gray PNG, 3 kinds of TIFF, 2 Adobe RGB files | Within 2 of 255 |
+| 13 × 19 in at 720 ppi (9360 × 13680 pixels), sharpening high | 5.9 to 6.4 s |
+| Steps between rows at band edges | At most 1 of 255 |
+| All tests after the change | 26 passed, 5 skipped (they need Docker) |
+
+### What didn't work
+
+1. `output.spec.ts` (ET-8550 route) failed once: `page.waitForFunction: Timeout 30000ms exceeded`.
+
+| Try | Result |
+|---|---|
+| Same steps, 60 times, 4 at once | 60 passed |
+| Same steps, 60 times, 8 at once, computer overloaded | 60 passed |
+
+   So a busy computer is not the cause. The user's idea fits best: the test drags a photo with a
+   simulated mouse, and the test windows also accepted the real mouse. **This is not proven.**
+
+2. My first seam test failed (steps of −2 and +3). It looked at the whole page. The big steps are
+   not at band edges, where the largest step is 1. The test now compares edges with the rest. I did
+   not look for the cause of the steps elsewhere. JPEG and strong sharpening are likely.
+
+3. My "reset demo data" test waited for a "Done" button. The app had already closed the dialog.
+
+### What I learned
+
+Test windows should never take the focus or the mouse of the person at the computer.
+
+### What was tricky to build
+
+A 16-bit big-endian TIFF had to be written by hand for the test.
+
+### What warrants a second pair of eyes
+
+- The changed seam test, because I changed it after it failed.
+
+### What should be done in the future
+
+- If `output.spec.ts` fails again, the cause is not the mouse. Look at drag and drop first.
+
+### Code review instructions
+
+`npm run build && npx playwright test formats extras`
+
+### Technical details
+
+- Pages are made in bands of 256 rows (`BAND` in `store/thunks/print.ts`).
