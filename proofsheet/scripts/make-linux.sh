@@ -13,5 +13,7 @@ app=release/linux-unpacked
 name="Proofsheet-$version-linux-$arch"
 rm -rf "release/$name" "release/$name.tar.gz"
 mv "$app" "release/$name"
-COPYFILE_DISABLE=1 tar --no-xattrs --uid 0 --gid 0 --uname root --gname root -C release -czf "release/$name.tar.gz" "$name"
+owner='--uid 0 --gid 0 --uname root --gname root'                                   # tar on a Mac
+tar --version | grep -q GNU && owner='--owner=root:0 --group=root:0'                # tar on Linux
+COPYFILE_DISABLE=1 tar --no-xattrs $owner -C release -czf "release/$name.tar.gz" "$name"
 ls -lh "release/$name.tar.gz"

@@ -10,7 +10,7 @@ scripts/build-backend.sh "mac-$arch"
 npx electron-vite build
 # The Electron that npm installed is used if it is for this kind of Mac. Otherwise electron-builder downloads it.
 dist=''
-[ "$arch" = "$(uname -m | sed 's/x86_64/x64/')" ] && dist='-c.electronDist=node_modules/electron/dist'
+[ "$arch" = "$(uname -m | sed 's/x86_64/x64/')" ] && [ -d node_modules/electron/dist ] && dist='-c.electronDist=node_modules/electron/dist'
 [ -n "${ELECTRON_ZIPS:-}" ] && dist="-c.electronDist=$ELECTRON_ZIPS"      # a folder with electron-v<version>-darwin-<arch>.zip
 npx electron-builder --mac dir "--$arch" ${dist:+"$dist"} -c.directories.output="$release" --publish never
 app=$release/mac/Proofsheet.app
@@ -20,5 +20,10 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 cp -R "$app" "$work/"; ln -s /Applications "$work/Applications"; cp build/READ-ME-FIRST.txt "$work/Read me first.txt"
 out="$release/Proofsheet-$version-mac-$arch.dmg"
 rm -f "$out"
-hdiutil create -quiet -volname "Proofsheet $version" -srcfolder "$work" -format UDZO "$out"
+# macOS is sometimes still busy with the new files. Then try again.
+for try in 1 2 3 4; do
+  hdiutil create -quiet -volname "Proofsheet $version" -srcfolder "$work" -format UDZO "$out" && break
+  [ $try = 4 ] && exit 1
+  rm -f "$out"; sleep 5
+done
 ls -lh "$out"

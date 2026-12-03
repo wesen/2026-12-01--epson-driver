@@ -49,6 +49,18 @@ Needs Node 24 and Go 1.25.
 | `npm run dist:mac` | `release/Proofsheet-<version>-mac-<chip>.dmg` |
 | `npm run dist:linux` | `release/Proofsheet-<version>-linux-x64.tar.gz` |
 
+## Packages made by GitHub
+
+`.github/workflows/proofsheet.yml` runs the type check, the unit tests and the Go tests, makes the Mac and Linux
+packages, and tries each one with a pretend printer.
+
+| When | What happens with the packages |
+|---|---|
+| Pull request, or a change on `main` | They stay with the run for 30 days. Nothing is published |
+| Tag `v1.2.3` | They are published as release 1.2.3. The tag sets the version |
+
+To publish: `git tag v1.2.3 && git push origin v1.2.3`. If a test fails on one computer, nothing is published.
+
 ## Where things are
 
 | Folder | What |
