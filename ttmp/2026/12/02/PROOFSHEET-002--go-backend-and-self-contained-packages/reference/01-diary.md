@@ -1690,3 +1690,63 @@ Rehearsal with the tag `v9.8.7`, in a scratch copy:
 
 - `actionlint` is not installed. The file was read with `js-yaml` only, which does not know GitHub's rules.
 - Tags that match: `v[0-9]+.[0-9]+.[0-9]+`. Something like `v1.2.3-beta` does not publish.
+
+## Step 23: Correction to Step 22: 39 unit tests did not run, not 35
+
+Step 22 says "35 fewer unit tests". I had not counted. It is 39, and GitHub will skip them too.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 22
+
+**Assistant interpretation:** Count before answering.
+
+**Inferred user intent:** Same as Step 22.
+
+**Commit (code):** none. No code changed in this step.
+
+### What I did
+
+- Ran the unit tests in the copy and in the repository, and compared the results file by file.
+
+### Why
+
+The number in Step 22 was a guess, and so was the reason.
+
+### What worked
+
+| Tests | In the copy | In the repository | What they need |
+|---|---:|---:|---|
+| All that pass | 75 | 114 | |
+| `littlecms.test.ts` | 0 | 38 | Epson's ET-8550 color profiles and the repository's Python |
+| `icc-make.test.ts` | 11 | 12 | one test needs the repository's Python |
+
+### What didn't work
+
+- Vitest wrote its JSON result into a new folder `.vitest`. I removed it from the repository folder.
+
+### What I learned
+
+- All 39 compare our color code with LittleCMS. GitHub has neither the profiles nor that Python, so they only run here.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- Changes to the color code should still be tested on this Mac.
+
+### What should be done in the future
+
+- Nothing, unless the color tests should run on GitHub too.
+
+### Code review instructions
+
+- `npx vitest run` in `proofsheet/`, with and without `.venv`.
+
+### Technical details
+
+- The Python is found at `.venv/bin/python`, or through `PROOFSHEET_PYTHON`.
