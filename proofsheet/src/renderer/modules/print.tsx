@@ -49,14 +49,14 @@ export function PrintLeft() {
 }
 
 // ---- right ------------------------------------------------------------------------------------------------
-export function Inks({ printer }: { printer: string }) {
+export function Inks({ printer, find = false }: { printer: string; find?: boolean }) {
   const p = useApp(s => s.catalog.printers[printer]), read = useApp(s => s.devices.ink[printer]), act = useAct();
   const inks = p.demoInk ?? (read?.ok ? read.inks : null);
   return <>
     <Row label="Inks">{inks
       ? <div className="inks" role="img" aria-label={'Ink levels: ' + inks.map(i => `${i.name} ${i.level ?? 'unknown'}`).join(', ')}>{inks.map(i => <span key={i.name} title={`${i.name} ${i.level === null ? 'unknown' : i.level + '%'}`}><i style={{ height: `${i.level ?? 0}%`, background: i.color }} /></span>)}</div>
       : <span className="mut">{read?.ok === null ? 'Asking the printer…' : read && !read.ok ? read.message : 'Not read yet'}</span>}</Row>
-    {p.route.kind === 'epson' && !p.route.uri ? <div><Btn id="findPrinter" onClick={() => void act(findEt8550(printer))}>Find the printer…</Btn></div> : null}
+    {find && p.route.kind === 'epson' && !p.route.uri ? <div><Btn id="findPrinter" onClick={() => void act(findEt8550(printer))}>Find the printer…</Btn></div> : null}
     {p.demoInk ? null : <div><Btn disabled={p.route.kind === 'none' || read?.ok === null} onClick={() => void act(readInk(printer))}>Read ink levels</Btn>{read?.ok && read.state ? <span className="mut"> {read.state}</span> : null}</div>}
     {inks?.filter(i => i.level !== null && i.level < 20).map(i => <div key={i.name} className="warn">{i.name === 'Y' ? 'Yellow' : i.name} is at {i.level}%. A new cartridge mid-edition can shift color.</div>)}
   </>;
@@ -170,7 +170,7 @@ export function PrintRight() {
       {checks.length ? <div className="pb" style={{ background: '#20201c', borderBottom: '1px solid var(--ln)' }}><Msgs list={checks} /></div> : null}
       <Panel id="printer" title="Printer" extra={printer.name}>
         <Select id="pPrinter" label="Printer" value={printer.id} options={Object.values(state.catalog.printers).map(p => [p.id, p.name] as const)} onChange={v => act(catalogActions.printerChosen(v))} />
-        <Inks printer={printer.id} />
+        <Inks printer={printer.id} find />
       </Panel>
       <PaperPanel /><LayoutPanel /><PhotoPanel /><ColorPanel /><JobPanel />
     </div>
