@@ -14,18 +14,20 @@ export type Zoom = 'fit' | '100' | 'actual';
 export interface UiState {
   ready: boolean; workspace: WorkspaceName; module: Module; selImg: string | null; selCell: number; guides: boolean; proof: boolean; gamut: boolean; compare: boolean; zoom: Zoom;
   collapsed: Record<string, boolean>; drawer: boolean; dialog: Dialog | null; toasts: { id: number; text: string; long: boolean }[]; nextToast: number; selPreset: string | null;
-  histFilter: 'all' | 'kept' | 'rejected' | 'tests'; histQuery: string; histSel: string | null; pick: number; revealed: boolean;
+  histFilter: 'all' | 'kept' | 'rejected' | 'tests'; histQuery: string; histSel: string | null; pick: number; revealed: boolean; preview: boolean;
 }
 const initialState: UiState = {
   ready: false, workspace: 'main', module: 'print', selImg: null, selCell: 0, guides: false, proof: false, gamut: false, compare: false, zoom: 'fit',
-  collapsed: {}, drawer: false, dialog: null, toasts: [], nextToast: 1, selPreset: null, histFilter: 'all', histQuery: '', histSel: null, pick: -1, revealed: false
+  collapsed: {}, drawer: false, dialog: null, toasts: [], nextToast: 1, selPreset: null, histFilter: 'all', histQuery: '', histSel: null, pick: -1, revealed: false, preview: false
 };
 
 const ui = createSlice({
   name: 'ui', initialState,
   reducers: {
     loaded: (s, a: PayloadAction<{ workspace: WorkspaceName; saved: Partial<UiState> | null }>) => ({ ...initialState, toasts: s.toasts, nextToast: s.nextToast, ...a.payload.saved, dialog: null, drawer: false, pick: -1, revealed: false, ready: true, workspace: a.payload.workspace }),
-    moduleOpened: (s, a: PayloadAction<Module>) => { s.module = a.payload; s.drawer = false; },
+    moduleOpened: (s, a: PayloadAction<Module>) => { s.module = a.payload; s.drawer = false; s.preview = false; },
+    /** Only the page, without anything around it. */
+    previewToggled: (s, a: PayloadAction<boolean | undefined>) => { s.preview = (a.payload ?? !s.preview) && (s.module === 'print' || s.module === 'test-strip'); },
     photoSelected: (s, a: PayloadAction<string | null>) => { s.selImg = a.payload; },
     cellSelected: (s, a: PayloadAction<number>) => { s.selCell = a.payload; },
     viewToggled: (s, a: PayloadAction<{ key: 'guides' | 'proof' | 'gamut' | 'compare'; on: boolean }>) => { s[a.payload.key] = a.payload.on; },

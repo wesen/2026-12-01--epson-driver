@@ -25,7 +25,7 @@ export interface PrintResult { state: 'done' | 'failed' | 'unclear'; message: st
 export interface PrintProgress { step: 'check' | 'send' | 'print'; sent: number; total: number; job: number; state: string; pages: number; reasons: string[] }
 export interface FoundPrinter { name: string; model: string; uri: string }
 export interface ToolsInfo { ok: boolean; folder: string; python: string; message: string }
-export type MenuCommand = 'import' | 'settings' | 'print' | 'print-all' | 'module:print' | 'module:arrange' | 'module:test-strip' | 'module:history';
+export type MenuCommand = 'import' | 'settings' | 'print' | 'print-all' | 'preview' | 'module:print' | 'module:arrange' | 'module:test-strip' | 'module:history';
 
 export interface Api {
   workspaceLoad(name: WorkspaceName): Promise<LoadedWorkspace>;

@@ -119,7 +119,7 @@ function menu() {
     { label: 'View', submenu: [
       { label: 'Print', accelerator: 'CmdOrCtrl+1', click: send('module:print') }, { label: 'Arrange', accelerator: 'CmdOrCtrl+2', click: send('module:arrange') },
       { label: 'Test Strip', accelerator: 'CmdOrCtrl+3', click: send('module:test-strip') }, { label: 'History', accelerator: 'CmdOrCtrl+4', click: send('module:history') },
-      { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }
+      { type: 'separator' }, { label: 'Preview Page Only', accelerator: 'CmdOrCtrl+Y', click: send('preview') }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }
     ] },
     { role: 'windowMenu' }
   ];

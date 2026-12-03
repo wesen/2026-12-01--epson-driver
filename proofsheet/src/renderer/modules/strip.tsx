@@ -87,11 +87,12 @@ export function StripCenter() {
     </div>;
   }
   return <>
-    <div className="stage" ref={ref} onDragOver={e => e.preventDefault()} onDrop={drop}>{page ?? <div className="empty">{photo ? 'Choose a sheet size for the strip.' : 'Select a photo to test.'}</div>}</div>
+    <div className="stage" ref={ref} onClick={e => { if (!(e.target as HTMLElement).closest('button')) act(uiActions.patchPicked(-1)); }} onDragOver={e => e.preventDefault()} onDrop={drop}>{page ?? <div className="empty">{photo ? 'Choose a sheet size for the strip.' : 'Select a photo to test.'}</div>}</div>
     <div className="tbar">{lo && photo ? <>
       <span className="st">{lo.patches.length} patches · {Math.abs(lo.scale - 1) < 0.005 ? 'at the size of the print' : `at ${Math.round(lo.scale * 100)}% of the print’s size`} · each {size(lo.patches[0].w, lo.patches[0].h, state.settings.units)}</span><span className="sp" />
       {T.blind && !ui.revealed ? <Btn onClick={() => act(uiActions.stripRevealed())}>Reveal values</Btn> : null}
       <span>{pk ? <>Pick: <b>{shown ? pk.label : lo.patches.find(p => p.i === ui.pick)!.letter}</b></> : <span className="mut">Click the patch that looks right</span>}</span>
+      <Btn id="previewBtn" title="Only the page, without anything around it (F)" onClick={() => act(uiActions.previewToggled(true))}>Preview</Btn>
       <Btn id="stripApply" pri disabled={!pk || !pk.adj.length} onClick={() => act(applyPick())}>Apply to {photo.name}</Btn>
     </> : null}</div>
   </>;

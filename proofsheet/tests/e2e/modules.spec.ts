@@ -28,6 +28,23 @@ test('Test Strip: shape, size and text', async ({ run }) => {
   const before = await text(); await page.uncheck('#sAuto'); await page.locator('#sFont').fill('12'); expect(await text()).toBeGreaterThan(before * 1.5); await page.check('#sAuto'); expect(await text()).toBeCloseTo(before, 1);
 });
 
+test('Preview shows only the page, and the blue border can go away', async ({ run }) => {
+  const { page } = run, shown = () => page.evaluate(() => ['.top', '.lp', '.rp', '.film', '.tbar', '.selo', '.cellb', '.guide'].filter(q => [...document.querySelectorAll(q)].some(e => (e as HTMLElement).getClientRects().length)));
+  await tilesReady(page); await expect(page.locator('.selo')).toHaveCount(1);
+  const b = (await page.locator('.stage').boundingBox())!; await page.mouse.click(b.x + 6, b.y + 6); await expect(page.locator('.selo')).toHaveCount(0);      // beside the sheet
+  const sheet = () => page.locator('.tbar').textContent(), before = await page.locator('#page .pl').count(); await page.keyboard.press('Delete'); expect(await page.locator('#page .pl').count()).toBe(before);
+  await page.locator('#page .pl').first().click(); await expect(page.locator('.selo')).toHaveCount(1); await page.keyboard.press('Escape'); await expect(page.locator('.selo')).toHaveCount(0);
+  await page.locator('#page .pl').first().click(); const w = (await page.locator('#page').boundingBox())!.width, name = await sheet();
+  await page.click('.tbar >> text=100 %'); await page.click('#previewBtn'); expect(await shown()).toEqual([]); await tilesReady(page); const p = (await page.locator('#page').boundingBox())!, v = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight })); expect(p.width * p.height).toBeGreaterThan(w * w * 0.5);
+  expect(p.x).toBeGreaterThanOrEqual(0); expect(p.y).toBeGreaterThanOrEqual(0); expect(p.x + p.width).toBeLessThanOrEqual(v.width); expect(p.y + p.height).toBeLessThanOrEqual(v.height); expect(Math.max(p.height / v.height, p.width / v.width)).toBeGreaterThan(0.9);
+  if (process.env.PROOFSHEET_SHOTS) await page.screenshot({ path: process.env.PROOFSHEET_SHOTS + '/preview.png' });
+  await page.keyboard.press('Delete'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Escape'); await expect(page.locator('.top')).toBeVisible(); expect(await sheet()).not.toBe(name);
+  await page.keyboard.press('ArrowLeft'); expect(await page.locator('#page .pl').count()).toBe(before); await page.click('.tbar >> text=Fit');
+  await page.keyboard.press('f'); expect(await shown()).toEqual([]); await page.mouse.click(5, 5); await expect(page.locator('.top')).toBeVisible();      // a click leaves it
+  await page.click('[data-m=test-strip]'); await tilesReady(page); await page.locator('.pk').first().click(); await page.keyboard.press('f'); expect(await shown()).toEqual([]); expect(await page.locator('.pk').first().evaluate(e => getComputedStyle(e).outlineStyle)).toBe('none'); await page.keyboard.press('f'); await expect(page.locator('.top')).toBeVisible();
+  await page.click('#settingsBtn'); await page.locator('#dlg input[type=text]').first().focus().catch(() => undefined); await page.keyboard.press('f'); await expect(page.locator('#app')).not.toHaveClass(/preview/);
+});
+
 test('Captions: size', async ({ run }) => {
   const { page } = run; await page.locator('#rp label', { hasText: 'Captions' }).click(); const size = () => page.locator('#page .ptext').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize)), a = await size();
   await page.locator('#lCap').fill('14'); expect(await size()).toBeCloseTo(a * 2, 0); await expect(page.locator('[data-panel=layout]')).toContainText('14 pt');

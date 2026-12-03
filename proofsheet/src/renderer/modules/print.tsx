@@ -194,7 +194,7 @@ function SheetView({ intent, box }: { intent?: Intent; box: { w: number; h: numb
   const { ui, photos } = state, proof = selectProofState(state, sheet), prof = selectProfile(state, sheet), profState = prof ? state.devices.profiles[prof.fileId] : undefined;
   if (box.w < 20 || box.h < 20) return null;
   const fit = Math.min((box.w - 48) / lo.W, (box.h - 48) / lo.H), dpr = Math.min(2, window.devicePixelRatio || 1);
-  const z = ui.zoom === 'fit' ? fit : ui.zoom === 'actual' ? CSS_PPI / IN : sheet.out.ppi / IN / dpr, pw = lo.W * z, ph = lo.H * z;
+  const z = ui.zoom === 'fit' || ui.preview ? fit : ui.zoom === 'actual' ? CSS_PPI / IN : sheet.out.ppi / IN / dpr, pw = lo.W * z, ph = lo.H * z;
   const on = ui.proof && proof.ok, bg = on && profState?.state === 'ok' ? profState.paperRgb : '#fbfbf8';
   const view: View = { paper: proof.ok && (ui.proof || ui.gamut) && prof ? prof.fileId : null, intent: intent ?? sheet.color.intent, bpc: sheet.color.bpc, proof: on, gamut: ui.gamut && proof.ok, gray: sheet.color.mode === 'bw' };
   const place = (cell: number | null, id: string) => { if (sheet.layout.kind !== 'grid') { act(toast('Packed sheets are edited in Arrange')); return; } act(sh$.photoPlaced({ photo: id, cell })); if (cell !== null) act(ui$.cellSelected(cell)); act(toast(`${photos.byId[id].name} placed`)); };
@@ -223,7 +223,7 @@ export function PrintCenter() {
   const act = useAct(), state = useApp(s => s), sheet = useApp(selectSheet), [ref, box] = useSize<HTMLDivElement>(), { ui, sheets } = state, proof = selectProofState(state, sheet), lo = selectLayout(state, sheet), P = state.catalog.papers[sheet.paper];
   const empty = !state.photos.order.length, compare = ui.compare && ui.proof && proof.ok;
   return <>
-    <div className={'stage' + (ui.zoom === 'fit' ? '' : ' scroll')} ref={ref} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.files.length) void act(importDropped(e.dataTransfer.files)); }}>
+    <div className={'stage' + (ui.zoom === 'fit' || ui.preview ? '' : ' scroll')} ref={ref} onClick={e => { if (!(e.target as HTMLElement).closest('button')) act(ui$.cellSelected(-1)); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.files.length) void act(importDropped(e.dataTransfer.files)); }}>
       {compare ? <div className="cmp">{(['rel', 'per'] as Intent[]).map(i => <div key={i}><span className="lb">{i === 'rel' ? 'Relative' : 'Perceptual'}</span><SheetView intent={i} box={{ w: box.w / 2 - 1, h: box.h }} /></div>)}</div> : <SheetView box={box} />}
       {empty && !compare ? <div className="hello" style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'auto', background: 'rgba(28,28,28,.94)', padding: 24, borderRadius: 8, display: 'grid', gap: 12, justifyItems: 'center' }}><h1>Start with your photos</h1><Mut>Drop files here, or import them.</Mut><div className="btns"><Btn pri onClick={() => void act(chooseAndImport())}>Import photos…</Btn><Btn onClick={() => void act(switchWorkspace('demo', saveNow))}>Try the demo</Btn></div></div></div> : null}
     </div>
@@ -234,6 +234,7 @@ export function PrintCenter() {
       <span className="st">{sheetSize(selectCtx(state), sheet)} · {P?.short} · {Math.round(lo.used * 100)}% covered</span>
       {ui.proof && proof.ok ? <span className="st ok">Soft proof: {profileName(selectProfile(state, sheet))}</span> : null}
       <span className="sp" />
+      <Btn id="previewBtn" title="Only the page, without anything around it (F)" onClick={() => act(ui$.previewToggled(true))}>Preview</Btn>
       <Seg row={false} label="Zoom" value={ui.zoom} options={[['fit', 'Fit'], ['actual', 'Actual size'], ['100', '100 %']]} onChange={v => act(ui$.zoomChanged(v))} />
       <Check id="tG" label="Margins" on={ui.guides} onChange={on => act(ui$.viewToggled({ key: 'guides', on }))} />
       <Check id="tP" label="Soft proof" on={ui.proof && proof.ok} disabled={!proof.ok} onChange={on => act(ui$.viewToggled({ key: 'proof', on }))} />

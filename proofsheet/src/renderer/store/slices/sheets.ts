@@ -50,7 +50,7 @@ const sheets = createSlice({
       if (i < 0) { sh.layout.rows++; fixCells(sh); i = sh.cells.indexOf(null); }
       sh.cells[i] = a.payload.photo; touch(sh);
     },
-    cellCleared: (s, a: PayloadAction<number>) => { const sh = cur(s); if (sh.layout.kind === 'grid') { sh.cells[a.payload] = null; touch(sh); } },
+    cellCleared: (s, a: PayloadAction<number>) => { const sh = cur(s); if (sh.layout.kind === 'grid' && sh.cells[a.payload]) { sh.cells[a.payload] = null; touch(sh); } },
 
     presetApplied: (s, a: PayloadAction<Preset>) => {
       const sh = cur(s), { data: d, groups: g, id, v } = a.payload;

@@ -35,15 +35,17 @@ export function App() {
       else if (c === 'settings') d(uiActions.dialogOpened({ kind: 'settings' }));
       else if (c === 'print') d(get().ui.module === 'test-strip' ? uiActions.dialogOpened({ kind: 'strip-print' }) : uiActions.dialogOpened({ kind: 'print', sheets: [selectSheet(get()).id] }));
       else if (c === 'print-all') d(uiActions.dialogOpened({ kind: 'print', sheets: get().sheets.list.map(s => s.id) }));
+      else if (c === 'preview') d(uiActions.previewToggled());
       else if (c.startsWith('module:')) d(uiActions.moduleOpened(c.slice(7) as Module));
     }));
     const keys = (e: KeyboardEvent) => act((d, get) => {
       const s = get(), t = e.target as HTMLElement;
-      if (e.key === 'Escape') { if (s.ui.dialog) d(uiActions.dialogClosed()); else if (s.ui.drawer) d(uiActions.drawerToggled(false)); return; }
+      if (e.key === 'Escape') { if (s.ui.dialog) d(uiActions.dialogClosed()); else if (s.ui.preview) d(uiActions.previewToggled(false)); else if (s.ui.drawer) d(uiActions.drawerToggled(false)); else if (s.ui.module === 'print') d(uiActions.cellSelected(-1)); else d(uiActions.patchPicked(-1)); return; }
+      if (!s.ui.dialog && e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !t.closest('input:not([type=range]):not([type=checkbox]),select,textarea')) { d(uiActions.previewToggled()); return; }
       if (s.ui.dialog || s.ui.module !== 'print' || t.closest('input,select,textarea,.sel')) return;
       if (e.key === 'ArrowRight') { d(sheetsActions.stepped(1)); d(uiActions.cellSelected(0)); }
       else if (e.key === 'ArrowLeft') { d(sheetsActions.stepped(-1)); d(uiActions.cellSelected(0)); }
-      else if (e.key === 'Delete' || e.key === 'Backspace') d(sheetsActions.cellCleared(s.ui.selCell));
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && !s.ui.preview) d(sheetsActions.cellCleared(s.ui.selCell));
     });
     document.addEventListener('keydown', keys);
     // A file dropped beside the targets must not replace the window's page.
@@ -55,7 +57,7 @@ export function App() {
   if (!ui.ready || !sheet) return <><div className="empty" style={{ height: '100%', display: 'grid', placeItems: 'center' }}>Opening…</div><Dialogs /></>;
   const [Left, Center, Right] = PARTS[ui.module];
   return <>
-    <div id="app" className={ui.drawer ? 'lpo' : ''} data-module={ui.module} inert={!!ui.dialog} onClick={e => { const t = e.target as HTMLElement; if (ui.drawer && !t.closest('.lp') && !t.closest('.menu')) act(uiActions.drawerToggled(false)); }}>
+    <div id="app" className={(ui.drawer ? 'lpo' : '') + (ui.preview ? ' preview' : '')} data-module={ui.module} inert={!!ui.dialog} onClick={e => { if (ui.preview) { act(uiActions.previewToggled(false)); return; } const t = e.target as HTMLElement; if (ui.drawer && !t.closest('.lp') && !t.closest('.menu')) act(uiActions.drawerToggled(false)); }}>
       <header className="top">
         <button className="ib menu" aria-label="Show presets and queue" onClick={() => act(uiActions.drawerToggled())}><Icon d="M4 6h16M4 12h16M4 18h16" size={18} w={2} /></button>
         <div className="brand"><b>Proofsheet</b><span id="catName">{name}</span></div>
@@ -64,10 +66,10 @@ export function App() {
         <button className="ib" id="settingsBtn" aria-label="Settings and about" onClick={() => act(uiActions.dialogOpened({ kind: 'settings' }))}><Icon d={GEAR} size={18} w={1.8} /></button>
       </header>
       <aside className="lp" id="lp" aria-label="Presets and queue"><Left /></aside>
-      <main className="work" key={ui.module}><Center /></main>
+      <main className="work" key={ui.module} inert={ui.preview}><Center /></main>
       <aside className="rp" id="rp" aria-label="Settings"><Right /></aside>
       <Film />
     </div>
-    <Dialogs /><Jobs /><Toasts />
+    <Dialogs />{ui.preview ? null : <><Jobs /><Toasts /></>}
   </>;
 }

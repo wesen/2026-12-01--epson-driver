@@ -205,3 +205,6 @@ canvas{display:block}
 pre.box{margin:0;padding:8px;background:var(--b1);border-radius:4px;white-space:pre-wrap;user-select:text}
 .tbar .seg{flex:none}.tbar .seg button{padding:3px 10px;flex:none}
 .reg{overflow:clip;overflow-clip-margin:8px}
+/* Only the page */
+#app.preview{display:block;height:100%}.preview .top,.preview .lp,.preview .rp,.preview .film,.preview .tbar,.preview .selo,.preview .cellb,.preview .guide{display:none}
+.preview .work,.preview .stage{height:100%;min-height:0}.preview .pk[aria-pressed=true]{outline:none}
