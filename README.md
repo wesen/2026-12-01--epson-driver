@@ -1,5 +1,18 @@
 # Epson ET-8550 laboratory
 
+## Download Proofsheet
+
+Proofsheet is the desktop app for printing photos. These links always lead to the newest release:
+
+| Computer | Download |
+|---|---|
+| Mac with Apple chip | [Proofsheet-mac-arm64.dmg](https://github.com/wesen/2026-12-01--epson-driver/releases/latest/download/Proofsheet-mac-arm64.dmg) |
+| Linux, Intel or AMD chip | [Proofsheet-linux-x64.tar.gz](https://github.com/wesen/2026-12-01--epson-driver/releases/latest/download/Proofsheet-linux-x64.tar.gz) |
+
+[How to install it](proofsheet/README.md) · [What is in the newest release](https://github.com/wesen/2026-12-01--epson-driver/releases/latest) · [All releases](https://github.com/wesen/2026-12-01--epson-driver/releases)
+
+## About this repository
+
 Reproducible macOS driver and printing investigation. Current ticket: [EPSON-001](ttmp/2026/12/01/EPSON-001--macos-epson-et-8550-reverse-engineering-laboratory-setup/index.md).
 
 Start with the ticket diary and setup analysis. Investigation scripts live in the ticket `scripts/` directory. Generated local inventories and captures go in ignored `artifacts/`; commit curated findings, scripts, and hashes rather than proprietary binaries or private print jobs.

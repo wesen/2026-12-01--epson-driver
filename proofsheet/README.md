@@ -6,14 +6,17 @@ how every print was made.
 
 ## Install (Mac)
 
+Download [the newest DMG](https://github.com/wesen/2026-12-01--epson-driver/releases/latest/download/Proofsheet-mac-arm64.dmg) (Apple chip).
 Open the DMG and follow "Read me first". The app is not registered with Apple, so macOS must be told
 once that it may start: **System Settings → Privacy & Security → Open Anyway**. Then allow it to find
 devices on the local network. It needs macOS 13 or newer.
 
 ## Install (Linux, Intel or AMD chip)
 
+Download [the newest `.tar.gz`](https://github.com/wesen/2026-12-01--epson-driver/releases/latest/download/Proofsheet-linux-x64.tar.gz). Then:
+
 ```
-tar -xzf Proofsheet-<version>-linux-x64.tar.gz
+tar -xzf Proofsheet-linux-x64.tar.gz
 cd Proofsheet-<version>-linux-x64
 ./proofsheet
 ```
@@ -21,8 +24,8 @@ cd Proofsheet-<version>-linux-x64
 If it says that the "SUID sandbox helper" is not set up (Ubuntu 24.04 and others), do this once in that
 folder: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`
 
-It needs the usual desktop libraries (GTK 3, NSS, ALSA, GBM). **The window has not been tested on Linux
-yet.** The Go program has.
+It needs the usual desktop libraries (GTK 3, NSS, ALSA, GBM). GitHub's test starts the app on Linux
+and prints to a pretend printer. **It has not been tried on a Linux computer with a real screen and printer yet.**
 
 ## Printers
 
@@ -57,7 +60,7 @@ packages, and tries each one with a pretend printer.
 | When | What happens with the packages |
 |---|---|
 | Pull request, or a change on `main` | They stay with the run for 30 days. Nothing is published |
-| Tag `v1.2.3` | They are published as release 1.2.3. The tag sets the version |
+| Tag `v1.2.3` | They are published as release 1.2.3, and the download links lead to it. The tag sets the version |
 
 To publish: `git tag v1.2.3 && git push origin v1.2.3`. If a test fails on one computer, nothing is published.
 

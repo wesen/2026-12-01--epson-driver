@@ -81,7 +81,9 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         run: |
           version=${GITHUB_REF_NAME#v}
-          ls "Proofsheet-$version-mac-arm64.dmg" "Proofsheet-$version-linux-x64.tar.gz"
+          # Names without the version, because the README links to releases/latest/download/<name>
+          mv "Proofsheet-$version-mac-arm64.dmg" Proofsheet-mac-arm64.dmg
+          mv "Proofsheet-$version-linux-x64.tar.gz" Proofsheet-linux-x64.tar.gz
           sha256sum Proofsheet-* > SHA256SUMS.txt
           cat > ../notes.md <<'NOTES'
           | Computer | File |
