@@ -12779,3 +12779,63 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 The sheet's title differs: "OURS  Matte  1 direction".
+
+## Step 184: A nozzle check command
+
+### Prompt Context
+
+**User prompt (verbatim):** "the same. can you trigger a nozzle check using the CLI? could you add it?"
+
+**Assistant interpretation:** One-direction printing did not change the banding. Add a nozzle check command and run it.
+
+**Inferred user intent:** Find out if clogged nozzles cause the banding.
+
+### What I did
+
+- Read Epson's Mac program `commandtoescp` without running it at first.
+- Added `tools/epson_nozzle_check.py` and tests, then sent one nozzle check.
+  The result is not in this entry.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The touchscreen does not work, so the printer's own menu can't be used.
+
+### What worked
+
+- Epson's file for the ET-8550 says nozzle check type 23, cleaning type 6.
+- Type 23 sends: reset twice, TI, JS, PP (feeder), NC, two line ends, VI, LD, form feed,
+  reset twice, JE.
+- TI, JS, JE, enter and exit have the same form in our working print jobs.
+- In those jobs the rear feeder is PP 01 00. Epson's nozzle check uses 01 fe (automatic).
+
+### What didn't work
+
+I also ran Epson's program with no network, USB or print system access. It ended without
+output, so it proves nothing. The first try did not start (a missing command).
+
+### What I learned
+
+One-direction printing gave the same banding, says the user.
+
+### What was tricky to build
+
+My first listing printed unrelated lines, because awk compared the addresses as numbers.
+
+### What warrants a second pair of eyes
+
+The job starts with the EJL lines of our print jobs. They come from our jobs, not from type 23.
+The printer's answer to this job over IPP is not known yet.
+
+### What should be done in the future
+
+Read the pattern. Cleaning is not added, because it uses ink.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_nozzle_check.py`.
+
+### Technical details
+
+NC data is 00 00 (`CRemoteNC::Set(1)`).
