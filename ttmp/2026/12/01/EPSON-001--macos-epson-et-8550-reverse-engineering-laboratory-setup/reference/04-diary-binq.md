@@ -12,7 +12,7 @@ RelatedFiles:
       Note: Programs that break binq's assumptions
 ExternalSources: []
 Summary: Work on binq after the main diary's Step 160, done by a background agent.
-LastUpdated: 2026-12-02T18:00:00-05:00
+LastUpdated: 2026-12-02T19:00:00-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
@@ -307,3 +307,336 @@ Before any change I ran all 31 scripts and kept their output, to compare later. 
 tests gave 469 passed, 12 failed and 8 skipped. All 12 failures are printing tests.
 They need Epson's Linux sources, which a new worktree doesn't have. I tried to copy
 the sources in. That command was refused, so I left it.
+
+## Step B5: Fingerprints that include the files
+
+A changed program file now gives a different fingerprint.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Put every file's SHA-256 code into the fingerprint.
+
+**Inferred user intent:** The same fingerprint should mean the same question about the same files.
+
+### What I did
+
+- The fingerprint covers the plan, the engine version and every file the plan reads.
+- A question to Epson's program includes the SHA-256 code of that program.
+- Added three tests in `tests/test_binq_api.py`.
+
+**Commit:** 511682f
+
+### Why
+
+Saved answers (Step B8) need a key that changes when a file changes.
+
+### What worked
+
+All 25 script outputs that don't ask Epson's program stayed the same.
+
+### What didn't work
+
+Nothing.
+
+### What I learned
+
+A plan that chooses a file while it runs can't have a fingerprint. It gets an error.
+
+### What was tricky to build
+
+A list of files (`doc.list`) has no contents. Its list of names is used instead.
+
+### What warrants a second pair of eyes
+
+`READS` in `engine.py` must name every operation that reads a file.
+
+### What should be done in the future
+
+Nothing.
+
+### Code review instructions
+
+Read `sources()` and `fingerprint()` in `engine.py`.
+
+### Technical details
+
+A file that is already open counts as it was when it was opened.
+
+## Step B6: Check called functions, mark unchecked calls, strict mode
+
+binq now looks into called functions to see what they do with a pointer. Where it
+can't, the answer says so.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Check A11 and A12 where the called code is visible. Never
+say "safe" without proof. Mark the rest, and add a mode that refuses unmarked trust.
+
+**Inferred user intent:** No quiet wrong answers.
+
+### What I did
+
+- `callee.py` follows a called function and everything it calls.
+- `ctypes_.py` no longer guesses which register an argument gets.
+- The state remembers which calls could not be checked, and which answers rely on them.
+- Verdicts, claim steps and `.why()` name those calls. `.strict()` and `--strict` make
+  such answers `unknown`.
+- Added `tests/test_binq_calls.py`: 36 small functions, four optimization levels, two
+  processors, once with the called code in the same file and once in another file.
+- Added assumption A14 to the list. It was used before, but not written down.
+- 256-bit x86 registers no longer leave an old value in the 128-bit register.
+
+**Commits:** ac4f1d5, b48cda3, 41e2927, dc71a2c
+
+### Why
+
+Two known programs got the answer 7 when the real results were 9 and 5.
+
+### What worked
+
+- Both programs now give `unknown` when the called code is in the same file.
+- The case where a function two levels down keeps the pointer gives `unknown`. The safe
+  and the recursive cases stay exact.
+- In the emulator, 8,113 runs to the end in five open-source libraries showed 0 wrong
+  predictions. With false predictions on purpose, the same test found 540 in 20 seconds.
+- Only one of the 25 compared script outputs changed. Script 48's verdict now has a
+  `not_checked` list.
+
+### What didn't work
+
+- My first version of the marking covered only the variable whose address was given
+  away. A test with a write *before* the variable got a wrong, unmarked answer. Now any
+  local variable is in doubt after such a call.
+- The marking missed values that a script takes out with `run()`. Strict mode stopped
+  nine scripts, but only five had a note. That difference showed the gap. Now both lists
+  are the same nine: 16, 26, 27, 29, 32, 39, 47, 48 and 53.
+- One function in `ECXVp` took 76 seconds and never settled. Letting each block's
+  incoming state only grow brought it to under 3.
+- Letting every variable run to the end of the stack frame would remove A14. It made
+  script 29 lose a result, so I dropped the idea.
+- A command was refused because it was too long to check. I used the file tools instead.
+
+### What I learned
+
+- C++ names say less than they seem to. `namespace::f(int const*, int*)` looks like a
+  method, and the missing `this` shifts every argument. One of Epson's functions
+  (`CPrintSettingUtilities::GetSInt32FromDict`) was misread that way.
+- Most unchecked calls end in two places: Apple's `CFNumberGetValue` and calls through
+  pointers.
+
+### What was tricky to build
+
+A pointer can hide: in a structure on the stack, in a vector register, in an argument on
+the stack, or as a number. Each of these must end in "can't tell", never in "safe".
+
+### What warrants a second pair of eyes
+
+- `Track.store`, `One.call` and `merge` in `callee.py`.
+- `State.rely` and `is_fresh` in `state.py`: they decide what is marked.
+- "Unsafe" can be a false alarm. `ColorChange::GetAppliedABWPColorImpl` looks like one.
+
+### What should be done in the future
+
+- Look into other files, such as Apple's libraries.
+- Compare x86_64 libraries with the emulator. Only small x86_64 programs were compared.
+
+### Code review instructions
+
+Start with the list of values at the top of `callee.py`. Then read the tests
+`test_never_a_wrong_number` and `test_a_wrong_number_is_always_marked`.
+
+### Technical details
+
+Distinct calls in 23 scripts: A11 has 10 checked, 4 unsafe and 29 not checked. A12 has 5
+checked, 2 unsafe and 56 not checked. One more, about the register for large results, is
+not checked. Before this step, 126 calls were trusted without a check. That count used
+other rules, so the two can't be subtracted.
+
+The emulator ran only open-source libraries and my own programs. Epson's code was only
+read, because the rules allow running it only through the existing tests.
+
+## Step B7: A "derived, not typed" test
+
+Changing one constant in a copy of a program changes exactly the right answer.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Prove that the scripts' answers come from the program.
+
+**Inferred user intent:** Trust the ports more than by reading them.
+
+### What I did
+
+- `test_answers_are_derived` makes 21 changes and compares *all* changed values.
+- `test_grayscale_proof_is_derived` changes 59% green to 60% in a copy, and the proof
+  of script 49 becomes "no".
+- Three changes in settings files were there already. The one for script 26 also allowed
+  a failure. It now expects the new answer.
+
+**Commit:** 2e04d45, and 21bf7e5 for script 26
+
+### Why
+
+This was checked only by reading before.
+
+### What worked
+
+25 changes in 21 scripts. Every changed answer was the expected one, and nothing else
+changed. (For script 48, details of the counterexample are not compared.)
+
+### What didn't work
+
+Ten scripts can't be covered: 32 and 36 list names only. 34, 35 and 37 read no program.
+31, 40, 50, 51 and 52 ask Epson's program, which must run unchanged.
+
+### What I learned
+
+One constant can move several answers. Changing the length of a command also moves the
+offsets of three fields, and the script follows.
+
+### What was tricky to build
+
+Nothing. The helper that damages a copy already existed.
+
+### What warrants a second pair of eyes
+
+Nothing.
+
+### What should be done in the future
+
+Nothing.
+
+### Code review instructions
+
+Read the `DERIVED` table in `tests/test_binq_ports.py`.
+
+### Technical details
+
+All changes are made in temporary folders. Installed files are only read.
+
+## Step B8: Saved answers between runs
+
+`binq.py run` keeps answers in `.binq-cache/` and uses them again when nothing changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Save answers on disk. Never use a stale or damaged one.
+
+**Inferred user intent:** Faster runs without any risk of old answers.
+
+### What I did
+
+- Added `cache.py`, `--no-cache`, `BINQ_CACHE` and `binq.py cache`.
+- Added `tests/test_binq_cache.py` with 38 tests.
+- All other tests run with saving turned off.
+
+**Commit:** e7cd0c8
+
+### Why
+
+The same questions were worked out again in every run.
+
+### What worked
+
+25 script outputs are the same without saved answers, when filling the folder, and when
+using it. The 31 scripts took 5.2 seconds without saved answers and 3.4 with them. Six of
+these scripts stop early, because they may not ask Epson's program.
+
+### What didn't work
+
+The gain is smaller than hoped. Much of the time is start-up and hashing.
+
+### What I learned
+
+The answer also depends on time: the solver may run out of it. Such answers are never
+saved.
+
+### What was tricky to build
+
+A file can change between working out the key and reading it. So the files are hashed
+again afterwards, and the hashes that the engine saw must match too.
+
+### What warrants a second pair of eyes
+
+`Cache.key` and `Host.unchanged`.
+
+### What should be done in the future
+
+Old records are never removed, except with `binq.py cache --clear`.
+
+### Code review instructions
+
+Read `cache.py`, then the "stale" and "corrupt" parts of the tests.
+
+### Technical details
+
+The source hash covers every `.py` file in `tools/` and `tools/binqlib/`, and the
+JavaScript file. So a change to a printing tool also makes old answers unused. That is
+more careful than needed.
+
+## Step B9: Bring the documents up to date
+
+### Prompt Context
+
+**User prompt (verbatim):** See Step B1.
+
+**Assistant interpretation:** Update the spec, design, guide and README.
+
+**Inferred user intent:** The documents should say what is true today.
+
+### What I did
+
+- Spec: sections 4.2, 4.4, 4.5, 12, 13, 15 and 16.
+- Design: files, checking called functions, marking, saved answers, tests, risks.
+- Guide: `not_checked`, strict mode and the new options. One new example, "strict".
+- README: what is checked, the new flags and the limits.
+
+**Commit:** 21bf7e5, and the commit that adds this entry
+
+### Why
+
+They described the old state.
+
+### What worked
+
+All 24 guide examples run in the tests and give the printed results.
+
+### What didn't work
+
+My first example for `.strict()` did not turn into `unknown`, because it asked for
+something that needs no unchecked call. I ran it before keeping it, and replaced it.
+
+### What I learned
+
+Nothing new.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The table of known ways to get a wrong answer, in spec section 16.
+
+### What should be done in the future
+
+See spec section 16.
+
+### Code review instructions
+
+Read spec sections 4.4 and 16.
+
+### Technical details
+
+Six scripts were not compared again: 31, 40 and 49 to 52. They ask Epson's program, and
+Epson Print Layout was open each time I looked. Early on, script 40's output
+changed between two runs because the app had saved its settings in between. Our code
+reads no program file for that script.
