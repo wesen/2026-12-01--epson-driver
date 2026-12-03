@@ -64,6 +64,22 @@ packages, and tries each one with a pretend printer.
 
 To publish: `git tag v1.2.3 && git push origin v1.2.3`. If a test fails on one computer, nothing is published.
 
+### Signing the Mac app with an Apple Developer account
+
+With these five secrets on GitHub, the app for a version tag is signed with the certificate and checked by Apple.
+macOS then opens it without "Open Anyway". Without them, it is built without a name, as before.
+
+| Secret | What is in it |
+|---|---|
+| `MAC_CERTIFICATE` | The "Developer ID Application" certificate with its private key: a `.p12` file, as base64 |
+| `MAC_CERTIFICATE_PASSWORD` | The password of the `.p12` file |
+| `APPLE_API_KEY` | The App Store Connect team key: the text of the `.p8` file |
+| `APPLE_API_KEY_ID` | Its Key ID |
+| `APPLE_API_ISSUER` | Its Issuer ID |
+
+Only version tags get them. Pull requests and `main` never do. Anyone can read the account's name in a signed app.
+
+
 ## Where things are
 
 | Folder | What |

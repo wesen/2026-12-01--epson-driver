@@ -41,8 +41,21 @@ jobs:
 
       - name: Make the Mac package
         if: runner.os == 'macOS'
-        run: scripts/make-dmg.sh arm64
-        env: { CSC_FOR_PULL_REQUEST: 'true' } # or the app is left unsigned. There is no secret to protect
+        # Only a version tag gets the certificate and the key for Apple. Without them, the app has no name and macOS warns
+        env:
+          CSC_FOR_PULL_REQUEST: 'true' # or the app is not signed at all. There is no secret here to protect
+          CERTIFICATE: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.MAC_CERTIFICATE || '' }}
+          CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          KEY: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_API_KEY || '' }}
+          KEY_ID: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_API_KEY_ID || '' }}
+          ISSUER: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_API_ISSUER || '' }}
+        run: |
+          if [ -n "$CERTIFICATE" ]; then
+            export CSC_LINK="$CERTIFICATE" CSC_KEY_PASSWORD="$CERTIFICATE_PASSWORD"
+            export APPLE_API_KEY="$RUNNER_TEMP/apple.p8" APPLE_API_KEY_ID="$KEY_ID" APPLE_API_ISSUER="$ISSUER"
+            (umask 077; printf '%s\n' "$KEY" > "$APPLE_API_KEY"); trap 'rm -f "$APPLE_API_KEY"' EXIT
+          fi
+          scripts/make-dmg.sh arm64
       - name: Make the Linux package
         if: runner.os == 'Linux'
         run: scripts/make-linux.sh x64
@@ -88,7 +101,7 @@ jobs:
           cat > ../notes.md <<'NOTES'
           | Computer | File |
           |---|---|
-          | Mac with Apple chip | the `.dmg`. Follow "Read me first" in it: macOS must be told once that the app may open |
+          | Mac with Apple chip | the `.dmg`. Follow "Read me first" in it |
           | Linux, Intel or AMD chip | the `.tar.gz`. Unpack it and start `proofsheet` |
           NOTES
           gh release create "$GITHUB_REF_NAME" Proofsheet-* SHA256SUMS.txt --verify-tag --title "Proofsheet $version" --notes-file ../notes.md

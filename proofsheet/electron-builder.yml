@@ -12,8 +12,9 @@ artifactName: '${productName}-${version}-${os}-${arch}.${ext}'
 mac:
   category: public.app-category.photography
   target: [dir]          # scripts/make-dmg.sh makes the DMG
-  identity: '-'          # signed, but without a name. See README
-  hardenedRuntime: false
+  hardenedRuntime: true  # Apple asks for it. scripts/make-dmg.sh turns it off if there is no certificate
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     NSLocalNetworkUsageDescription: Proofsheet looks for your printer and sends your prints to it.
     NSBonjourServices: ['_ipps._tcp', '_ipp._tcp']
