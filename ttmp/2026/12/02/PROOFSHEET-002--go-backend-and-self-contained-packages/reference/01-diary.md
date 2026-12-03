@@ -1485,3 +1485,67 @@ Nothing.
 ### Technical details
 
 - Identifier `net.wesen.proofsheet`, version 0.1.0, ad-hoc signature, no quarantine mark.
+
+## Step 20: Correction to Step 19: the saved work did change
+
+Step 19 says that the saved work was the same as before opening. That is wrong. I wrote it before the check had
+finished, and committed it although the check said that the files differ.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 19
+
+**Assistant interpretation:** Correct the record.
+
+**Inferred user intent:** A diary that can be trusted.
+
+**Commit (code):** none. Step 19 is in commit `0593640`.
+
+### What I did
+
+- Compared the copy from before opening with the saved work now, value by value.
+
+### Why
+
+The check in Step 19 ran in the same command that wrote the step, so its answer came too late.
+
+### What worked
+
+| Time | What |
+|---|---|
+| 01:31:31 | last change before I opened the app |
+| 12:19:52 | the picture of the window; the app was open |
+| 12:24:54 | last change to the saved work |
+
+13 values differ: the test strip (count, step, place, size, shape, picture), one B&W max density, which photos
+and which panel are selected, and one folded panel. No sheet and no photo is gone.
+
+### What didn't work
+
+- Writing a result before the check had finished.
+
+### What I learned
+
+- Someone most likely used the app in those five minutes. I clicked nothing in it. I did not see it happen.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- Nothing more.
+
+### What should be done in the future
+
+- Run checks first, read the answer, and only then write the step.
+
+### Code review instructions
+
+- Nothing to review.
+
+### Technical details
+
+- The copy from before opening is in the scratch folder only, not in the repository.
