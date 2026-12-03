@@ -1877,3 +1877,85 @@ Nothing.
 ### Technical details
 
 - The folder inside the `.tar.gz` still has the version in its name.
+
+## Step 26: The Mac app can be signed with an Apple account, once the keys are on GitHub
+
+The build can now sign the Mac app with a certificate from Apple and have Apple check it. It does this on GitHub, for
+version tags only, and only if the keys are stored there. No keys are stored yet, so real signing has not run.
+
+### Prompt Context
+
+**User prompt (verbatim):** "how can I open it and bypass the app privacy thing?"
+
+**User prompt (verbatim):** "ok i have a macos developer account"
+
+**User prompt (verbatim):** "how did you acquire the keys?"
+
+**User prompt (verbatim):** "how do I set things up?"
+
+**User prompt (verbatim):** "clean up and commit and tell me how to set the last part up"
+
+**Assistant interpretation:** Explain how to open the app. Prepare signing. Undo the change to the keychain list,
+commit, and explain which keys the user makes and stores.
+
+**Inferred user intent:** Give the app to other people without the warning from macOS.
+
+**Commit (code):** 1a92af3 — "Sign the Mac app with an Apple certificate, if GitHub has one"
+
+### What I did
+
+- Looked at the copies of the app: the one in `/Applications` has no quarantine mark and was running.
+- Changed the build script, the settings, the workflow and the README. Added a list of rights for the app and a
+  second "Read me first".
+- Deleted the empty keychain that my test had left, and set the search list back to the login keychain.
+
+### Why
+
+Without a certificate, macOS asks the user to allow the app in System Settings.
+
+### What worked
+
+| Test in a scratch copy | Result |
+|---|---|
+| No certificate | built as before; the package test passes; right "Read me first" |
+| Certificate given, a key missing | stops |
+| Wrong certificate | stops, no DMG, the key file is removed |
+| Apple's strict mode (hardened runtime), no certificate | the package test passes |
+
+### What didn't work
+
+- The wrong-certificate test changed the user's keychain search list. electron-builder put its temporary keychain
+  and its file with Apple's public certificate there, and did not take them away when it failed.
+- I had not read that part of electron-builder before the test, and had not asked. The user noticed and asked how I
+  had got the keys. I had none: the values were made up.
+- Of the instruction pages from Apple and electron-builder, most could not be read. A web search gave the rest.
+
+### What I learned
+
+- electron-builder changes the keychain search list only if it is given a certificate. Normal builds do not.
+- The temporary keychain held nothing. The other file held one public certificate and no private key.
+
+### What was tricky to build
+
+- The app signed without a name cannot use the strict mode, so the script turns it off without a certificate.
+- The strict-mode test needed one more right (`disable-library-validation`) than the real setup has.
+
+### What warrants a second pair of eyes
+
+- Real signing, Apple's check and the Mac without the warning: none of them have been tried.
+- The secrets are limited to version tags by the expressions in the workflow.
+
+### What should be done in the future
+
+- Do not run electron-builder with a certificate on the user's Mac without asking.
+- After the first signed release, shorten "Install (Mac)" in the README.
+
+### Code review instructions
+
+- `git show 1a92af3`; start with `proofsheet/scripts/make-dmg.sh`.
+
+### Technical details
+
+- Secrets: `MAC_CERTIFICATE`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.
+- The script checks the result with `stapler validate` and `spctl`. Only the app is checked by Apple, not the DMG.
+- The file `electron-builder-root-certs.keychain` is still in the cache folder, but no longer on the list.

@@ -69,3 +69,8 @@ Step 18: the memory left after saving is garbage in the Go program, not a leak.
 
 GitHub workflow: build the packages on main, publish them for a tag vX.Y.Z. Not run on GitHub yet
 
+
+## 2026-12-03
+
+The Mac app can be signed with an Apple certificate, if GitHub has the keys. Not tried with real keys yet
+
