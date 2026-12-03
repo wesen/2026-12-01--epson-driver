@@ -678,3 +678,76 @@ Nothing.
 
 - All other downloads were blocked while building (`ELECTRON_MIRROR`, `ELECTRON_BUILDER_BINARIES_MIRROR`
   pointed at a closed port).
+
+## Step 10: Three sheets prepared for the user to print
+
+The app from the new DMG build is open, with three sheets of the user's photos. The user clicks Print.
+I sent nothing to the printer in this step.
+
+### Prompt Context
+
+**User prompts (verbatim):** "ok you can chose some photos / images out of ~/Dropbox/Photos", then "let me do
+the print clicking", then "what's all the stuff that you are testing at lightning speed?"
+
+**Assistant interpretation:** Choose photos and prepare the sheets. Do not print. Explain the test windows.
+
+**Inferred user intent:** See real photos in color on paper, and try the app in person.
+
+**Commit (code):** c0eb4a2 — "Say correctly how far the built-in printing is tested"
+
+### What I did
+
+- Looked at a small overview of 36 of the user's own pictures (not the folders with other photographers'
+  work). Chose six without recognizable people.
+- Set up three 4x6 Matte sheets in the app, in the normal data folder, which did not exist before:
+
+| Sheet | What | Color |
+|---|---|---|
+| 1 | One photo, portrait | Printer |
+| 2 | Four photos | Printer |
+| 3 | One B&W photo, landscape | Advanced B&W |
+
+- While setting up: a fake `lp`, and no printer search (`PROOFSHEET_MDNS` at a closed port).
+- Corrected the warning in the print dialog. It said that no sheet had been printed yet.
+- Explained that the fast windows are tests with a fake printer.
+
+### Why
+
+The user wants to click Print. The first click on "Find the printer" also shows if macOS asks about the
+local network, as it will on the other person's Mac.
+
+### What worked
+
+- First start with the real profiles of this Mac: 16 of 16 papers have one.
+- 8 of 8 tests in `builtin.spec.ts`. The DMG was built again.
+
+### What didn't work
+
+- My setup script: `TimeoutError: locator.dragTo: Timeout 30000ms exceeded` (waiting for
+  `.cellb` number 3). Only **empty** cells are called `.cellb`. The app was ended in the middle by this, and
+  kept everything that was set up until then.
+- I told the user that "each of the 35 tests" had just run. Only the 8 of `builtin.spec.ts` had run.
+
+### What I learned
+
+The workspace survives an app that is ended from outside.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The prints.
+
+### What should be done in the future
+
+- Wait for the user's look at the Matte chart (Step 8) and at these sheets.
+
+### Code review instructions
+
+`git show c0eb4a2`
+
+### Technical details
+
+- The names of the photos are not in the repository, because it is public.
