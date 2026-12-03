@@ -82,7 +82,7 @@ export function StripCenter() {
       <PageTexts texts={[headText(lo, stripHead(state)), ...lo.texts]} z={z} />
       {lo.patches.map(p => <div key={p.letter}>
         <button className="pk" data-i={p.i} aria-pressed={ui.pick === p.i} aria-label={`Patch ${p.letter}${shown ? ', ' + p.label : ''}`} style={{ left: p.x * z, top: p.y * z, width: p.w * z, height: p.h * z }} onClick={() => act(uiActions.patchPicked(p.i))}>
-          <Tile photo={photo} req={{ photo: photo.id, w: Math.max(1, Math.round(p.w * z * dpr)), h: Math.max(1, Math.round(p.h * z * dpr)), crop: lo.region, rot: false, adj: [...(state.adjustments[photo.id] ?? []), ...p.adj], view: { paper: proof.ok && (ui.proof || ui.gamut) && prof ? prof.fileId : null, intent: sh.color.intent, bpc: sh.color.bpc, proof: on, gamut: ui.gamut && proof.ok, gray: sh.color.mode === 'bw' } }} /></button>
+          <Tile photo={photo} req={{ photo: photo.id, w: Math.max(1, Math.round(p.w * z * dpr)), h: Math.max(1, Math.round(p.h * z * dpr)), crop: lo.region, rot: false, adj: [...(state.adjustments[photo.id] ?? []), ...p.adj], view: { paper: proof.ok && (ui.proof || ui.gamut) && prof ? prof.fileId : null, intent: sh.color.intent, bpc: sh.color.bpc, proof: on, gamut: ui.gamut && proof.ok, bw: sh.color.mode === 'bw' ? sh.color.bw : null } }} /></button>
       </div>)}
     </div>;
   }

@@ -22,11 +22,6 @@ export function applyAdjustments(d: Uint8ClampedArray, adj: Adjustment[]): void 
   }
 }
 
-/** Luminance gray, for the Advanced B&W view. */
-export function toGray(d: Uint8ClampedArray): void {
-  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-}
-
 const AMOUNT = { off: 0, low: 0.35, standard: 0.7, high: 1.1 };
 export type SharpenAmount = keyof typeof AMOUNT;
 /** Sharpen RGBA pixels: add back the difference from a 3×3 blur. `margin` rows at top and bottom are context only. */

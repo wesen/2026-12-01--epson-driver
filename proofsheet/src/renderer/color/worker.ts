@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import { applyAdjustments, sharpen, toGray } from '@shared/adjust';
+import { applyAdjustments, sharpen } from '@shared/adjust';
+import { applyBw, bwTable } from '@shared/bwpreview';
 import { readPaperProfile } from '@shared/icc/facts';
 import { parseProfile } from '@shared/icc/profile';
 import { DISPLAY_P3, SRGB, spaceOf, type Space } from '@shared/icc/space';
@@ -44,10 +45,15 @@ function tile(r: TileRequest) {
   const w = Math.max(1, Math.round(r.w)), h = Math.max(1, Math.round(r.h)), c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true })!;
   x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
   drawPart(x, held.bitmap, r.crop, r.rot, 0, 0, w, h);
-  const d = x.getImageData(0, 0, w, h), v = r.view, src = need(held.space), paper = v.paper && (v.proof || v.gamut) ? v.paper : null;
+  const d = x.getImageData(0, 0, w, h), v = r.view, paper = !v.bw && v.paper && (v.proof || v.gamut) ? v.paper : null;
+  let src = need(held.space);
   applyAdjustments(d.data, r.adj);
-  if (v.gray) toGray(d.data);
-  const key = [held.space, paper, v.intent, v.bpc, v.proof, v.gamut].join('|');
+  if (v.bw) {
+    // The printer gets sRGB and makes the grays from that.
+    if (held.space !== 'sRGB') applyBaked(d.data, w, table('print|' + held.space, () => bake(65, toSpace(src, SRGB))), false);
+    applyBw(d.data, bwTable(v.bw)); src = SRGB;
+  }
+  const key = [v.bw ? 'sRGB' : held.space, paper, v.intent, v.bpc, v.proof, v.gamut].join('|');
   const t = table(key, () => paper ? bake(33, v.proof ? softProof(src, need(paper), v.intent, v.bpc) : toSpace(src, DISPLAY_P3), gamutField(src, need(paper), v.bpc)) : bake(33, toSpace(src, DISPLAY_P3)));
   const outside = applyBaked(d.data, w, t, v.gamut);
   const o = new OffscreenCanvas(w, h), ox = o.getContext('2d', { colorSpace: 'display-p3' })!;

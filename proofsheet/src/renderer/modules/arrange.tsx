@@ -10,7 +10,7 @@ import { arrangeActions as arr } from '../store/slices/data';
 import { importDropped } from '../store/thunks/app';
 import { arrangePaper, sendArranged } from '../store/thunks/sheets';
 
-const SCREEN = { paper: null, intent: 'rel', bpc: true, proof: false, gamut: false, gray: false } as const;
+const SCREEN = { paper: null, intent: 'rel', bpc: true, proof: false, gamut: false, bw: null } as const;
 
 export function ArrangeLeft() {
   const act = useAct(), A = useApp(s => s.arrange), photos = useApp(s => s.photos), units = useApp(s => s.settings.units), r = useApp(selectArrange), own = A.mode === 'own';

@@ -1,10 +1,10 @@
 import type { Page } from '@shared/page';
-import type { Adjustment, Box, Intent, Lab } from '@shared/types';
+import type { Adjustment, Box, BwSettings, Intent, Lab } from '@shared/types';
 import type { SharpenAmount } from '@shared/adjust';
 
 export type Source = { kind: 'bytes'; bytes: Uint8Array } | { kind: 'demo'; id: string; px: [number, number] };
-/** How to show colors. Without a paper: as they are. */
-export interface View { paper: string | null; intent: Intent; bpc: boolean; proof: boolean; gamut: boolean; gray: boolean }
+/** How to show colors. Without a paper: as they are. With `bw`: as Epson's screen preview of Advanced B&W, without a paper. */
+export interface View { paper: string | null; intent: Intent; bpc: boolean; proof: boolean; gamut: boolean; bw: BwSettings | null }
 export interface TileRequest { photo: string; w: number; h: number; crop: Box; rot: boolean; adj: Adjustment[]; view: View }
 export interface ProfileFacts { description: string; copyright: string; version: string; white: Lab; black: Lab; intents: ('rel' | 'per')[]; whiteRgb: [number, number, number]; blackRgb: [number, number, number] }
 /** How a page is written: in a paper's numbers, or in sRGB. */

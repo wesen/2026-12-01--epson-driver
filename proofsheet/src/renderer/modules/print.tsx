@@ -151,7 +151,7 @@ function ColorPanel() {
       <Select label="Tone" value={c.bw.tone} options={TONES} onChange={v => act(sh$.bwChanged({ tone: v as typeof c.bw.tone }))} />
       {bwRow('brightness', 'Brightness')}{bwRow('contrast', 'Contrast')}{bwRow('shadow', 'Shadows')}{bwRow('highlight', 'Highlights')}{bwRow('maxDensity', 'Max density')}{bwRow('horizontal', 'Tint left–right')}{bwRow('vertical', 'Tint down–up')}
       <Select label="Highlight pt." value={c.bw.highlightPoint} options={[['off', 'Off'], ...(c.bw.highlightPoint === 'on' || (printer.route.kind === 'epson' && printer.route.python) ? [['on', 'On (photo only)'] as const] : []), ['full-page', 'Full page']]} onChange={v => act(sh$.bwChanged({ highlightPoint: v as typeof c.bw.highlightPoint }))} />
-      <Mut>The printer makes the grays. These settings change the print, not the picture on screen.</Mut>
+      <Mut>The screen shows what Epson Print Layout’s preview would show. The printer makes the grays, so the paper looks a little different.</Mut>
     </>}
     <ProofChecks sheet={sheet} />
   </Panel>;
@@ -196,7 +196,7 @@ function SheetView({ intent, box }: { intent?: Intent; box: { w: number; h: numb
   const fit = Math.min((box.w - 48) / lo.W, (box.h - 48) / lo.H), dpr = Math.min(2, window.devicePixelRatio || 1);
   const z = ui.zoom === 'fit' || ui.preview ? fit : ui.zoom === 'actual' ? CSS_PPI / IN : sheet.out.ppi / IN / dpr, pw = lo.W * z, ph = lo.H * z;
   const on = ui.proof && proof.ok, bg = on && profState?.state === 'ok' ? profState.paperRgb : '#fbfbf8';
-  const view: View = { paper: proof.ok && (ui.proof || ui.gamut) && prof ? prof.fileId : null, intent: intent ?? sheet.color.intent, bpc: sheet.color.bpc, proof: on, gamut: ui.gamut && proof.ok, gray: sheet.color.mode === 'bw' };
+  const view: View = { paper: proof.ok && (ui.proof || ui.gamut) && prof ? prof.fileId : null, intent: intent ?? sheet.color.intent, bpc: sheet.color.bpc, proof: on, gamut: ui.gamut && proof.ok, bw: sheet.color.mode === 'bw' ? sheet.color.bw : null };
   const place = (cell: number | null, id: string) => { if (sheet.layout.kind !== 'grid') { act(toast('Packed sheets are edited in Arrange')); return; } act(sh$.photoPlaced({ photo: id, cell })); if (cell !== null) act(ui$.cellSelected(cell)); act(toast(`${photos.byId[id].name} placed`)); };
   const drop = async (e: DragEvent, cell: number | null) => {
     e.preventDefault(); e.stopPropagation(); setOver(null);

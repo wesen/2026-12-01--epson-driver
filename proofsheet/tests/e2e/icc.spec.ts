@@ -1,5 +1,8 @@
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { bwTable, grayOf } from '../../src/shared/bwpreview';
+import { BW_DEFAULT } from '../../src/shared/catalog';
+import type { BwSettings } from '../../src/shared/types';
 import { DEMO_PAPER_LOOK } from '../../src/shared/demo';
 import { makePaper, makeSrgb } from '../../src/shared/icc/make';
 import { answerOpen, expect, start, test, tilesReady } from './app';
@@ -33,6 +36,24 @@ test('a new paper gets an ICC profile, and soft proof starts working', async ({ 
   await page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click(); await expect(page.locator('#tP')).toBeDisabled(); await expect(page.locator('[data-panel=color]')).toContainText('Not for Advanced B&W'); await page.locator('[data-panel=color]').getByText('Printer', { exact: true }).click();
   // Proofsheet color is blocked on the direct route.
   await page.locator('[data-panel=color] .seg').first().getByText('Proofsheet').click(); await expect(page.locator('#rp .msgs').first()).toContainText('paper profile would be applied twice');
+});
+
+test('Advanced B&W: the screen shows Epson’s preview of the settings', async ({ run }) => {
+  const { page, app } = run; await page.setViewportSize({ width: 1440, height: 900 });
+  await answerOpen(app, [join(dir, 'Corners.png'), join(dir, 'Ramp.png')]); await page.click('.hello >> text=Import photos…'); await expect(page.locator('#toast')).toHaveText('2 photos imported');
+  const colors = () => page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>('#page canvas.tile')!; return [[.2, .2], [.8, .2], [.2, .8], [.8, .8]].map(([u, v]) => { const w = new OffscreenCanvas(1, 1).getContext('2d')!; w.drawImage(c, c.width * u | 0, c.height * v | 0, 1, 1, 0, 0, 1, 1); return [...w.getImageData(0, 0, 1, 1).data].slice(0, 3); }); });
+  const off = (a: number[][], b: number[][]) => Math.max(...a.flatMap((p, i) => p.map((v, j) => Math.abs(v - b[i][j]))));
+  await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page); const plain = await colors();
+  await page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click(); const bw: BwSettings = { ...BW_DEFAULT }, panel = page.locator('[data-panel=color]');
+  const want = () => plain.map(([r, g, b]) => [...bwTable(bw).slice(grayOf(r, g, b) * 3, grayOf(r, g, b) * 3 + 3)]);
+  await expect.poll(async () => off(await colors(), want())).toBeLessThanOrEqual(4); const start = want();
+  for (const [label, key, v] of [['Brightness', 'brightness', -20], ['Contrast', 'contrast', 15], ['Tint left–right', 'horizontal', 75], ['Max density', 'maxDensity', -40]] as const) {
+    await panel.getByLabel(label).fill(String(v)); bw[key] = v; expect(off(want(), start)).toBeGreaterThan(8); await expect.poll(async () => off(await colors(), want()), { message: label }).toBeLessThanOrEqual(4);
+  }
+  await panel.locator('select').first().selectOption('light'); bw.tone = 'light'; await expect.poll(async () => off(await colors(), want())).toBeLessThanOrEqual(4);
+  if (process.env.PROOFSHEET_SHOTS) await page.screenshot({ path: process.env.PROOFSHEET_SHOTS + '/bw.png' });
+  // Color printing shows the photo as before.
+  await panel.getByText('Printer', { exact: true }).click(); await expect.poll(async () => off(await colors(), plain)).toBeLessThanOrEqual(1);
 });
 
 test('a paper made from scratch, profiles for two printers, replace and remove', async ({ run }) => {
