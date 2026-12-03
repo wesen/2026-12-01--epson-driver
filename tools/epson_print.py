@@ -24,6 +24,7 @@ from epson_job import operate
 from epson_native import PAGE_SIZES, build as build_native
 from epson_submit import send
 from escprctl import QUALITY_HEADER, quality_record
+from escpr_abwp_candidate import JOB_START
 from escpr_abwp_full import build as add_commands
 from escpr_image import prepare_rgb
 from escpr_photo_rect import mark
@@ -71,6 +72,7 @@ def parser() -> argparse.ArgumentParser:
     for name, (low, high, _) in SLIDERS.items():
         p.add_argument('--' + name, type=whole(low, high), help=f'B&W, {low} to {high}' + (' (tint)' if name in ('horizontal', 'vertical') else ''))
     p.add_argument('--highlight-point', choices=HIGHLIGHT_POINT, help='B&W; "on" covers the photo only')
+    p.add_argument('--one-direction', action='store_true', help='print in one head direction only: slower, may reduce banding')
     p.add_argument('--printer', default=os.environ.get('EPS_PRINTER_URI'), help='ipps:// address, or set EPS_PRINTER_URI')
     p.add_argument('--dry-run', action='store_true', help='build the job but do not print')
     p.add_argument('--work', type=Path, help='new folder for the job files (default: a new one under artifacts/)')
@@ -116,6 +118,15 @@ def set_paper_number(data: bytes, number: int) -> bytes:
     return data[:at] + bytes([number]) + data[at + 1:]
 
 
+def set_one_direction(data: bytes) -> bytes:
+    """Last byte of j-setj: 0 is both directions, 1 is one (names from Epson's Linux header)."""
+    start = data.find(JOB_START)
+    at = start + len(JOB_START) + 21
+    if start < 0 or data[at] != 0:
+        raise ValueError('the job does not have the expected print direction')
+    return data[:at] + b'\x01' + data[at + 1:]
+
+
 def make_job(args: argparse.Namespace, work: Path) -> Path:
     size = SIZES[args.size]
     settings = bw_settings(args)
@@ -129,6 +140,8 @@ def make_job(args: argparse.Namespace, work: Path) -> Path:
     data = add_commands(data, bw=args.bw, **settings)
     if photo_only:
         data = mark(data, tuple(json.loads((work / 'raster.json').read_text())['photo_rect']))
+    if args.one_direction:
+        data = set_one_direction(data)
     job = work / 'job.escpr'
     with job.open('xb') as handle:
         handle.write(data)

@@ -12725,3 +12725,57 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 The Linux filter sets `printDirection = 0` (`src/filter.c:953`).
+
+## Step 183: One-direction print test
+
+### Prompt Context
+
+**User prompt (verbatim):** "print matte again with one direction"
+
+**Assistant interpretation:** Print the Matte chart with only the head direction changed.
+
+**Inferred user intent:** See if the banding gets weaker.
+
+### What I did
+
+- Added `--one-direction`, which sets the last byte of j-setj to 1.
+- Built the same image with and without it, then sent the Matte chart with a new title.
+  The print result is not in this entry.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Printing in both directions can cause banding.
+
+### What worked
+
+With the same image, exactly one byte differs (0 to 1).
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+Nothing yet. It needs the sheet.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The meaning of 1 comes from Epson's Linux header. Whether this printer obeys it is not known.
+
+### What should be done in the future
+
+Compare the banding on the two sheets.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+The sheet's title differs: "OURS  Matte  1 direction".

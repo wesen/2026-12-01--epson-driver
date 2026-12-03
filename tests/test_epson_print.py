@@ -129,3 +129,11 @@ def test_bw_is_refused_where_epson_does_not_allow_it():
 
 def test_mac_numbers_and_no_bw_name_offered_papers():
     assert set(ep.MAC_NUMBERS) <= set(ep.PAPERS) and ep.NO_BW <= set(ep.PAPERS)
+
+
+def test_one_direction_changes_one_byte():
+    data = b'x' + ep.JOB_START + bytes(22) + b'end'
+    changed = ep.set_one_direction(data)
+    assert [i for i, (a, b) in enumerate(zip(data, changed)) if a != b] == [1 + len(ep.JOB_START) + 21] and len(changed) == len(data)
+    with pytest.raises(ValueError):
+        ep.set_one_direction(changed)
