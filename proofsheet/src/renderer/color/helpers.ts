@@ -1,4 +1,4 @@
-/** Extra workers that draw one page together. They end with the page, so their memory is free again. */
+/** Extra workers that draw one page together. They end with the page. Most of their memory is free then. */
 import type { Call, Calls } from './protocol';
 
 interface Waiting { ok: (v: never) => void; no: (e: Error) => void }
