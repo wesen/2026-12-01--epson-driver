@@ -29,3 +29,8 @@ Saving, photos, profiles, files and print queues moved to Go; unreadable data is
 
 Diary format is mandatory and checked; gaps backfilled
 
+
+## 2026-12-03
+
+First sheet printed by the Go program (job 16, Matte 4x6, B&W); Linux package
+

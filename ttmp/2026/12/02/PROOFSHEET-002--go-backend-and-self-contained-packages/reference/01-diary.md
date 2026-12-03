@@ -541,3 +541,140 @@ backfill table, and `--from N` skips steps from before the rule.
 ### Technical details
 
 - The second subagent diary of the conversation, for binq, belongs to its agent. I did not change it.
+
+## Step 8: The first sheet printed by the Go program
+
+One 4x6 Matte sheet was printed with the Go program and the simple packing (RLE). The printer took the job
+and reports one page. The user has not compared the sheet yet.
+
+### Prompt Context
+
+**User prompts (verbatim):** "et08550, apple chip. you can download both. print it.", then "we have matte 4x6
+in the back, and normal letter paper in cassette 2"
+
+**Assistant interpretation:** The other person has an ET-8550 and a Mac with an Apple chip. Download the two
+Electron files. Print one test sheet, on the Matte 4x6 paper.
+
+**Inferred user intent:** Find out if the built-in way can replace Python and Docker.
+
+**Commit (code):** c882031 — "Make a Linux package; add the script of the first test print"
+
+### What I did
+
+- `scripts/02-test-print.py`: prints one page through the Go program, or only checks.
+- Page: the picture of last night's Matte chart (`artifacts/prints/paper-matte/raster-preview.png`), B&W, tone
+  "darker". The user has that sheet, printed by the Python tools.
+- Rehearsal with the fake printer, then `--check` with the real one (prints nothing), then `--print`, once.
+
+### Why
+
+Same pixels and same settings: only the packing differs.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Commands against last night's job | Same names, same order |
+| Differences | 3 bytes: q-setq byte 6 (3 to 0), q-seti byte 0 (1 to 0), p-setq byte 1 (3 to 0). All are packing fields |
+| Pixels | Identical (1356 x 2076) |
+| Size of the job | 201,653 bytes instead of 205,608 |
+| First real reading of the state | idle, no warnings. MB 83, PB 60, C 67, Y 62, M 63, GY 36 |
+| Print | Job 16: sent 00:09:34, completed 00:10:47, "completed-successfully", pages: 1 |
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+- The ET-8550 accepts RLE jobs.
+- Ink levels are the same as after job 15, so the reader agrees with the Python tools.
+- For this chart the RLE job is a bit smaller. A photo may be bigger (59 % in an earlier test).
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The sheet itself.
+
+### What should be done in the future
+
+- The user compares the two sheets. If they match: set `BUILT_IN_TESTED` in `src/shared/catalog.ts`, change
+  the README, and ask about removing the Python route.
+- A color print. This one was B&W.
+
+### Code review instructions
+
+`git show c882031 -- '*02-test-print.py'`; the log is in `artifacts/prints/go-rle-1/print.log` (not committed).
+
+### Technical details
+
+- "normal letter paper in cassette 2" is not used: the app prints from the rear feeder only.
+
+## Step 9: The Linux package, and an Intel build that is not needed
+
+There is now a Linux package for Intel and AMD chips. Its window could not be tested here. An Intel Mac DMG
+was also built. Then the user said that it is not needed.
+
+### Prompt Context
+
+**User prompts (verbatim):** "et08550, apple chip. you can download both. print it." (see Step 8), then "i don't
+really care about the intel build though, my dad has a silicon chip"
+
+**Assistant interpretation:** Build the Linux package. Drop the Intel Mac.
+
+**Inferred user intent:** The app on the user's own Linux computer.
+
+**Commit (code):** c882031 — "Make a Linux package; add the script of the first test print"
+
+### What I did
+
+- Downloaded `electron-v45.3.4-linux-x64.zip` (123,953,998 bytes) and `electron-v45.3.4-darwin-x64.zip`
+  (125,133,084 bytes) from github.com/electron/electron. Both fit the checksums in `electron/checksums.json`.
+- `scripts/make-linux.sh`, and `ELECTRON_ZIPS` in `make-dmg.sh`.
+
+### Why
+
+A `.tar.gz` instead of AppImage or .deb: those two need more downloads, which the user was not asked about.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| `Proofsheet-0.1.0-linux-x64.tar.gz` | 119 MB |
+| Go program from the package, in an Intel Linux container | Starts |
+| Intel Mac app under Rosetta, `packaged.spec.ts` with 240 s | Passes in 1.2 minutes |
+
+### What didn't work
+
+- `packaged.spec.ts` with the Intel app: "Test timeout of 90000ms exceeded." The same test passed with a limit
+  of 240 s. The first run translates the app, so it is slow. I did not look further, since it is not needed.
+- The first `.tar.gz` had the user name of this Mac in its list of files. Now it says root.
+- The app window can't start in the Linux containers on this Mac: 24 libraries (GTK and others) are missing.
+
+### What I learned
+
+Nothing more.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The window on a real Linux computer. Some systems need the sandbox setting that is in the README.
+
+### What should be done in the future
+
+- The user tries the package on the Linux computer. Task `585f` stays open until then.
+
+### Code review instructions
+
+`cd proofsheet && ELECTRON_ZIPS=<folder with the zip> scripts/make-linux.sh x64`
+
+### Technical details
+
+- All other downloads were blocked while building (`ELECTRON_MIRROR`, `ELECTRON_BUILDER_BINARIES_MIRROR`
+  pointed at a closed port).
