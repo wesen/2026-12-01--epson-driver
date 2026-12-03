@@ -1000,3 +1000,86 @@ Nothing.
 
 - The DMG in `release` was built from the same code as the one in `release/next`. Only the latter's app was tested
   by itself with the fake printer.
+
+## Step 14: The Advanced B&W preview, exact for every setting tried, and a color chart
+
+The app now shows Epson Print Layout's Advanced B&W preview: sliders, tone, tint and highlight point change the
+picture on screen. The formulas were read from Epson's program and compared with its answers: no difference.
+
+The user also asked which color chart I meant. A good one did not exist. I made a file with 18 large patches.
+Nothing was printed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "a. yes
+b. whcih color chart?"
+
+**Assistant interpretation:** Build the preview. Say exactly what the color chart is.
+
+**Inferred user intent:** See B&W settings before printing, and judge whether the chart is worth a sheet.
+
+**Commit (code):** 73949cc — "Show Epson's Advanced B&W preview on the screen"
+
+### What I did
+
+- Read `internal_UIProcAbwp`, `Proc`, `ProcContrast` and `ProcGamma` in Epson Print Layout's NativeEngine.
+- Wrote the formulas in Python and compared them with Epson's program (`scripts/04-check-abw-preview-math.py`).
+- Wrote them in TypeScript (`src/shared/bwpreview.ts`). The color worker uses them for tiles in Print and Test Strip.
+- Photos in another color space are first changed to sRGB, because that is what the printer gets.
+- Made a color chart (`scripts/05-make-color-chart.py`). The picture is in `artifacts/density-chart/`, not committed.
+- Built a new Mac app into `release/next`, because the user's app was open, and a new Linux package.
+
+### Why
+
+The user asked for the preview. Reading the program gives exact formulas. Fitting curves would only be close.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Python formulas, 2,021 settings, 256 grays, 3 colors | 0 of 1,552,128 values differ |
+| TypeScript formulas against the same answers | no difference |
+| 29 of the settings, 9 grays each, kept as a test for every computer | pass |
+| App test: change five settings and read the pixels on screen | within 4 of 255 |
+| All tests | 112 unit (1 skipped: it needs the answer file), 39 app (6 skipped), Go |
+
+### What didn't work
+
+- `dis.py` first stopped with `capstone.CsError: Details are unavailable (CS_ERR_DETAIL)`. The detail switch was off.
+- Of three guesses for the last step's rounding, two were wrong (138 and 251 of 256 entries differ). Cutting off is right.
+- `npm run typecheck` found an unused variable in my new test (`error TS6133`). Fixed before the commit.
+
+### What I learned
+
+- Order: brightness, contrast, shadow, highlight, maximum density, highlight point, tone, tint. Then one last
+  gamma step of 220/180. My measured order in Step 12 was right.
+- The preview does not know the paper. No paper value goes into the formulas.
+- For the preview, Epson treats highlight point "On" and "Full page" the same.
+
+### What was tricky to build
+
+Contrast works on pairs of numbers at once, with masks instead of jumps. I wrote it as two plain formulas.
+
+### What warrants a second pair of eyes
+
+- The preview is Epson's picture on the screen. How close paper comes was not measured.
+- Rounding differs by 1 at places where a computer's `pow` differs. On this Mac none did. Linux was not tried.
+- The app test ends with settings that make the whole page nearly one color, so its last steps see less.
+- 1,500 random colors were checked for the gray formula, at two settings (Step 12), not with the new formulas.
+
+### What should be done in the future
+
+- Print the color chart from both programs and measure it, if the user wants to.
+- A paper calibration from the densitometer readings, if the user wants to.
+
+### Code review instructions
+
+- `git show 73949cc`; start with `src/shared/bwpreview.ts`.
+- `.venv/bin/python -I scripts/04-check-abw-preview-math.py <repository> 2000 answers.json`, then
+  `EPSON_ABW_ANSWERS=answers.json npx vitest run tests/unit/bwpreview.test.ts`.
+
+### Technical details
+
+- Addresses (x86_64): `internal_UIProcAbwp` 0x10008b728, `Proc` 0x10008bf5c, `ProcContrast` 0x10008c0d8,
+  `ProcGamma` 0x10008c362, last step `ImageEnhancement::Gamma`.
+- Color chart: 18 patches of 31.3 × 22.4 mm, the same layout as the gray chart of EPSON-001, Step 166.

@@ -49,3 +49,8 @@ Step 12: page-only preview (cb91085); Epson's Advanced B&W preview math probed.
 
 Step 13: user says the B&W chart matches, colors not sure; corrections to Steps 11 and 12.
 
+
+## 2026-12-03
+
+Step 14: exact Advanced B&W screen preview (73949cc), color chart file.
+
