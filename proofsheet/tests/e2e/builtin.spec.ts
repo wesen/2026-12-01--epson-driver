@@ -70,7 +70,7 @@ test('the job has exactly the pixels that the older Python tools get, upright an
 
 test('failed, unclear and done are told apart, and nothing is sent twice', async () => {
   const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
-  await page.click('#printBtn'); await expect(page.locator('#dlg')).toContainText('No sheet has been printed with it yet'); await page.keyboard.press('Escape');
+  await page.click('#printBtn'); await expect(page.locator('#dlg')).toContainText('hardly been tested on paper'); await page.keyboard.press('Escape');
   f.mode('busy'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('the printer is processing'); expect(f.jobs()).toBe(0);
   f.mode('no-paper'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('media-empty'); expect(f.jobs()).toBe(0);
   f.mode('lost'); await print(r, 'unclear'); await expect(page.locator('.job').last()).toContainText('may have printed'); expect(f.jobs()).toBe(1);

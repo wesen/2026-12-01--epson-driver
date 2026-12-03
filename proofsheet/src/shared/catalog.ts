@@ -84,6 +84,6 @@ export const stripDefaults = (media: string): StripSettings => ({
   img: null, region: 'detail', rect: { x: 0.3, y: 0.3, w: 0.34, h: 0.34 }, a: { op: 'light', step: 5, count: 5 }, b: { op: 'none', step: 5, count: 3 },
   media, blind: false
 });
-/** False until a sheet printed in the built-in way was looked at. */
+/** False until the user compared sheets printed in the built-in way and found them good. */
 export const BUILT_IN_TESTED = false;
 export const settingsDefaults = (): AppSettings => ({ units: 'in', catalogName: 'My photos', toolsFolder: '', pythonPath: '', editionSize: 25 });
