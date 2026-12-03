@@ -12539,3 +12539,72 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 Error: "Unable to establish a secure connection to host (-9806)".
+
+## Step 180: Paper types look identical, and Matte is added
+
+### Prompt Context
+
+**User prompts (verbatim):** "our prints had highlight point shift off?", "ok, prints with paper type are pretty muchall identical, even within a single printer. I put in matter paper", "why can't you check it? - Most risky calls can't be checked: 85 of 106. binq now marks those answers "not checked"."
+
+**Assistant interpretation:** Confirm the setting. Record the result. Get Matte ready. Explain binq's unchecked calls.
+
+**Inferred user intent:** Compare Matte next.
+
+### What I did
+
+- Checked the three sent jobs: Highlight Point Shift 0, no picture block marked.
+- Read Epson's Mac table of paper numbers (`CmdData/*.cmd`, key `Media`).
+- Added `matte` and built it for 4x6 and Letter. Nothing was sent.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Step 176 left the Mac numbers open.
+
+### What worked
+
+Photo Paper Glossy (job 1 after the restart) printed 1 page. The user says the paper-type
+prints look almost identical. This is by eye; no density readings were given.
+
+| Type | Mac | Linux |
+|---|---:|---:|
+| Premium Glossy | 11 | 11 |
+| Premium Semigloss | 12 | 12 |
+| Photo Paper Glossy | 52 | 52 |
+| Ultra Glossy | 38 | 38 |
+| Matte | 5 | 5 |
+| Velvet Fine Art | 25 | 5 |
+| Photo Quality Ink Jet | 29 | 5 |
+| Thin | 69 | no type |
+
+### What didn't work
+
+The first three searches for the table found nothing.
+
+### What I learned
+
+- Our Velvet would not match the Mac: it sends Matte's number.
+- The 85 unchecked binq calls (agent's list): 49 end in code in another file (41 at Apple's
+  CFNumberGetValue), 36 at a call through a pointer.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Two files hold a table. Both agree except Thin and Thick, which only one has. Which one the
+driver opens for this printer was not traced.
+
+### What should be done in the future
+
+Print Matte, then Epson's. Set number 25 for Velvet.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+`CMICommandMediaDictionary` looks up the Mac paper id, then the size, then -1.

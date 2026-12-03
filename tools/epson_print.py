@@ -31,7 +31,7 @@ TESTS = Path(__file__).resolve().parent / 'ipp-tests'
 ROOT = Path(__file__).resolve().parents[1]
 # Names follow Epson Print Layout. Each is the Linux driver's "High" quality. All allow Advanced B&W.
 PAPERS = {'premium-glossy': 'PMPHOTO_HIGH', 'premium-semigloss': 'PSGLOS_HIGH', 'photo-paper-glossy': 'LCPP_HIGH',
-          'ultra-glossy': 'PLATINA_NORMAL'}
+          'ultra-glossy': 'PLATINA_NORMAL', 'matte': 'PMMATT_HIGH'}
 SIZES = {'4x6': '4X6FULL', '5x7': '2L', '8x10': '8x10', 'letter': 'Letter', 'a4': 'A4'}
 TESTED = {('premium-glossy', '4x6')}      # printed, and compared with Epson Print Layout
 SLOT = 'RearPaperFeed'
