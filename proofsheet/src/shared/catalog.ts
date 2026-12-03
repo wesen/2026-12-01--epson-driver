@@ -23,6 +23,7 @@ export const OPS: Record<Op, { name: string; s: string }> = {
 export const OP_IDS = Object.keys(OPS) as Op[];
 export const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
 export const opLabel = (op: Op, v: number) => OPS[op].s + ' ' + signed(v);
+export const GROUPS_TEXT = [['paper', 'Printer and paper'], ['layout', 'Layout'], ['color', 'Color'], ['output', 'Print job']] as const;
 export const REASONS = ['Head strike', 'Banding', 'Color off', 'Dust or spots', 'Paper damage', 'Other'];
 
 // ---- ET-8550, direct route: what tools/epson_print.py can do -------------------------------
@@ -34,6 +35,8 @@ export const EPSON_PIXELS: Record<string, [number, number]> = {
 export const EPSON_MARGIN: Um = Math.round((8.4 / 72) * 25400);
 /** Papers where a 4×6 Advanced B&W print was compared with Epson's, by eye. */
 export const EPSON_COMPARED = new Set(['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'matte']);
+/** Paper names that tools/epson_print.py knows. */
+export const PAPER_NAMES = ['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'ultra-glossy', 'matte', 'velvet-fine-art', 'photo-quality-ink-jet'] as const;
 export const EPSON_NO_BW = new Set(['photo-quality-ink-jet']);
 export const BW_RANGES = {
   brightness: [-25, 25], contrast: [-25, 25], shadow: [-25, 25], highlight: [-25, 25], maxDensity: [-50, 0], horizontal: [-75, 75], vertical: [-75, 75]

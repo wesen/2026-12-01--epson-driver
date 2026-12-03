@@ -1,0 +1,163 @@
+/** Printing, saving to files, and recording. */
+import { nanoid } from '@reduxjs/toolkit';
+import { EPSON_PIXELS, newSheet, OPS } from '@shared/catalog';
+import { checkSheet, hasErrors } from '@shared/checks';
+import { adjustmentsFor, type Ctx } from '@shared/geometry';
+import type { PageSpec, PrintResult } from '@shared/ipc';
+import { sheetPage, stripPage, type Page } from '@shared/page';
+import { patches } from '@shared/strip';
+import type { EditionNumber, HistoryRecord, JobInfo, Op, Sheet } from '@shared/types';
+import { IN, inch } from '@shared/units';
+import { call, ensureProfile, sourceOf } from '../../color/client';
+import type { PageColor } from '../../color/protocol';
+import { pageThumb } from '../../images/thumb';
+import { adjustmentsActions, nextEdition, printRecorded, statusChanged } from '../slices/data';
+import { historyActions, nextRecordId } from '../slices/history';
+import { jobsActions } from '../slices/live';
+import { uiActions } from '../slices/ui';
+import { photoNames, profileText, selectCtx, selectProfile, selectSheet, selectStripSheet } from '../selectors';
+import type { RootState, Thunk } from '../index';
+import { problem, toast } from './app';
+import { editionNumbers } from './sheets';
+
+export type Target = { kind: 'print'; copies: number; dryRun: boolean } | { kind: 'file'; path: string; format: 'tiff' | 'pdf' } | { kind: 'record' };
+const BAND = 256, MAX_PAGE = 40000;
+
+// ---- how a page becomes pixels ---------------------------------------------------------------------------
+interface Raster { width: number; height: number; scale: number; ox: number; oy: number; ppi: number }
+/** The pixels of a page. The direct ET-8550 route gets exactly the printable pixels its tool wants. */
+export function rasterFor(cx: Ctx, sh: Sheet, page: { W: number; H: number }, target: Target): Raster {
+  if (target.kind === 'print' && cx.printer.route.kind === 'epson') {
+    const [a, b] = EPSON_PIXELS[sh.media], [width, height] = page.W > page.H ? [b, a] : [a, b], scale = 360 / IN;
+    return { width, height, scale, ox: (page.W - width / scale) / 2, oy: (page.H - height / scale) / 2, ppi: 360 };
+  }
+  const ppi = sh.out.ppi, scale = ppi / IN;
+  return { width: Math.max(1, Math.round(page.W * scale)), height: Math.max(1, Math.round(page.H * scale)), scale, ox: 0, oy: 0, ppi };
+}
+
+async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, title: string, progress: (part: number, sending?: boolean) => void): Promise<PrintResult> {
+  const cx = selectCtx(s), r = rasterFor(cx, sh, page, target), route = cx.printer.route, profile = selectProfile(s, sh), api = window.proofsheet;
+  if (r.width > MAX_PAGE || r.height > MAX_PAGE) throw new Error('This page is too long for that resolution. Choose 360 ppi or a shorter page.');
+  const color: PageColor = sh.color.mode === 'app' && profile ? { mode: 'paper', paper: profile.fileId, intent: sh.color.intent, bpc: sh.color.bpc } : { mode: 'srgb' };
+  if (color.mode === 'paper') await ensureProfile(color.paper);
+  let spec: PageSpec['target'], embed: string | null = null;
+  if (target.kind === 'file') { spec = { kind: 'file', path: target.path, format: target.format }; embed = color.mode === 'paper' ? color.paper : 'sRGB'; }
+  else if (target.kind === 'print' && route.kind === 'cups') {
+    // Paper numbers go out untagged, so that nothing converts them again.
+    spec = { kind: 'cups', queue: route.queue, options: [route.options, color.mode === 'paper' ? route.noColorOptions : ''].join(' ').trim(), copies: target.copies, media: { w: page.W, h: page.H } };
+    embed = color.mode === 'paper' ? null : 'sRGB';
+  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun };
+  else throw new Error('This printer has no connection. Save a file, or record the print only.');
+
+  // Load only as much of each photo as the page needs.
+  const ids = [...new Set(page.items.map(i => i.photo))];
+  const id = await api.pageBegin({ width: r.width, height: r.height, ppi: r.ppi, title, embed, target: spec }, s.settings.toolsFolder, s.settings.pythonPath);
+  let finishing = false;
+  try {
+    for (const p of ids) {
+      const uses = page.items.filter(i => i.photo === p), need = Math.max(...uses.map(i => { const [w, h] = i.rot ? [i.h, i.w] : [i.w, i.h]; return Math.max((w * r.scale) / i.crop.w, (h * r.scale) / i.crop.h); }));
+      await call('full', { key: p, source: await sourceOf(s.photos.byId[p]), max: Math.ceil(need * 1.5) });
+    }
+    for (let y = 0; y < r.height; y += BAND) {
+      const rows = Math.min(BAND, r.height - y);
+      await api.pageBand(id, await call('band', { page, scale: r.scale, width: r.width, height: r.height, ox: r.ox, oy: r.oy, y0: y, rows, color, sharpen: sh.out.sharpen }));
+      progress((y + rows) / r.height);
+    }
+    finishing = true; progress(1, true);
+    return await api.pageFinish(id);
+  } catch (e) {
+    if (!finishing) await api.pageCancel(id).catch(() => undefined);
+    throw e;
+  } finally { void call('fullDrop', null); }
+}
+
+// ---- records ---------------------------------------------------------------------------------------------------
+function makeRecord(s: RootState, sh: Sheet, page: Page, o: Partial<HistoryRecord> & { id: string; thumb: string; job: JobInfo }): HistoryRecord {
+  const printer = s.catalog.printers[s.catalog.printer], preset = sh.preset ? s.presets.find(p => p.id === sh.preset!.id) : null;
+  return {
+    kind: 'print', t: Date.now(), printer: printer.id, printerName: printer.name, status: 'kept', reason: '', notes: '', sheet: structuredClone(sh), paperName: s.catalog.papers[sh.paper]?.name ?? '',
+    imgs: [...new Set(page.items.map(i => i.photo))].map(id => ({ id, name: s.photos.byId[id]?.name ?? id, adj: structuredClone(adjustmentsFor(sh, id, s.adjustments)) })),
+    lot: s.lots[sh.paper]?.lot ?? '', preset: sh.preset ? { id: sh.preset.id, name: preset?.name ?? '', v: sh.preset.v } : null, edition: null,
+    profile: profileText(s, sh), profileId: sh.color.mode === 'app' ? selectProfile(s, sh)?.fileId ?? null : null, ...(printer.demo ? { demo: true } : {}), ...o
+  };
+}
+const routeName = (s: RootState, t: Target): JobInfo['route'] => (t.kind === 'record' ? 'record' : t.kind === 'file' ? 'file' : s.catalog.printers[s.catalog.printer].route.kind === 'epson' ? 'epson' : 'cups');
+
+/** Do it, and write it down. A failed job leaves no record. A saved file is not a print, so it isn't recorded either. */
+async function output(d: Parameters<Thunk>[0], get: () => RootState, sh: Sheet, page: Page, target: Target, title: string, kind: 'print' | 'strip', more: () => Partial<HistoryRecord>): Promise<HistoryRecord | null> {
+  let job: JobInfo = { route: routeName(get(), target), state: 'done', message: 'Recorded only. Proofsheet did not print it.', copies: target.kind === 'print' ? target.copies : 1 };
+  if (target.kind !== 'record') {
+    const id = nanoid();
+    d(jobsActions.started({ id, title }));
+    let last = 0;
+    try {
+      const r = await renderPage(get(), sh, page, target, title, (part, sending) => { if (sending || part - last > 0.02) { last = part; d(jobsActions.progressed({ id, part, phase: sending ? 'sending' : undefined })); } });
+      d(jobsActions.ended({ id, phase: r.state, message: r.message, details: r.details }));
+      if (r.state === 'failed' || target.kind === 'file' || (target.kind === 'print' && target.dryRun)) { d(toast(r.message, true)); return null; }
+      job = { ...job, state: r.state, message: r.message };
+    } catch (e) {
+      d(jobsActions.ended({ id, phase: 'failed', message: (e as Error).message, details: '' })); d(problem(e)); return null;
+    }
+  }
+  const s = get(), record = makeRecord(s, sh, page, { id: nextRecordId(s.history, kind), kind, thumb: await pageThumb(page), job, ...more() });
+  if (job.state === 'unclear') record.notes = `Not sure it printed: ${job.message}`;
+  d(printRecorded({ record, sheetsUsed: job.copies }));
+  d(uiActions.recordSelected(record.id));
+  return record;
+}
+
+export const printSheets = (ids: string[], target: Target, edition: { of: number } | null): Thunk<Promise<void>> => async (d, get) => {
+  d(uiActions.dialogClosed());
+  const done: HistoryRecord[] = [];
+  for (const id of ids) {
+    const s = get(), sh = s.sheets.list.find(x => x.id === id); if (!sh) continue;
+    const cx = selectCtx(s), checks = checkSheet(cx, sh, s.lots), name = `Sheet ${s.sheets.list.indexOf(sh) + 1}`;
+    if (target.kind !== 'record' && target.kind !== 'file' && hasErrors(checks)) { d(toast(`${name}: ${checks.find(c => c.level === 'err')!.text}`, true)); break; }
+    const page = sheetPage(cx, sh, s.adjustments); if (!page.items.length) { d(toast(`${name} has no photos`)); continue; }
+    let numbers: EditionNumber[] | null = null;
+    if (edition) try { numbers = editionNumbers(s, [...new Set(page.items.map(i => i.photo))], edition.of); } catch (e) { d(problem(e)); break; }
+    const r = await output(d, get, sh, page, target, `Proofsheet ${name}`, 'print', () => ({ edition: numbers }));
+    if (r) { done.push(r); if (r.job.state === 'unclear') break; } else if (target.kind === 'print') break;
+  }
+  if (done.length === 1) { const r = done[0]; d(toast(r.job.state === 'unclear' ? `${r.id}: ${r.job.message}` : `${r.id} recorded${r.edition ? ' · edition ' + r.edition.map(e => e.n + '/' + e.of).join(', ') : ''}`, r.job.state === 'unclear')); }
+  else if (done.length) d(toast(`${done.length} sheets recorded`));
+};
+
+// ---- test strips ----------------------------------------------------------------------------------------------------
+export function stripSheet(s: RootState): Sheet {
+  const T = s.strip, src = selectStripSheet(s), cat = s.catalog, M = cat.media[T.media], P = cat.papers[src.paper], printer = cat.printers[cat.printer];
+  const ok = P.feeds.filter(f => printer.feeders.includes(f) && !cat.feeders[f]?.roll), source = ok.includes(src.source) && !ok.includes('sheet') ? src.source : ok.includes('sheet') && T.media !== '13x19' ? 'sheet' : ok[0] ?? src.source;
+  return newSheet({ paper: src.paper, media: T.media, source, orient: M?.h && M.h > M.w ? 'landscape' : 'portrait', cells: [], color: structuredClone(src.color), out: structuredClone(src.out) });
+}
+export function stripHead(s: RootState): string {
+  const T = s.strip, photo = T.img ? s.photos.byId[T.img] : null; if (!photo) return '';
+  const sh = selectStripSheet(s), lot = s.lots[sh.paper]?.lot;
+  return `${nextRecordId(s.history, 'strip')} · ${photo.name}, ${T.region === 'detail' ? 'detail' : 'whole photo'} · ${OPS[T.a.op as Op].name} steps of ${T.a.step}${T.b.op !== 'none' ? ` × ${OPS[T.b.op].name} steps of ${T.b.step}` : ''} · ${s.catalog.papers[sh.paper].short}${lot ? ' lot ' + lot : ''} · ${sh.color.mode === 'app' ? profileText(s, sh) : sh.color.mode === 'bw' ? 'Advanced B&W' : 'driver color'} · ${new Date().toLocaleDateString()}`;
+}
+export const selectStripPage = (s: RootState) => stripPage(selectCtx(s), s.strip, s.sheets.list, s.adjustments, stripHead(s));
+
+export const printStrip = (target: Target): Thunk<Promise<void>> => async (d, get) => {
+  d(uiActions.dialogClosed());
+  const s = get(), page = selectStripPage(s), T = s.strip; if (!page || !T.img) return;
+  const sh = stripSheet(s), own = structuredClone(s.adjustments[T.img] ?? []), name = s.photos.byId[T.img].name;
+  const r = await output(d, get, sh, page, target, `Proofsheet strip ${name}`, 'strip', () => ({
+    status: 'test', imgs: [{ id: T.img!, name, adj: own }],
+    strip: { op: OPS[T.a.op as Op].name + (T.b.op !== 'none' ? ' × ' + OPS[T.b.op].name : ''), step: T.a.step, count: patches(T).list.length, region: T.region === 'detail' ? 'detail' : 'whole photo', pick: null, setup: structuredClone(T) }
+  }));
+  if (r) d(toast(r.job.state === 'unclear' ? `${r.id}: ${r.job.message}` : `${r.id} recorded. Pick a patch once it dries.`, r.job.state === 'unclear'));
+};
+export const applyPick = (): Thunk => (d, get) => {
+  const s = get(), T = s.strip, pk = patches(T).list[s.ui.pick]; if (!pk || !T.img || !pk.adj.length) return;
+  // The newest strip of this photo with the same settings.
+  const key = (x: typeof T) => JSON.stringify([x.img, x.a, x.b, x.region, x.rect, x.blind]), from = s.history.records.find(r => r.kind === 'strip' && r.strip && key(r.strip.setup) === key(T));
+  d(adjustmentsActions.added({ photo: T.img, adj: pk.adj, from: from?.id ?? 'test strip' }));
+  if (from) d(historyActions.pickSaved({ id: from.id, pick: pk.label }));
+  d(uiActions.stripReset()); d(toast(`${pk.label} applied to ${s.photos.byId[T.img].name}`));
+};
+
+// ---- history ---------------------------------------------------------------------------------------------------------------
+export const setStatus = (id: string, status: HistoryRecord['status']): Thunk => (d, get) => {
+  const r = get().history.records.find(x => x.id === id); if (!r) return;
+  d(statusChanged({ id, status, released: status === 'rejected' ? r.edition ?? [] : [] }));
+};
+export { nextEdition, photoNames, selectSheet, inch };

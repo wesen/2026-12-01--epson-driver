@@ -338,3 +338,153 @@ Nine profiles × 2 intents × with and without black point compensation:
 ### Technical details
 
 - Gamut warning rule: section 8.4 of the design document.
+
+## Step 5: The store, the main process, and the color worker
+
+This step wrote the parts below the screens: the Redux store, saving, file and printer access, and
+the worker that makes previews and print pages. They were written one after the other and first
+committed together with Step 6. That is later than the rule in `AGENTS.md` asks for.
+
+### Prompt Context
+
+**User prompt (verbatim):** "use redux to manage state i the applciation" and "and typescript"
+(both came in while Step 2 was running; the main prompt is in Step 1)
+
+**Assistant interpretation:** All data that the screens show or save lives in one Redux store, in
+TypeScript.
+
+**Inferred user intent:** One clear place for the data, with typed code that is easy to change.
+
+**Commit (code):** see Step 6
+
+### What I did
+
+| Part | Files |
+|---|---|
+| Store | `src/renderer/store/` : slices, selectors, thunks, saved workspace |
+| Main process | `src/main/` : windows, files, ICC library, ink, print routes |
+| Bridge | `src/preload/index.ts`, `src/shared/ipc.ts` |
+| Photos | `src/renderer/images/`, `src/shared/embedded.ts`, `src/shared/tiffread.ts` |
+| Color worker | `src/renderer/color/` |
+| Made-up profiles for the demo | `src/shared/icc/make.ts` |
+| Tests | `tests/unit/store.test.ts`, `tests/unit/icc-make.test.ts` |
+
+### Why
+
+Screens are easier to write when everything below them already works.
+
+### What worked
+
+- 15 store tests: paper counts, edition numbers, preset versions, saving and damaged files.
+- The profiles we make (versions 2 and 4) give the same colors in our code and in LittleCMS.
+  So the version 4 code is now compared too, but only with profiles made by us.
+
+### What didn't work
+
+- The first version 4 comparison failed: `v4.icc per false: expected 0.8075178815251661 to be less
+  than 0.6`. LittleCMS always uses black point compensation for "perceptual" with a version 4
+  paper. Our code did it only when the photo's profile was version 4 too. Fixed.
+- `Error: Test timed out in 5000ms.` The damaged-file test made the profile 400 times. It now makes
+  it once.
+- One of my store tests expected only PS-0012 when searching for "night". PS-0009 has that photo
+  too, so the test was wrong. While fixing it, a careless `sed` broke the line:
+  `Error: Invalid Chai property: X`. Fixed by hand.
+
+### What I learned
+
+Redux Toolkit can check at run time that nobody changes the state directly. With thousands of
+history records this check is slow, so it is off; the reducers are the only place that changes data.
+
+### What was tricky to build
+
+- A sheet must become possible again when the printer or paper changes (size, feeder, borderless).
+  That needs three slices at once. It is one rule after all reducers, in `rootReducer`.
+- Autosave waits until 400 ms after the last change. Opening a dialog must not save.
+
+### What warrants a second pair of eyes
+
+- `rootReducer` in `store/index.ts`.
+- `verdict()` in `src/main/print/epson.ts`: it decides between "printed", "not printed" and
+  "not sure".
+
+### What should be done in the future
+
+- Undo. The store makes it possible, but it was not asked for.
+
+### Code review instructions
+
+`npm run typecheck && npm test`
+
+### Technical details
+
+- Workspace files: `workspace-main.json` and `workspace-demo.json`, with a `.bak` of the version
+  before. A damaged file is kept as `.broken-<time>`.
+
+## Step 6: All screens, and the first start of the app
+
+The four screens and all dialogs exist, and the app was started for the first time. It opened on
+the first try. Quitting did not work and was fixed.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1; during this step: "how far are we?"
+
+**Assistant interpretation:** Go on, and tell the user the real status.
+
+**Inferred user intent:** See progress.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+- Wrote `index.html`, `main.tsx`, `boot.ts`, `styles.css` (the prototype's CSS plus a small part),
+  `components/`, `modules/`, `dialogs/`.
+- Wrote a Playwright helper that starts the built app with its own data folder
+  (`tests/e2e/app.ts`).
+- Looked at the four screens next to the prototype's pictures.
+
+### Why
+
+The design asks for all features of the prototype. The prototype's CSS was kept so that the app
+looks the same.
+
+### What worked
+
+- All four screens show the demo data and look like the prototype.
+- No errors in the console.
+
+### What didn't work
+
+| Problem | Cause | Fix |
+|---|---|---|
+| Playwright hung after the test | The window waits for saving when it closes. That cancelled the quit | Quit again after saving |
+| "Actual size" button was cut off | The bar squeezed the buttons | They keep their width |
+| No pictures in the demo's history | They are made by drawing, and nothing drew them | Drawn after the demo is opened |
+| Test Strip: the whole left panel was dark | The shadow around the region box reaches too far. **The prototype has this too** | Cut off at the picture's edge |
+
+### What I learned
+
+The prototype's picture of Test Strip shows the dark panel too. So "same as the prototype" is not
+always right.
+
+### What was tricky to build
+
+- Pictures are drawn in the Display P3 color space, so that vivid colors are not cut to sRGB on a
+  good screen.
+- A dialog must keep the keyboard focus. The rest of the window is `inert` while one is open.
+
+### What warrants a second pair of eyes
+
+- `ProofChecks` in `modules/print.tsx`: the boxes are off without an ICC profile.
+
+### What should be done in the future
+
+- Test every feature by clicking (next step).
+
+### Code review instructions
+
+`npm run build && npm start`, then Settings → Data → Open the demo.
+
+### Technical details
+
+- Window settings: sandbox on, no Node in the page, no network, strict content policy.

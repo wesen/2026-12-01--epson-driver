@@ -66,7 +66,7 @@ function blackPoint(from: number, to: number): Step | null {
 const V4_PERCEPTUAL_BLACK = 3.1373;      // the fixed black of version 4 perceptual tables
 
 function bpcStep(src: Space, dst: Space, intent: Intent, bpc: boolean): Step | null {
-  const forced = intent === 'per' && (src.table ? src.major >= 4 : false) && dst.major >= 4;
+  const forced = intent === 'per' && dst.major >= 4;       // the version 4 rules ask for it
   if (!bpc && !forced) return null;
   const black = (s: Space, dest: boolean) => (s.table && s.major >= 4 && intent === 'per' ? V4_PERCEPTUAL_BLACK : dest ? paperBlack(s, intent) : darkest(s, intent));
   return blackPoint(black(src, false), black(dst, true));

@@ -1,0 +1,75 @@
+/** Every call the window may make. Main checks all arguments again. */
+import type { Ink, PrintRoute } from './types';
+
+export type WorkspaceName = 'main' | 'demo';
+export interface FileInfo { path: string; name: string; size: number }
+export interface LoadedWorkspace { json: string | null; note: string | null }
+export interface ProfileFile { fileId: string; fileName: string; bytes: Uint8Array }
+export interface InstalledProfile { path: string; fileName: string; description: string; size: number }
+export type InkResult = { ok: true; inks: Ink[]; state: string } | { ok: false; message: string };
+
+/** A finished page is sent in bands of rows, then used. */
+export interface PageSpec {
+  width: number; height: number; ppi: number; title: string;
+  /** Profile to embed in files: an id in the library, 'sRGB', or null for none. */
+  embed: string | null;
+  target:
+    | { kind: 'file'; path: string; format: 'tiff' | 'pdf' }
+    | { kind: 'cups'; queue: string; options: string; copies: number; media: { w: number; h: number } }
+    | { kind: 'epson'; uri: string; paper: string; size: string; bw: EpsonBw | null; dryRun: boolean };
+}
+export interface EpsonBw { tone: string; brightness: number; contrast: number; shadow: number; highlight: number; maxDensity: number; horizontal: number; vertical: number; highlightPoint: string }
+/** 'unclear': something may have printed. Never retried automatically. */
+export interface PrintResult { state: 'done' | 'failed' | 'unclear'; message: string; details: string }
+export interface ToolsInfo { ok: boolean; folder: string; python: string; message: string }
+export type MenuCommand = 'import' | 'settings' | 'print' | 'print-all' | 'module:print' | 'module:arrange' | 'module:test-strip' | 'module:history';
+
+export interface Api {
+  workspaceLoad(name: WorkspaceName): Promise<LoadedWorkspace>;
+  workspaceSave(name: WorkspaceName, json: string): Promise<void>;
+  workspaceCurrent(name?: WorkspaceName): Promise<WorkspaceName>;
+
+  photosChoose(): Promise<FileInfo[]>;
+  photosRegister(paths: string[]): Promise<FileInfo[]>;
+  photoRead(path: string): Promise<Uint8Array>;
+  photoExists(paths: string[]): Promise<boolean[]>;
+  thumbRead(key: string): Promise<Uint8Array | null>;
+  thumbWrite(key: string, bytes: Uint8Array): Promise<void>;
+
+  profileChoose(): Promise<ProfileFile | null>;
+  profilesInstalled(): Promise<InstalledProfile[]>;
+  profileImportPath(path: string): Promise<ProfileFile>;
+  profileRead(fileId: string): Promise<Uint8Array | null>;
+  profileStore(fileName: string, bytes: Uint8Array): Promise<string>;
+
+  saveText(title: string, name: string, text: string): Promise<string | null>;
+  openText(title: string, extension: string): Promise<{ name: string; text: string } | null>;
+  copyText(text: string): Promise<void>;
+  savePath(title: string, name: string, extension: string): Promise<string | null>;
+  savePdf(title: string, name: string, html: string): Promise<string | null>;
+  chooseFolder(title: string): Promise<string | null>;
+
+  queues(): Promise<string[]>;
+  ink(route: PrintRoute): Promise<InkResult>;
+  toolsCheck(folder: string, python: string): Promise<ToolsInfo>;
+  printerTool(tool: 'nozzle-check' | 'clean', uri: string, folder: string, python: string): Promise<PrintResult>;
+  pageBegin(spec: PageSpec, folder: string, python: string): Promise<string>;
+  pageBand(id: string, rgb: Uint8Array): Promise<void>;
+  pageFinish(id: string): Promise<PrintResult>;
+  pageCancel(id: string): Promise<void>;
+}
+
+export const API_NAMES: (keyof Api)[] = [
+  'workspaceLoad', 'workspaceSave', 'workspaceCurrent', 'photosChoose', 'photosRegister', 'photoRead', 'photoExists', 'thumbRead', 'thumbWrite',
+  'profileChoose', 'profilesInstalled', 'profileImportPath', 'profileRead', 'profileStore', 'saveText', 'openText', 'copyText', 'savePath', 'savePdf', 'chooseFolder',
+  'queues', 'ink', 'toolsCheck', 'printerTool', 'pageBegin', 'pageBand', 'pageFinish', 'pageCancel'
+];
+
+export interface Bridge extends Api {
+  /** Path of a file dropped on the window. */
+  pathOf(file: File): string;
+  platform: string;
+  onMenu(f: (c: MenuCommand) => void): void;
+  /** Called when the window is closing: save, then resolve. */
+  onClosing(f: () => Promise<void>): void;
+}
