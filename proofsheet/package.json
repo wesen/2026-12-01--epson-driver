@@ -7,7 +7,7 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "npm run backend && electron-vite dev",
     "backend": "cd backend && CGO_ENABLED=0 go build -trimpath -ldflags=\"-s -w\" -o bin/proofsheet-backend .",
     "build": "npm run backend && electron-vite build",
     "start": "electron-vite preview",

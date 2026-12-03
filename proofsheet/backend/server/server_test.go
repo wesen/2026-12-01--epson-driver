@@ -16,6 +16,7 @@ import (
 	"github.com/wesen/proofsheet/backend/ipp/ipptest"
 	"github.com/wesen/proofsheet/backend/mdns"
 	"github.com/wesen/proofsheet/backend/printing"
+	"github.com/wesen/proofsheet/backend/store"
 )
 
 const token = "0123456789abcdef0123456789abcdef"
@@ -25,7 +26,11 @@ func run(t *testing.T) (base string) {
 	port := s.Listener.Addr().(*net.TCPAddr).Port
 	p := printing.New(nil)
 	p.Step = time.Millisecond
-	s.Config.Handler = Handler(Options{Token: token, Port: port, Printing: p, Find: func(context.Context, time.Duration) ([]mdns.Printer, error) { return []mdns.Printer{{Name: "x"}}, nil }})
+	data, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Config.Handler = Handler(Options{Token: token, Port: port, Printing: p, Store: data, Find: func(context.Context, time.Duration) ([]mdns.Printer, error) { return []mdns.Printer{{Name: "x"}}, nil }})
 	s.Start()
 	t.Cleanup(s.Close)
 	return s.URL
@@ -47,7 +52,7 @@ func call(t *testing.T, method, url string, body []byte, change ...func(*http.Re
 
 func TestOnlyWithTheToken(t *testing.T) {
 	base := run(t)
-	for path, method := range map[string]string{"/api/health": "GET", "/api/printer/discover": "GET", "/api/printer/state": "POST", "/api/print": "POST", "/api/printer/clean": "POST", "/api/printer/nozzle-check": "POST", "/": "GET"} {
+	for path, method := range map[string]string{"/api/health": "GET", "/api/printer/discover": "GET", "/api/printer/state": "POST", "/api/print": "POST", "/api/printer/clean": "POST", "/api/printer/nozzle-check": "POST", "/": "GET", "/api/workspace": "PUT", "/api/photos/read": "POST", "/api/file": "POST", "/api/queue": "POST", "/api/profile/import": "POST"} {
 		for name, f := range map[string]func(*http.Request){
 			"no token": func(q *http.Request) { q.Header.Del("Authorization") }, "wrong token": func(q *http.Request) { q.Header.Set("Authorization", "Bearer x") },
 			"other host": func(q *http.Request) { q.Host = "evil.example" }, "a web page": func(q *http.Request) { q.Header.Set("Origin", "https://evil.example") },

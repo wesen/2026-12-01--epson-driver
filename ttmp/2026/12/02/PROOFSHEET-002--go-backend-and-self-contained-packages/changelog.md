@@ -19,3 +19,8 @@ The app prints with the Go program; printers are found on the network
 
 Self-contained DMG for Apple chips; tested alone with a fake printer
 
+
+## 2026-12-02
+
+Saving, photos, profiles, files and print queues moved to Go; unreadable data is no longer taken for missing data
+

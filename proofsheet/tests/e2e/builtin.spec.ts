@@ -1,8 +1,9 @@
 /** Printing with the Go program inside the app, to a fake printer. No Python tools, no Docker. */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { answerOpen, expect, start, test, tilesReady, type Running } from './app';
+import { answerOpen, answerSave, expect, start, test, tilesReady, type Running } from './app';
 import { folder, png } from './fixtures';
 
 const backend = resolve(import.meta.dirname, '../../backend'), python = process.env.PROOFSHEET_PYTHON ?? resolve(import.meta.dirname, '../../../.venv/bin/python');
@@ -89,13 +90,42 @@ test('ink levels, nozzle check, cleaning, and choosing a printer', async () => {
   await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
 });
 
-test('Highlight Point On is refused; a missing backend says so; quitting stops the program', async () => {
-  const f = await fake(), r = await ready(f, { PROOFSHEET_BACKEND: join(dir, 'nothing') }), { page } = r;
+const programs = (r: Running) => execFileSync('sh', ['-c', 'ps -axo pid,ppid,command | grep "proofsheet-backend serv[e]" || true']).toString().split('\n').map(l => l.trim().split(/\s+/)).filter(l => l[1] === String(r.app.process().pid)).map(l => Number(l[0]));
+
+test('Highlight Point On is not offered; quitting stops the Go program', async () => {
+  const f = await fake(), r = await ready(f), { page } = r;
   await page.click('text=Read ink levels'); await expect(page.locator('[data-panel=printer]')).toContainText('No printer address');
-  await page.click('#findPrinter'); await expect(page.locator('#toast')).toContainText('is missing'); await r.app.close();
-  const q = await ready(f); await q.page.click('#findPrinter'); await expect(q.page.locator('#toast')).toHaveText('Found EPSON Test Printer'); await q.page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click();
-  expect(await q.page.locator('label:has-text("Highlight pt.") + select option, select[aria-label="Highlight pt."] option').allTextContents()).not.toContain('On (photo only)');
-  const mine = () => execFileSync('sh', ['-c', 'ps -axo ppid,command | grep "proofsheet-backend serv[e]" || true']).toString().split('\n').filter(l => l.trim().startsWith(String(pid) + ' ')).length, pid = q.app.process().pid!;
-  expect(mine()).toBe(1); await q.app.close(); await new Promise(x => setTimeout(x, 500)); expect(mine()).toBe(0);
-  f.stop(); expect(existsSync(program)).toBe(true);
+  await page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click(); const options = page.locator('[data-panel=color] select').filter({ hasText: 'Full page' }).locator('option');
+  expect(await options.allTextContents()).toEqual(['Off', 'Full page']);
+  expect(programs(r).length).toBe(1); const pid = r.app.process().pid; await r.app.close(); await new Promise(x => setTimeout(x, 800));
+  expect(execFileSync('sh', ['-c', `ps -axo ppid,command | grep "proofsheet-backend serv[e]" | grep -c "^ *${pid} " || true`]).toString().trim()).toBe('0'); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('if the Go program stops, it is started again and nothing is lost', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, [pid] = programs(r); process.kill(pid, 'SIGKILL'); await page.waitForTimeout(300);
+  await page.locator('[data-panel=paper]').getByText('Landscape').click(); await page.waitForTimeout(1500);      // saves
+  expect(programs(r).length).toBe(1); expect(programs(r)[0]).not.toBe(pid);
+  await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer'); await print(r, 'done'); expect(f.jobs()).toBe(1);      // reads the photo again
+  await page.click('[data-m=history]'); await r.app.close(); expect(r.errors).toEqual([]);
+  const q = await start(r.data, { PROOFSHEET_MDNS: f.mdns }); await q.page.click('[data-m=history]'); await expect(q.page.locator('[data-record]')).toHaveCount(1); await q.app.close(); f.stop(); expect(q.errors).toEqual([]);
+});
+
+test('saved data that can’t be read is not replaced by an empty workspace', async () => {
+  const f = await fake(), r = await ready(f), file = join(r.data, 'workspace-main.json'); await r.page.waitForTimeout(1500); await r.app.close();
+  const before = readFileSync(file, 'utf8'); chmodSync(file, 0);
+  const q = await start(r.data, { PROOFSHEET_MDNS: f.mdns }, '#dlg'); await expect(q.page.locator('#dlg')).toContainText('can’t be read'); await expect(q.page.locator('#app')).toHaveCount(0); await q.page.keyboard.press('Escape'); await q.page.waitForTimeout(1500); await q.app.close();
+  chmodSync(file, 0o600); expect(readFileSync(file, 'utf8')).toBe(before); expect(existsSync(file + '.tmp')).toBe(false); f.stop();
+});
+
+test('without the Go program the app says so and ends', async () => {
+  const electron = createRequire(import.meta.url)('electron') as string;
+  const r = spawnSync(electron, [resolve(import.meta.dirname, '../..')], { env: { ...process.env, PROOFSHEET_DATA: folder(), PROOFSHEET_QUIET: '1', PROOFSHEET_BACKEND: join(dir, 'nothing') }, timeout: 30_000, encoding: 'utf8' });
+  expect(r.status).toBe(1); expect(r.stderr).toContain('is missing');
+});
+
+test('a saved file appears only when it is complete, and a full disk or a bad place is reported', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, d = folder(), save = async (path: string, phase: string) => { await answerSave(r.app, path); await page.click('#printBtn'); await page.click('#dlg >> text=Save as file'); await page.click('#doPrint'); await expect(page.locator('.job').last()).toHaveAttribute('data-phase', phase, { timeout: 30_000 }); };
+  await save(join(d, 'none', 'x.tif'), 'failed'); await expect(page.locator('.job').last()).toContainText('Not saved');
+  writeFileSync(join(d, 'p.tif'), 'older'); await save(join(d, 'p.tif'), 'done'); expect(readFileSync(join(d, 'p.tif')).subarray(0, 2).toString()).toBe('II'); expect(readdirSync(d)).toEqual(['p.tif']);
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
 });

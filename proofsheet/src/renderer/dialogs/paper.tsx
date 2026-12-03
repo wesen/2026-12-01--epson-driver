@@ -50,12 +50,12 @@ export function PaperDialog({ id, printer: start, back }: { id: string | null; p
     setBusy(false);
   };
   const save = () => {
-    if (!ok) return;
+    if (!ok || busy) return;
     const name = p.name.trim(); act(catalogActions.paperSaved({ ...p, name, short: p.short.trim() || name })); act(toast(`${name} saved`)); close();
   };
   return <Frame wide title={id ? 'Edit paper' : 'New paper'} onSubmit={save} foot={<>
     {id && Object.keys(cat.papers).length > 1 ? <Btn disabled={used} title={used ? 'A sheet in the queue uses this paper' : undefined} onClick={() => { act(catalogActions.paperDeleted(id)); close(); }}>Delete</Btn> : null}
-    <Btn onClick={close}>Cancel</Btn><Btn id="paperSave" pri disabled={!ok} onClick={save}>Save</Btn></>}>
+    <Btn onClick={close}>Cancel</Btn><Btn id="paperSave" pri disabled={!ok || busy} onClick={save}>{busy ? 'Importing…' : 'Save'}</Btn></>}>
     {demo ? <div className="warn">This is the demo workspace. Its papers are made up.</div> : null}
     <div className="two">
       <TextRow id="ppName" label="Name" value={p.name} onChange={v => set({ name: v })} placeholder="Maker and paper" /><TextRow id="ppShort" label="Short name" value={p.short} onChange={v => set({ short: v })} placeholder="Shown in lists" />

@@ -12,12 +12,12 @@ for (const n of ['lp', 'lpstat', 'ipptool']) { writeFileSync(join(fakeBin, n), '
 const noProfiles = mkdtempSync(join(tmpdir(), 'ps-noicc-'));
 
 /** Start the built app with its own data folder. */
-export async function start(data = mkdtempSync(join(tmpdir(), 'ps-e2e-')), env: Record<string, string> = {}): Promise<Running> {
+export async function start(data = mkdtempSync(join(tmpdir(), 'ps-e2e-')), env: Record<string, string> = {}, shows = '#app'): Promise<Running> {
   const app = await _electron.launch({ args: [root, ...(process.env.CI || process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env as Record<string, string>, PATH: fakeBin + delimiter + process.env.PATH, PROOFSHEET_PROFILES: noProfiles, PROOFSHEET_QUIET: '1', PROOFSHEET_MDNS: '127.0.0.1:9', PROOFSHEET_DATA: data, ...env } });
   const page = await app.firstWindow(), errors: string[] = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
-  await page.waitForSelector('#app', { timeout: 30_000 });
+  await page.waitForSelector(shows, { timeout: 30_000 });
   return { app, page, data, errors };
 }
 /** What the next file dialogs answer. Pass null for "cancelled". */

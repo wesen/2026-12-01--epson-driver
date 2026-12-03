@@ -105,11 +105,22 @@ The window still has no network. Only Electron's main part talks to Go.
 | Request | Does | Can use ink or paper |
 |---|---|---|
 | `GET /api/health` | Says it is there | no |
-| `POST /api/printer/state` `{uri}` | State, warnings, ink levels | no |
+| `GET`, `PUT /api/workspace?name=` | Reads or saves the user's data | no |
+| `GET`, `PUT /api/workspace/current` | Which data was open last | no |
+| `POST /api/photos`, `/photos/exist`, `/photos/read` | Photo files | no |
+| `GET`, `PUT /api/thumb?key=` | Small pictures | no |
+| `GET /api/profiles`, `GET`, `PUT /api/profile`, `POST /api/profile/import` | Color profiles | no |
+| `POST /api/file` body: pixels | Writes a TIFF or PDF | no |
+| `GET /api/queues` | The system's print queues | no |
+| `POST /api/queue` body: pixels | Prints through a system queue | **yes** |
 | `GET /api/printer/discover` | Printers on the home network | no |
-| `POST /api/print?spec=…` body: pixels | Builds the job and prints. With `dryRun`, only builds | **yes** |
+| `POST /api/printer/state` `{uri}` | State, warnings, ink levels | no |
+| `POST /api/print` body: pixels | Builds the job and prints. With `dryRun`, only builds | **yes** |
 | `POST /api/printer/nozzle-check` `{uri}` | One pattern sheet | **yes** |
 | `POST /api/printer/clean` `{uri}` | Cleans the head once | **yes** |
+
+A page's settings are in the header `X-Proofsheet-Spec`, as JSON in base64. They are checked first, with
+`POST /api/print/check`, `/api/queue/check` or `/api/file/check`.
 
 Answers look like today's: `{"state": "done" | "failed" | "unclear", "message", "details"}`.
 *Unclear* means that something may have printed. It is never repeated automatically.
@@ -216,7 +227,11 @@ proofsheet/backend/
   ipp/    message.go client.go                        + tests
   mdns/   message.go find.go                          + tests
   printing/ printing.go   the steps of section 5.3    + tests with a fake printer
-  server/ server.go       token, Host check, requests + tests
+  store/  workspaces.go photos.go profiles.go         + tests
+  icc/    icc.go        checks color profiles         + tests, fuzzing
+  pages/  pages.go      TIFF and PDF                  + tests
+  queue/  queue.go      lp, lpstat                    + tests with fake programs
+  server/ server.go files.go   token, Host check, requests   + tests
 proofsheet/src/main/backend.ts   starts Go, sends requests
 proofsheet/electron-builder.yml
 ```
@@ -230,7 +245,7 @@ proofsheet/electron-builder.yml
 | 3 | Server, and the app uses it | All old app tests and new ones pass, without Docker and Python |
 | 4 | Find printers on the network | The ET-8550 shows up in the list |
 | 5 | Packages | A DMG starts on this Mac and builds a job, with no Docker, Python or repository |
-| 6 | Saving, photos, profiles, TIFF, PDF, print queues in Go | Same tests pass; main only has windows, menus, dialogs |
+| 6 | Saving, photos, profiles, TIFF, PDF, print queues in Go | Same tests pass. Main keeps windows, menus, dialogs (with their small text files), which photos may be read, and the older Python route |
 | 7 | One test print, **when the user says so** | The sheet looks like one from the Python tools |
 
 ## 12. Tests

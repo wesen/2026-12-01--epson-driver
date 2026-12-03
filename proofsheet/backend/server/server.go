@@ -16,6 +16,7 @@ import (
 	"github.com/wesen/proofsheet/backend/escpr"
 	"github.com/wesen/proofsheet/backend/mdns"
 	"github.com/wesen/proofsheet/backend/printing"
+	"github.com/wesen/proofsheet/backend/store"
 )
 
 // SpecHeader holds the settings of a page: JSON in base64. The body holds its pixels.
@@ -26,6 +27,7 @@ type Options struct {
 	Port     int
 	Version  string
 	Printing *printing.Service
+	Store    *store.Store // nil: no data folder
 	Find     func(context.Context, time.Duration) ([]mdns.Printer, error)
 }
 
@@ -54,7 +56,10 @@ func Handler(o Options) http.Handler {
 	}))
 	mux.HandleFunc("POST /api/printer/nozzle-check", withURI(func(w http.ResponseWriter, _ *http.Request, uri string) { answer(w, o.Printing.NozzleCheck(uri)) }))
 	mux.HandleFunc("POST /api/printer/clean", withURI(func(w http.ResponseWriter, _ *http.Request, uri string) { answer(w, o.Printing.CleanHead(uri)) }))
-	mux.HandleFunc("POST /api/check", func(w http.ResponseWriter, r *http.Request) {
+	if o.Store != nil {
+		files(mux, o.Store)
+	}
+	mux.HandleFunc("POST /api/print/check", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := readSpec(r); err != nil {
 			problem(w, 400, err)
 			return
@@ -84,16 +89,20 @@ func Handler(o Options) http.Handler {
 
 // readSpec reads and checks the settings of a page.
 func readSpec(r *http.Request) (spec printing.Spec, err error) {
-	b, err := base64.StdEncoding.DecodeString(r.Header.Get(SpecHeader))
-	if err != nil {
-		return spec, err
-	}
-	d := json.NewDecoder(strings.NewReader(string(b)))
-	d.DisallowUnknownFields()
-	if err = d.Decode(&spec); err != nil {
+	if err = specFrom(r, &spec); err != nil {
 		return spec, err
 	}
 	return spec, spec.Check()
+}
+
+func specFrom(r *http.Request, to any) error {
+	b, err := base64.StdEncoding.DecodeString(r.Header.Get(SpecHeader))
+	if err != nil {
+		return err
+	}
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.DisallowUnknownFields()
+	return d.Decode(to)
 }
 
 // guard: only programs on this computer that know the token. The Host check keeps web pages out.

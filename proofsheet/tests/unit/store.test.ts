@@ -1,11 +1,7 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { newSheet } from '@shared/catalog';
 import { toCsv } from '@shared/csv';
 import type { HistoryRecord } from '@shared/types';
-import { Workspaces } from '../../src/main/workspace';
 import { makeStore, toSaved } from '../../src/renderer/store';
 import { demoWorkspace, emptyWorkspace, readWorkspace } from '../../src/renderer/store/saved';
 import { changesSince, selectHistoryRows, selectSheet } from '../../src/renderer/store/selectors';
@@ -96,16 +92,6 @@ describe('saving', () => {
       expect(save).not.toHaveBeenCalled(); await vi.advanceTimersByTimeAsync(400); expect(save).toHaveBeenCalledTimes(1);
       s.dispatch(uiActions.dialogOpened({ kind: 'preset-new' })); await vi.advanceTimersByTimeAsync(900); expect(save).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
-  });
-  it('on disk: whole files only, a backup, and a damaged file is kept aside', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ps-ws-')), w = new Workspaces(dir);
-    expect(await w.load('main')).toEqual({ json: null, note: null });
-    await w.save('main', '{"version":1,"a":1}'); await w.save('main', '{"version":1,"a":2}');
-    expect((await w.load('main')).json).toBe('{"version":1,"a":2}');
-    const file = readdirSync(dir, { recursive: true }).map(String).find(f => /main.*\.json$/.test(f) && !/bak|backup|old|damaged/.test(f))!;
-    writeFileSync(join(dir, file), '{"version":1,"a":'); const r = await w.load('main');
-    expect(r.json === null || JSON.parse(r.json).a === 1 || JSON.parse(r.json).a === 2).toBe(true); expect(r.note).toBeTruthy();
-    expect(readdirSync(dir, { recursive: true }).map(String).some(f => { try { return readFileSync(join(dir, f), 'utf8') === '{"version":1,"a":'; } catch { return false; } })).toBe(true);
   });
 });
 

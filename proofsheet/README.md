@@ -40,9 +40,9 @@ Needs Node 24 and Go 1.25.
 | Folder | What |
 |---|---|
 | `src/renderer` | The window: screens, Redux store, color worker |
-| `src/main` | Electron: windows, menus, dialogs, files |
+| `src/main` | Electron: windows, menus, dialogs |
 | `src/shared` | Logic used by both, and the ICC code |
-| `backend` | The Go program: builds ET-8550 jobs, talks to printers |
+| `backend` | The Go program: saves the data, reads photos and profiles, writes files, prints |
 | `design` | The imported design. Keep it unchanged |
 | `tests` | `unit` and `e2e` |
 

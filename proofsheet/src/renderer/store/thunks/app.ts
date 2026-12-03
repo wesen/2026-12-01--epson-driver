@@ -24,13 +24,14 @@ export const toast = (text: string, long = false): Thunk => (d, get) => {
   const id = get().ui.toasts[0]?.id;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (id) d(uiActions.toastGone(id)); }, long ? 9000 : 2800);
 };
-export const problem = (e: unknown): Thunk => d => { d(toast((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': \w*(Error|Request): /, ''), true)); };
+/** The message, without what Electron puts in front. */
+export const plain = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': \w*(Error|Request): /, '');
+export const problem = (e: unknown): Thunk => d => { d(toast(plain(e), true)); };
 
 // ---- workspaces -------------------------------------------------------------------------------------------
 export const openWorkspace = (name: WorkspaceName): Thunk<Promise<void>> => async (d, get) => {
-  const r = await window.proofsheet.workspaceLoad(name);
-  let note = r.note, w;
-  try { w = r.json ? readWorkspace(r.json, name) : newWorkspace(name); } catch (e) { d(uiActions.dialogOpened({ kind: 'message', title: 'Can’t open the saved data', text: (e as Error).message })); return; }
+  let note: string | null, w, r;
+  try { r = await window.proofsheet.workspaceLoad(name); note = r.note; w = r.json ? readWorkspace(r.json, name) : newWorkspace(name); } catch (e) { d(uiActions.dialogOpened({ kind: 'message', title: 'Can’t open the saved data', text: plain(e) })); return; }
   const fresh = !r.json && name === 'main';
   if (!r.json && name === 'demo') w.catalog.papers = await demoProfiles(w.catalog.papers);
   forgetAll();

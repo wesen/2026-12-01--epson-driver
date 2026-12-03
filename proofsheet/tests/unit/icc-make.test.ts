@@ -63,3 +63,5 @@ describe('refuses what it cannot use, in plain words', () => {
     }
   });
 });
+
+it('the sRGB profile inside the Go program is ours', () => { expect(Buffer.from(makeSrgb()).equals(readFileSync('backend/server/srgb.icc'))).toBe(true); });

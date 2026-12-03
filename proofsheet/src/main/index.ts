@@ -2,15 +2,12 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, type Men
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Api, MenuCommand, WorkspaceName } from '@shared/ipc';
+import type { Api, FileInfo, FoundPrinter, InstalledProfile, LoadedWorkspace, MenuCommand, ProfileFile, WorkspaceName } from '@shared/ipc';
 import { BadRequest, bytes, list, name, oneOf, str } from './check';
 import { Backend } from './backend';
-import { isPrinterUri, queues, readInk } from './ink';
-import { PHOTO_TYPES, Photos } from './photos';
-import { Profiles } from './profiles';
+import { isPrinterUri, readInk } from './ink';
 import { epsonTool, findTools } from './print/epson';
 import { PrintJobs } from './print/jobs';
-import { Workspaces } from './workspace';
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Proofsheet');
@@ -20,10 +17,14 @@ if (!single) app.quit();
 
 let win: BrowserWindow | null = null, quitting = false;
 const data = app.getPath('userData');
-const workspaces = new Workspaces(data), photos = new Photos(join(data, 'thumbs')), profiles = new Profiles(join(data, 'profiles'));
 /** The Go program: inside the packaged app, or built from this repository. */
-const backend = new Backend(process.env.PROOFSHEET_BACKEND ?? (app.isPackaged ? join(process.resourcesPath, 'bin/proofsheet-backend') : resolve(here, '../../backend/bin/proofsheet-backend')));
-const jobs = new PrintJobs(join(app.getPath('temp'), 'proofsheet'), profiles, backend);
+const backend = new Backend(process.env.PROOFSHEET_BACKEND ?? (app.isPackaged ? join(process.resourcesPath, 'bin/proofsheet-backend') : resolve(here, '../../backend/bin/proofsheet-backend')), data);
+const jobs = new PrintJobs(backend);
+/** Only photos that the user chose, dropped, or saved in a workspace can be read. */
+const photos = new Set<string>(), PHOTO_TYPES = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'tif', 'tiff', 'bmp'];
+const register = async (paths: string[]) => { const l = await backend.call<FileInfo[]>('POST', '/api/photos', { paths }); for (const f of l) photos.add(f.path); return l; };
+const workspace = (n: unknown) => '?name=' + oneOf(n, ['main', 'demo'] as const);
+const importProfile = async (path: string, listed: boolean): Promise<ProfileFile> => { const p = await backend.call<Omit<ProfileFile, 'bytes'> & { bytes: string }>('POST', '/api/profile/import' + (listed ? '?listed' : ''), { path }); return { ...p, bytes: new Uint8Array(Buffer.from(p.bytes, 'base64')) }; };
 /** Folders where the printing tools may be when none is set: this repository, when running from it. */
 const toolFolders = [resolve(here, '../../..'), resolve(app.getAppPath(), '..')];
 const tools = (folder: unknown, python: unknown) => findTools(str(folder), str(python), toolFolders);
@@ -39,25 +40,28 @@ async function pickSave(title: unknown, file: unknown, extension: string): Promi
 
 const api: { [K in keyof Api]: (...a: never[]) => ReturnType<Api[K]> } = {
   workspaceLoad: async (n: WorkspaceName) => {
-    const r = await workspaces.load(oneOf(n, ['main', 'demo'] as const));
-    if (r.json) { const p = (JSON.parse(r.json) as { photos?: { byId?: Record<string, { path?: unknown }> } }).photos?.byId ?? {}; photos.allow(Object.values(p).map(x => x.path).filter((x): x is string => typeof x === 'string')); }
+    const r = await backend.call<LoadedWorkspace>('GET', '/api/workspace' + workspace(n));
+    if (r.json) { const p = (JSON.parse(r.json) as { photos?: { byId?: Record<string, { path?: unknown }> } }).photos?.byId ?? {}; for (const x of Object.values(p)) if (typeof x.path === 'string') photos.add(x.path); }
     return r;
   },
-  workspaceSave: (n: WorkspaceName, json: string) => workspaces.save(oneOf(n, ['main', 'demo'] as const), str(json, 1 << 28)),
-  workspaceCurrent: (n?: WorkspaceName) => workspaces.current(n === undefined ? undefined : oneOf(n, ['main', 'demo'] as const)),
+  workspaceSave: async (n: WorkspaceName, json: string) => { await backend.call('PUT', '/api/workspace' + workspace(n), str(json, 1 << 28)); },
+  workspaceCurrent: async (n?: WorkspaceName) => {
+    if (n !== undefined) await backend.call('PUT', '/api/workspace/current' + workspace(n));
+    return (await backend.call<{ name: WorkspaceName }>('GET', '/api/workspace/current')).name;
+  },
 
-  photosChoose: async () => photos.register(await pick('Import photos', PHOTO_TYPES, 'Photos', true)),
-  photosRegister: (paths: string[]) => photos.register(list(paths).map(p => str(p))),
-  photoRead: (p: string) => photos.read(p),
-  photoExists: (paths: string[]) => photos.exists(list(paths).map(p => str(p))),
-  thumbRead: (k: string) => photos.thumbRead(k),
-  thumbWrite: (k: string, b: Uint8Array) => photos.thumbWrite(k, bytes(b, 1 << 22)),
+  photosChoose: async () => register(await pick('Import photos', PHOTO_TYPES, 'Photos', true)),
+  photosRegister: (paths: string[]) => register(list(paths).map(p => str(p))),
+  photoRead: async (p: string) => { if (!photos.has(str(p))) throw new BadRequest('This file is not one of your photos.'); const b = await backend.bytes('POST', '/api/photos/read', { path: p }); if (!b) throw new Error('The file is gone.'); return b; },
+  photoExists: async (paths: string[]) => { const l = list(paths).map(p => str(p)), there = await backend.call<boolean[]>('POST', '/api/photos/exist', { paths: l }); return l.map((p, i) => photos.has(p) && there[i]); },
+  thumbRead: (k: string) => backend.bytes('GET', '/api/thumb?key=' + name(k)),
+  thumbWrite: async (k: string, b: Uint8Array) => { await backend.call('PUT', '/api/thumb?key=' + name(k), bytes(b, 1 << 22)); },
 
-  profileChoose: async () => { const [p] = await pick('Import ICC profile', ['icc', 'icm'], 'ICC profiles'); return p ? profiles.importFile(p) : null; },
-  profilesInstalled: () => profiles.installed(),
-  profileImportPath: (p: string) => profiles.importPath(p),
-  profileRead: (id: string) => profiles.read(id),
-  profileStore: (f: string, b: Uint8Array) => profiles.store(str(f, 200), bytes(b, 16 << 20)),
+  profileChoose: async () => { const [p] = await pick('Import ICC profile', ['icc', 'icm'], 'ICC profiles'); return p ? importProfile(p, false) : null; },
+  profilesInstalled: () => backend.call<InstalledProfile[]>('GET', '/api/profiles'),
+  profileImportPath: (p: string) => importProfile(str(p), true),
+  profileRead: (id: string) => backend.bytes('GET', '/api/profile?id=' + name(id)),
+  profileStore: async (f: string, b: Uint8Array) => { str(f, 200); return (await backend.call<{ id: string }>('PUT', '/api/profile', bytes(b, 16 << 20))).id; },
 
   saveText: async (title: string, file: string, text: string) => {
     const ext = extname(str(file, 200)).slice(1) || 'txt', p = await pickSave(title, file, ext);
@@ -82,10 +86,10 @@ const api: { [K in keyof Api]: (...a: never[]) => ReturnType<Api[K]> } = {
   },
   chooseFolder: async (title: string) => { const r = await dialog.showOpenDialog(win!, { title: str(title, 200), properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
 
-  queues: () => queues(),
+  queues: () => backend.call<string[]>('GET', '/api/queues'),
   ink: (r: Parameters<Api['ink']>[0]) => readInk(r, backend),
   toolsCheck: (f: string, py: string) => tools(f, py),
-  printersFind: () => backend.find(),
+  printersFind: () => backend.call<FoundPrinter[]>('GET', '/api/printer/discover'),
   printerTool: async (t: 'nozzle-check' | 'clean', uri: string, usePython: boolean, f: string, py: string) => {
     oneOf(t, ['nozzle-check', 'clean'] as const); if (!isPrinterUri(str(uri))) throw new BadRequest('Set the printer’s address first.');
     if (!usePython) return backend.tool(t, uri);
@@ -150,11 +154,13 @@ function createWindow() {
 if (single) {
   app.on('before-quit', () => { quitting = true; });
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
     if (!process.env.ELECTRON_RENDERER_URL) {       // no network at all, except the dev server
       session.defaultSession.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|blob|data|devtools|chrome-extension):/.test(d.url) }));
     }
+    // Without it there is no data, and nothing may be shown as if there were none.
+    try { await backend.call('GET', '/api/health'); } catch (e) { if (process.env.PROOFSHEET_QUIET === '1') console.error((e as Error).message); else dialog.showErrorBox('Proofsheet can’t start', (e as Error).message); app.exit(1); return; }
     menu(); createWindow();
     app.on('activate', () => { if (!win) createWindow(); });
   });

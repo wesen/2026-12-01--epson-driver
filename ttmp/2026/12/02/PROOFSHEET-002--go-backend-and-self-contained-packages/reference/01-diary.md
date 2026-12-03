@@ -10,13 +10,24 @@ Topics:
 DocType: reference
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://proofsheet/backend/server/files.go
+      Note: Requests for saving, photos, profiles, files, queues
+    - Path: repo://proofsheet/backend/store/workspaces.go
+      Note: Saves the user's data
+    - Path: repo://proofsheet/scripts/make-dmg.sh
+      Note: Makes the DMG
+    - Path: repo://proofsheet/src/main/backend.ts
+      Note: Starts the Go program and talks to it
+    - Path: repo://proofsheet/tests/e2e/builtin.spec.ts
+      Note: App tests with a fake printer
 ExternalSources: []
-Summary: "Step by step: the Go backend and the packages"
+Summary: 'Step by step: the Go backend and the packages'
 LastUpdated: 2026-12-02T23:01:29.865229-05:00
-WhatFor: "What was done, why, and what failed"
-WhenToUse: "Before continuing this work"
+WhatFor: What was done, why, and what failed
+WhenToUse: Before continuing this work
 ---
+
 
 # Diary
 
@@ -309,3 +320,86 @@ Nothing.
 ### Technical details
 
 - The Go program is in `Contents/Resources/bin`. Its path inside the app: `process.resourcesPath`.
+
+## Step 5: Saving, photos, profiles, files and queues in Go
+
+The Go program now does everything that is not a window, a menu, a dialog or a picture on screen.
+The Electron main part went from 737 lines to 450.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** Phase 6 of the design.
+
+**Inferred user intent:** One Go backend, not two halves.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+- Go: `store`, `icc`, `pages`, `queue`, `server/files.go`.
+- Deleted `photos.ts`, `profiles.ts`, `workspace.ts`, `cups.ts`, `pdf.ts`, `tiff.ts`.
+- `server/srgb.icc` (508 bytes) is made by our own code. A test checks that it stays equal.
+- App tests: the Go program is killed, is missing, the saved data can't be read, saving to a bad place.
+
+### Why
+
+The user asked for a Go backend.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Installed paper profiles, old code against Go, before the old code was deleted | Same 20, same order |
+| 463 profile files of this Mac, whole and cut off in two ways: accepted or refused | 1,389 of 1,389 equal |
+| App tests | 34 pass |
+| Unit tests | 71 pass |
+| Go tests with the race checker; fuzzing the profile reader for 15 s | Pass |
+| Go tests in a Linux container (ARM) | All 9 packages pass |
+| Older Docker route, which now gets its page from Go (dry run) | 12 of 12 pages pixel-identical |
+| New DMG, app alone, fake printer | Passes |
+| Go program killed while the app runs | Starts again, nothing lost |
+| Start of the Go program | 6 ms |
+| Reading a 400 MB file | 182–212 ms instead of 73–78 ms |
+
+### What didn't work
+
+1. `invalid BOM in the middle of the file`: the text tool put a hidden character into the code.
+2. `output.spec.ts` failed in two places (`expect(received).toBe(expected) Received: 508`, and a button
+   that stayed off). **A real problem in the app:** Save could be pressed while a profile was still
+   being imported. The profile was then lost without a word. The old code was fast enough to hide it.
+   Save now waits.
+3. My test for unreadable data waited for the normal window. The app shows only the message then.
+
+### What I learned
+
+- The old code treated a file that **can't be read** like a file that is **not there**. The app would
+  have started empty and saved that over the data. Go now tells the two apart.
+- A comparison that prints nothing proves nothing: it would pass with 0 files. I counted.
+
+### What was tricky to build
+
+- If Go stops and starts again, it must not have forgotten which photos may be read. So that list
+  stays in main, where the dialogs are.
+- When writing fails half way, Go reads the rest of the page before it answers. Otherwise the answer
+  can get lost.
+
+### What warrants a second pair of eyes
+
+- `server/files.go`: `write`. A file appears only when it is complete.
+- `main.go`: on quitting, saves are finished first, and a job that is being sent too.
+
+### What should be done in the future
+
+- Packages for Intel Macs and Linux (Step 4).
+- One test print, when the user says so. Then the Python route can go.
+
+### Code review instructions
+
+`cd proofsheet && npm run build && npm test && npm run e2e`
+
+### Technical details
+
+- Saving small text files (presets, CSV) and the PDF of the history stay in main: one line each, right
+  after the dialog, and the PDF needs the browser.
