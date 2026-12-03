@@ -96,3 +96,78 @@ but only for the comparison. A test checks that what we print differs from it in
 ### Technical details
 
 - Page sizes and all command bytes: `escpr/settings.go` and `escpr/job.go`.
+
+## Step 2: Talking to printers, finding them, and the server
+
+The Go program can now check a printer, send a job, watch it, and say honestly what happened. It also
+finds printers on the network. All printing was tested with a **fake printer** only.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** Phases 2 and 4 of the design, and the server half of phase 3.
+
+**Inferred user intent:** No `ipptool`, no typing of printer addresses.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+| Folder in `proofsheet/backend` | What it does |
+|---|---|
+| `ipp` | The printer protocol, and a fake printer for tests |
+| `printing` | One job at a time: check, send, watch |
+| `mdns` | Finds printers and `.local` names |
+| `server` | Requests from the app, with a token |
+| `main.go` | Starts and stops |
+
+### Why
+
+A lost connection must never lead to a second, unwanted sheet. So the result is *done*, *failed* or
+*unclear*, as in the Python tool.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| 17 print situations (no paper, busy, lost connection, …) | All told apart; never sent twice |
+| The job arrives unchanged, upright and sideways | Yes |
+| Requests without token, with a wrong one, from a web page | All refused |
+| 8 s of random damaged answers, for each of the two readers | No crash |
+| Tests with Go's race detector | Pass |
+| Build for Mac and Linux, two chips each | Pass |
+| Live: ask the network for printers | See "Technical details" |
+
+### What didn't work
+
+Nothing failed in this step.
+
+### What I learned
+
+- Go on Linux, built without C, does not know `.local` names. So the program asks the network itself.
+- Go can repeat a request by itself when a connection breaks. That is switched off.
+
+### What was tricky to build
+
+- Nothing sent or maybe sent? Go's trace says when a connection exists. Before that: *failed*. After
+  that: *unclear*.
+
+### What warrants a second pair of eyes
+
+- `printing.send`, the order of the checks.
+- Printer certificates are accepted without a check, as `ipptool` does. See design, section 7.
+
+### What should be done in the future
+
+- Reading the real printer's state, and one test print. Both wait until the user asks, because the
+  printer is resting.
+
+### Code review instructions
+
+`cd proofsheet/backend && go test -race ./...`
+
+### Technical details
+
+- Job state is asked by printer address and job number, not by the address the printer hands out.
+  The Python tool uses the latter.
