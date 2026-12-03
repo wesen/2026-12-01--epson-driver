@@ -9,7 +9,8 @@ npx electron-vite build
 # The Electron that npm installed is used if it is for this kind of Mac. Otherwise electron-builder downloads it.
 dist=''
 [ "$arch" = "$(uname -m | sed 's/x86_64/x64/')" ] && dist='-c.electronDist=node_modules/electron/dist'
-npx electron-builder --mac dir "--$arch" $dist --publish never
+[ -n "${ELECTRON_ZIPS:-}" ] && dist="-c.electronDist=$ELECTRON_ZIPS"      # a folder with electron-v<version>-darwin-<arch>.zip
+npx electron-builder --mac dir "--$arch" ${dist:+"$dist"} --publish never
 app=release/mac/Proofsheet.app
 [ "$arch" = arm64 ] && app=release/mac-arm64/Proofsheet.app
 codesign --verify --deep --strict "$app"

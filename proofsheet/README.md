@@ -10,6 +10,20 @@ Open the DMG and follow "Read me first". The app is not registered with Apple, s
 once that it may start: **System Settings → Privacy & Security → Open Anyway**. Then allow it to find
 devices on the local network. It needs macOS 13 or newer.
 
+## Install (Linux, Intel or AMD chip)
+
+```
+tar -xzf Proofsheet-<version>-linux-x64.tar.gz
+cd Proofsheet-<version>-linux-x64
+./proofsheet
+```
+
+If it says that the "SUID sandbox helper" is not set up (Ubuntu 24.04 and others), do this once in that
+folder: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`
+
+It needs the usual desktop libraries (GTK 3, NSS, ALSA, GBM). **The window has not been tested on Linux
+yet.** The Go program has.
+
 ## Printers
 
 | Printer | How | Needs |
@@ -18,7 +32,7 @@ devices on the local network. It needs macOS 13 or newer.
 | Any other | The system's print queue | The printer set up on the computer |
 | None | Save TIFF or PDF, or only record the print | Nothing |
 
-**No sheet has been printed with the built-in ET-8550 way yet.** Start with one test sheet. The older
+**One sheet has been printed with the Go program (Matte, 4×6, B&W).** It still has to be compared. The older
 Python tools (`tools/epson_print.py`, with Docker) can be chosen in the printer settings.
 
 ## Work on it
@@ -33,7 +47,7 @@ Needs Node 24 and Go 1.25.
 | `npm test` | Unit tests, TypeScript and Go |
 | `npm run e2e` | Clicks through the real app. Needs `npm run build` first. Never prints |
 | `npm run dist:mac` | `release/Proofsheet-<version>-mac-<chip>.dmg` |
-| `npm run dist:linux` | AppImage and .deb |
+| `npm run dist:linux` | `release/Proofsheet-<version>-linux-x64.tar.gz` |
 
 ## Where things are
 

@@ -19,8 +19,7 @@ mac:
     NSBonjourServices: ['_ipps._tcp', '_ipp._tcp']
 linux:
   category: Graphics
-  target: [AppImage, deb]
+  target: [dir]          # scripts/make-linux.sh makes the .tar.gz
+  executableName: proofsheet
   maintainer: Proofsheet
   synopsis: Photo printing
-deb:
-  depends: [libgtk-3-0, libnss3, libxss1, libasound2, libgbm1]

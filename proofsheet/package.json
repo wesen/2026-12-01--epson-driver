@@ -16,7 +16,7 @@
     "e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build",
     "dist:mac": "scripts/make-dmg.sh",
-    "dist:linux": "scripts/build-backend.sh linux-x64 && electron-vite build && electron-builder --linux --x64 --publish never"
+    "dist:linux": "scripts/make-linux.sh"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
