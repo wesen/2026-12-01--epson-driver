@@ -16,8 +16,9 @@ export interface Calls {
   drop: { in: { key: string }; out: null };
   profile: { in: { id: string; bytes: Uint8Array }; out: ProfileFacts };
   tile: { in: TileRequest; out: { bitmap: ImageBitmap; outside: number; total: number } };
-  full: { in: { key: string; source: Source; /** Longest side that is needed. */ max: number }; out: { px: [number, number] } };
-  fullDrop: { in: null; out: null };
+  /** Open a photo for printing. Another helper can then `hold` it too. */
+  full: { in: { source: Source; /** Longest side that is needed. */ max: number }; out: { bitmap: ImageBitmap; icc: Uint8Array | null } };
+  hold: { in: { key: string; bitmap: ImageBitmap; icc: Uint8Array | null }; out: null };
   band: { in: BandRequest; out: Uint8Array };
 }
 export type Call = keyof Calls;

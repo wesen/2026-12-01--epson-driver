@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -105,6 +106,56 @@ func TestPDF(t *testing.T) {
 		if !bytes.Contains(b, []byte(`/Title (? \(a\) \\ b)`)) || !bytes.Contains(b, []byte("/MediaBox [0 0 1.400 120.000]")) {
 			t.Error("title or size")
 		}
+	}
+}
+
+// Many parts, so that they are squeezed at the same time. They must come out in order.
+func TestManyParts(t *testing.T) {
+	want := pixels(50, 256*60+3)
+	for i := range want[:len(want)/2] {
+		want[i] = byte(i / 5000) // easy to squeeze, so done sooner than the rest
+	}
+	var out bytes.Buffer
+	if err := PDF(&out, Info{Width: 50, Height: 256*60 + 3, PPI: 360}, bytes.NewReader(want)); err != nil {
+		t.Fatal(err)
+	}
+	b := out.Bytes()
+	i := bytes.Index(b, []byte("/Length 6 0 R >>\nstream\n")) + len("/Length 6 0 R >>\nstream\n")
+	if !bytes.Equal(unpack(t, b[i:]), want) {
+		t.Error("pixels")
+	}
+}
+
+type full struct{ left int }
+
+func (f *full) Write(b []byte) (int, error) {
+	if f.left -= len(b); f.left < 0 {
+		return 0, errors.New("disk full")
+	}
+	return len(b), nil
+}
+
+type counting struct {
+	r io.Reader
+	n int
+}
+
+func (c *counting) Read(b []byte) (int, error) {
+	n, err := c.r.Read(b)
+	c.n += n
+	return n, err
+}
+
+// A full disk is reported, and the rest of the page is not worked on.
+func TestDiskFull(t *testing.T) {
+	const h = 256 * 400
+	in := &counting{r: bytes.NewReader(pixels(50, h))}
+	err := PDF(&full{100000}, Info{Width: 50, Height: h, PPI: 360}, in)
+	if err == nil || err.Error() != "disk full" {
+		t.Error(err)
+	}
+	if in.n > 50*h*3/2 {
+		t.Error("read on:", in.n)
 	}
 }
 

@@ -57,14 +57,17 @@ export function wantThumb(p: Photo) {
 
 // ---- paper profiles ------------------------------------------------------------------------------------------
 const profileLoads = new Map<string, Promise<Calls['profile']['out']>>();
+export async function profileBytes(fileId: string): Promise<Uint8Array> {
+  const b = await window.proofsheet.profileRead(fileId);
+  if (!b) throw new Error('The profile’s file is no longer in the library. Import it again.');
+  return b;
+}
 /** Make a profile from the library ready for use. */
 export function ensureProfile(fileId: string, bytes?: Uint8Array): Promise<Calls['profile']['out']> {
   let p = profileLoads.get(fileId);
   if (!p) {
     p = (async () => {
-      const b = bytes ?? (await window.proofsheet.profileRead(fileId));
-      if (!b) throw new Error('The profile’s file is no longer in the library. Import it again.');
-      return call('profile', { id: fileId, bytes: b });
+      return call('profile', { id: fileId, bytes: bytes ?? (await profileBytes(fileId)) });
     })();
     profileLoads.set(fileId, p);
     p.catch(() => profileLoads.delete(fileId));

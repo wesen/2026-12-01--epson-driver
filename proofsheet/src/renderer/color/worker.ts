@@ -9,16 +9,20 @@ import { decode, shrink } from '../images/decode';
 import { paint } from '../images/paint';
 import type { BandRequest, Call, Calls, Source, TileRequest } from './protocol';
 
-interface Held { bitmap: ImageBitmap; space: string; px: [number, number]; name: string }
-const PROXY = 1400, small = new Map<string, Held>(), full = new Map<string, Held>(), spaces = new Map<string, Space>([['sRGB', SRGB]]), tables = new Map<string, Baked>();
+interface Held { bitmap: ImageBitmap; space: string; px: [number, number]; name: string; icc: Uint8Array | null }
+const PROXY = 1400, small = new Map<string, Held>(), full = new Map<string, { bitmap: ImageBitmap; space: string }>(), spaces = new Map<string, Space>([['sRGB', SRGB]]), tables = new Map<string, Baked>();
 
 async function hash(b: Uint8Array) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>))].slice(0, 8).map(x => x.toString(16)).join(''); }
 
+/** The space of a photo with this embedded profile. One that is not usable counts as sRGB. */
+async function photoSpace(icc: Uint8Array | null): Promise<string> {
+  if (icc) try { const key = await hash(icc); if (!spaces.has(key)) spaces.set(key, spaceOf(parseProfile(icc))); return key; } catch { /* sRGB */ }
+  return 'sRGB';
+}
 async function open(source: Source): Promise<Held> {
-  if (source.kind === 'demo') { const bitmap = paint(source.id, source.px).transferToImageBitmap(); return { bitmap, space: 'sRGB', px: source.px, name: 'sRGB' }; }
-  const d = await decode(source.bytes); let space = 'sRGB', name = 'sRGB';
-  if (d.icc) try { const key = await hash(d.icc); if (!spaces.has(key)) spaces.set(key, spaceOf(parseProfile(d.icc))); space = key; name = d.spaceName; } catch { /* not usable: treat as sRGB */ }
-  return { bitmap: d.bitmap, space, px: [d.bitmap.width, d.bitmap.height], name };
+  if (source.kind === 'demo') { const bitmap = paint(source.id, source.px).transferToImageBitmap(); return { bitmap, space: 'sRGB', px: source.px, name: 'sRGB', icc: null }; }
+  const d = await decode(source.bytes), space = await photoSpace(d.icc);
+  return { bitmap: d.bitmap, space, px: [d.bitmap.width, d.bitmap.height], name: space === 'sRGB' ? 'sRGB' : d.spaceName, icc: d.icc };
 }
 
 /** Tables are kept; the oldest goes when there are many. */
@@ -120,8 +124,8 @@ const handlers: { [K in Call]: (a: Calls[K]['in']) => Calls[K]['out'] | Promise<
     return { description: f.profile.description, copyright: f.profile.copyright, version: f.profile.version, white: f.white, black: f.black, intents: f.intents, whiteRgb: f.whiteRgb, blackRgb: f.blackRgb };
   },
   tile,
-  async full({ key, source, max }) { const h = await open(source); full.get(key)?.bitmap.close(); full.set(key, { ...h, bitmap: await shrink(h.bitmap, max) }); return { px: h.px }; },
-  fullDrop() { for (const h of full.values()) h.bitmap.close(); full.clear(); return null; },
+  async full({ source, max }) { const h = await open(source); return { bitmap: await shrink(h.bitmap, max), icc: h.icc }; },
+  async hold({ key, bitmap, icc }) { full.set(key, { bitmap, space: await photoSpace(icc) }); return null; },
   band
 };
 
@@ -129,7 +133,7 @@ self.onmessage = async (e: MessageEvent<{ id: number; call: Call; arg: never }>)
   const { id, call, arg } = e.data;
   try {
     const out = await (handlers[call] as (a: never) => unknown)(arg);
-    const move: Transferable[] = call === 'tile' ? [(out as Calls['tile']['out']).bitmap] : call === 'band' ? [(out as Uint8Array<ArrayBuffer>).buffer] : [];
+    const move: Transferable[] = call === 'full' ? [(out as Calls['full']['out']).bitmap] : call === 'tile' ? [(out as Calls['tile']['out']).bitmap] : call === 'band' ? [(out as Uint8Array<ArrayBuffer>).buffer] : [];
     self.postMessage({ id, out }, { transfer: move });
   } catch (err) { self.postMessage({ id, error: err instanceof Error ? err.message : String(err) }); }
 };

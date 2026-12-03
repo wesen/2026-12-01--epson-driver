@@ -27,16 +27,15 @@ export type SharpenAmount = keyof typeof AMOUNT;
 /** Sharpen RGBA pixels: add back the difference from a 3×3 blur. `margin` rows at top and bottom are context only. */
 export function sharpen(d: Uint8ClampedArray, W: number, H: number, amount: SharpenAmount): void {
   const k = AMOUNT[amount]; if (!k || W < 3 || H < 3) return;
-  const src = d.slice();
+  const n = W * 4, last = n - 4, src = d.slice(), col = new Int32Array(n);      // col: three rows added up, the middle one twice
   for (let y = 0; y < H; y++) {
-    const up = (y ? y - 1 : y) * W * 4, mid = y * W * 4, dn = (y < H - 1 ? y + 1 : y) * W * 4;
-    for (let x = 0; x < W; x++) {
-      const l = (x ? x - 1 : x) * 4, c = x * 4, r = (x < W - 1 ? x + 1 : x) * 4;
-      for (let ch = 0; ch < 3; ch++) {
-        const v = src[mid + c + ch];
-        const blur = (src[up + l + ch] + 2 * src[up + c + ch] + src[up + r + ch] + 2 * src[mid + l + ch] + 4 * v + 2 * src[mid + r + ch] + src[dn + l + ch] + 2 * src[dn + c + ch] + src[dn + r + ch]) / 16;
-        d[mid + c + ch] = v + (v - blur) * k;
-      }
+    const mid = y * n, up = y ? mid - n : mid, dn = y < H - 1 ? mid + n : mid;
+    for (let i = 0; i < n; i++) col[i] = src[up + i] + 2 * src[mid + i] + src[dn + i];
+    for (let c = 0; c < n; c += 4) {
+      const l = c ? c - 4 : c, r = c < last ? c + 4 : c, o = mid + c;
+      let v = src[o]; d[o] = v + (v - (col[l] + 2 * col[c] + col[r]) / 16) * k;
+      v = src[o + 1]; d[o + 1] = v + (v - (col[l + 1] + 2 * col[c + 1] + col[r + 1]) / 16) * k;
+      v = src[o + 2]; d[o + 2] = v + (v - (col[l + 2] + 2 * col[c + 2] + col[r + 2]) / 16) * k;
     }
   }
 }

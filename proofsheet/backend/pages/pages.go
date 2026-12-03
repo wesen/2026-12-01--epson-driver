@@ -3,12 +3,15 @@ package pages
 
 import (
 	"bytes"
+	"compress/flate"
 	"compress/zlib"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/adler32"
 	"io"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -46,14 +49,54 @@ func squeeze(b []byte) []byte {
 	return z.Bytes()
 }
 
+// part squeezes some bytes so that another part can follow in the same stream.
+func part(b []byte) []byte {
+	var z bytes.Buffer
+	w, _ := flate.NewWriter(&z, flate.DefaultCompression)
+	_, _ = w.Write(b)
+	_ = w.Flush()
+	return z.Bytes()
+}
+
+// eachSqueezed squeezes the strips on all processors, and puts them in order.
+func eachSqueezed(p Info, pixels io.Reader, squeeze func([]byte) []byte, put func([]byte) error) error {
+	queue, stop, done := make(chan chan []byte, runtime.GOMAXPROCS(0)), make(chan struct{}), make(chan error, 1)
+	go func() {
+		var err error
+		for q := range queue {
+			if z := <-q; err == nil {
+				if err = put(z); err != nil {
+					close(stop)
+				}
+			}
+		}
+		done <- err
+	}()
+	errStopped := errors.New("stopped")
+	err := eachStrip(p, pixels, func(b []byte) error {
+		own, q := bytes.Clone(b), make(chan []byte, 1)
+		select {
+		case queue <- q:
+		case <-stop:
+			return errStopped
+		}
+		go func() { q <- squeeze(own) }()
+		return nil
+	})
+	close(queue)
+	if e := <-done; e != nil {
+		return e
+	}
+	return err
+}
+
 // TIFF writes the page, squeezed without loss.
 func TIFF(w io.WriteSeeker, p Info, pixels io.Reader) error {
 	at, offsets, counts := uint32(8), []uint32{}, []uint32{}
 	if _, err := w.Write([]byte{'I', 'I', 42, 0, 0, 0, 0, 0}); err != nil {
 		return err
 	}
-	err := eachStrip(p, pixels, func(b []byte) error {
-		z := squeeze(b)
+	err := eachSqueezed(p, pixels, squeeze, func(z []byte) error {
 		offsets, counts = append(offsets, at), append(counts, uint32(len(z)))
 		if len(z)&1 == 1 {
 			z = append(z, 0)
@@ -158,11 +201,15 @@ func PDF(out io.Writer, p Info, pixels io.Reader) error {
 	}
 	start(5)
 	put("<< /Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /ColorSpace %s /Interpolate false /Filter /FlateDecode /Length 6 0 R >>\nstream\n", p.Width, p.Height, space)
-	from, z := c.at, zlib.NewWriter(c)
-	if err := eachStrip(p, pixels, func(b []byte) error { _, err := z.Write(b); return err }); err != nil {
+	// One zlib stream: its start, the parts, an empty last block, and the checksum of all pixels.
+	from, sum := c.at, adler32.New()
+	if _, err := c.Write([]byte{0x78, 0x9c}); err != nil {
 		return err
 	}
-	if err := z.Close(); err != nil {
+	if err := eachSqueezed(p, io.TeeReader(pixels, sum), part, func(z []byte) error { _, err := c.Write(z); return err }); err != nil {
+		return err
+	}
+	if _, err := c.Write(sum.Sum([]byte{1, 0, 0, 0xff, 0xff})); err != nil {
 		return err
 	}
 	length := c.at - from

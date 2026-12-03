@@ -8,7 +8,8 @@ import { sheetPage, stripPage, type Page } from '@shared/page';
 import { patches, stripSource } from '@shared/strip';
 import type { EditionNumber, HistoryRecord, JobInfo, Op, Sheet } from '@shared/types';
 import { IN, inch } from '@shared/units';
-import { call, ensureProfile, sourceOf } from '../../color/client';
+import { profileBytes, sourceOf } from '../../color/client';
+import { computer, Helpers, howMany } from '../../color/helpers';
 import type { PageColor } from '../../color/protocol';
 import { pageThumb } from '../../images/thumb';
 import { adjustmentsActions, nextEdition, printRecorded, statusChanged } from '../slices/data';
@@ -43,7 +44,6 @@ async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, t
   const cx = selectCtx(s), r = rasterFor(cx, sh, page, target), route = cx.printer.route, profile = selectProfile(s, sh), api = window.proofsheet;
   if (r.width > MAX_PAGE || r.height > MAX_PAGE) throw new Error('This page is too long for that resolution. Choose 360 ppi or a shorter page.');
   const color: PageColor = sh.color.mode === 'app' && profile ? { mode: 'paper', paper: profile.fileId, intent: sh.color.intent, bpc: sh.color.bpc } : { mode: 'srgb' };
-  if (color.mode === 'paper') await ensureProfile(color.paper);
   let spec: PageSpec['target'], embed: string | null = null;
   if (target.kind === 'file') { spec = { kind: 'file', path: target.path, format: target.format }; embed = color.mode === 'paper' ? color.paper : 'sRGB'; }
   else if (target.kind === 'print' && route.kind === 'cups') {
@@ -54,25 +54,33 @@ async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, t
   else throw new Error('This printer has no connection. Save a file, or record the print only.');
 
   // Load only as much of each photo as the page needs.
-  const ids = [...new Set(page.items.map(i => i.photo))];
-  const id = await api.pageBegin({ width: r.width, height: r.height, ppi: r.ppi, title, embed, target: spec }, s.settings.toolsFolder, s.settings.pythonPath);
-  let finishing = false;
+  const photos = [...new Set(page.items.map(i => i.photo))].map(key => {
+    const uses = page.items.filter(i => i.photo === key), need = Math.max(...uses.map(i => { const [w, h] = i.rot ? [i.h, i.w] : [i.w, i.h]; return Math.max((w * r.scale) / i.crop.w, (h * r.scale) / i.crop.h); }));
+    const photo = s.photos.byId[key], max = Math.ceil(need * 1.5), whole = photo.px[0] * photo.px[1] * 4;
+    return { key, photo, max, whole, bytes: whole * Math.min(1, max / Math.max(...photo.px)) ** 2 };
+  });
+  const bands = Math.ceil(r.height / BAND), pc = computer(), helpers = new Helpers(howMany({ ...pc, bands, photoBytes: photos.reduce((a, p) => a + p.bytes, 0) }));
+  let finishing = false, id: string | null = null;
   try {
-    for (const p of ids) {
-      const uses = page.items.filter(i => i.photo === p), need = Math.max(...uses.map(i => { const [w, h] = i.rot ? [i.h, i.w] : [i.w, i.h]; return Math.max((w * r.scale) / i.crop.w, (h * r.scale) / i.crop.h); }));
-      await call('full', { key: p, source: await sourceOf(s.photos.byId[p]), max: Math.ceil(need * 1.5) });
+    id = await api.pageBegin({ width: r.width, height: r.height, ppi: r.ppi, title, embed, target: spec }, s.settings.toolsFolder, s.settings.pythonPath);
+    if (color.mode === 'paper') await helpers.all('profile', { id: color.paper, bytes: await profileBytes(color.paper) });
+    // A few photos are opened at the same time, if the memory allows it.
+    const together = Math.min(helpers.count, howMany({ ...pc, bands: 99, photoBytes: Math.max(...photos.map(p => p.whole)) })), todo = [...photos];
+    await Promise.all(Array.from({ length: together }, async (_, h) => { for (let p; (p = todo.shift());) await helpers.hold(p.key, await helpers.call(h, 'full', { source: await sourceOf(p.photo), max: p.max })); }));
+    // The helpers work ahead. The parts go out in order.
+    const ahead = new Map<number, Promise<Uint8Array>>(); let asked = 0;
+    for (let n = 0; n < bands; n++) {
+      for (; asked < bands && asked < n + helpers.count + 2; asked++) ahead.set(asked, helpers.call(asked, 'band', { page, scale: r.scale, width: r.width, height: r.height, ox: r.ox, oy: r.oy, y0: asked * BAND, rows: Math.min(BAND, r.height - asked * BAND), color, sharpen: sh.out.sharpen }));
+      const b = await ahead.get(n)!; ahead.delete(n);
+      await api.pageBand(id, b); progress(Math.min(1, ((n + 1) * BAND) / r.height));
     }
-    for (let y = 0; y < r.height; y += BAND) {
-      const rows = Math.min(BAND, r.height - y);
-      await api.pageBand(id, await call('band', { page, scale: r.scale, width: r.width, height: r.height, ox: r.ox, oy: r.oy, y0: y, rows, color, sharpen: sh.out.sharpen }));
-      progress((y + rows) / r.height);
-    }
+    helpers.end();      // printing takes minutes; the memory is not needed for that
     finishing = true; progress(1, true); reports.set(id, report);
     return await api.pageFinish(id);
   } catch (e) {
-    if (!finishing) await api.pageCancel(id).catch(() => undefined);
+    if (id && !finishing) await api.pageCancel(id).catch(() => undefined);
     throw e;
-  } finally { reports.delete(id); void call('fullDrop', null); }
+  } finally { if (id) reports.delete(id); helpers.end(); }
 }
 
 // ---- records ---------------------------------------------------------------------------------------------------
