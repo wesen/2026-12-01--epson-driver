@@ -23,6 +23,10 @@ topics:
       description: Redux state management
     - slug: typescript
       description: TypeScript code
+    - slug: go
+      description: Go programs
+    - slug: packaging
+      description: Installable packages
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes
