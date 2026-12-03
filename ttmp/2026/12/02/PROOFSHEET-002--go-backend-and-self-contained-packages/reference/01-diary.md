@@ -403,3 +403,141 @@ The user asked for a Go backend.
 
 - Saving small text files (presets, CSV) and the PDF of the history stay in main: one line each, right
   after the dialog, and the PDF needs the browser.
+
+## Step 6: One "Find" button too many
+
+I looked at the new screens myself. The printer settings showed two buttons that find the printer.
+Now there is one there, and one in the Printer panel. The DMG was built again.
+
+### Prompt Context
+
+**User prompt (verbatim):** see Step 1
+
+**Assistant interpretation:** Check the result with my own eyes, not only with tests.
+
+**Inferred user intent:** An app that a person who is not technical understands.
+
+**Commit (code):** b6a8552 — "Show the Find the printer button once"
+
+### What I did
+
+- Took three pictures of the running app with the fake printer: Print screen, printer settings, print
+  dialog. `Inks` in `modules/print.tsx` now shows the button only where it is asked for.
+- `scripts/make-dmg.sh arm64`, then `packaged.spec.ts` with the app from the new DMG.
+
+### Why
+
+Both buttons did almost the same thing. One of them also ignored unsaved changes in the dialog.
+
+### What worked
+
+34 app tests, 71 unit tests and all Go tests pass. The new DMG's app passes its own test.
+
+### What didn't work
+
+Nothing failed. The tests had not noticed the second button: each test looked for one by its name.
+
+### What I learned
+
+Tests do not see what is on the screen twice.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Nothing.
+
+### What should be done in the future
+
+- Intel Mac and Linux packages. Both need downloads that the user has not allowed yet.
+
+### Code review instructions
+
+`git show b6a8552`; then `cd proofsheet && npx playwright test builtin`
+
+### Technical details
+
+- `Inks` is used in two places: the Printer panel (`find`) and the printer settings (not).
+
+## Step 7: The diary format becomes mandatory, and a backfill
+
+The user asked twice for proper diaries. AGENTS.md now says that the diary skill's investigation format
+is mandatory. A small program checks it. This step backfills what Steps 1 to 5 lack.
+
+### Prompt Context
+
+**User prompts (verbatim):** "don't forget to keep a diary (see diary skill, add that to the AGENTS.md
+it's mandatory, backfill if necessary)", then "diary skill format is mandatory"
+
+**Assistant interpretation:** Name the skill and its format in AGENTS.md. Find every gap, from the real
+record, and fill it.
+
+**Inferred user intent:** A complete and uniform record that others can follow.
+
+**Commit (code):** 297c721 — "Make the diary skill's format mandatory, and check it"
+
+### What I did
+
+- AGENTS.md: rules 2, 3, 4, 7 and 8, and the sentence about the skill.
+- `tools/check_diary.py`: every step needs an opening text, four prompt lines, all sections in order
+  and filled, and a commit hash.
+- Compared all messages of the user with all diaries, by program. Looked up which subagents ran.
+
+Commits of Steps 1 to 5 (backfilled, from `git log`):
+
+| Step | Commit | Message |
+|---|---|---|
+| 1 | db6bbe4 | Build ET-8550 print jobs in Go; ticket and design for the Go backend |
+| 2 | 30a85a6 | Add printing over IPP, printer search and the local server to the Go backend |
+| 3 | 9566861 | Print on the ET-8550 with the built-in Go program |
+| 4 | 3a3699d | Package Proofsheet as a self-contained Mac app and DMG |
+| 5 | d775f01 | Move saving, photos, profiles, files and print queues to the Go program |
+
+A message of the user that Step 1 left out (backfilled): "can go be packaged into the electron app?".
+It came just before "like i want a self contained dmg…".
+
+### Why
+
+A reader of Step 3 should not have to search for its commit.
+
+### What worked
+
+All other messages of the user about the app are in a diary. Two subagents ran in this session's
+conversation besides the first binq one: the second binq agent (its own diary: `04-diary-binq.md`) and
+the Canon lookup (no diary until now, see PROOFSHEET-001 Step 11).
+
+### What didn't work
+
+- "The commit that adds this step" was in 13 of 15 Proofsheet steps. A commit can't contain its own
+  hash. So the code is now committed first, and the diary after it.
+- My list of old EPSON-001 problems first counted "User prompts (verbatim)" as missing. The check now
+  takes both forms.
+
+### What I learned
+
+The skill also has a short "milestone" format. It is not used here, since the user wants the detailed
+one.
+
+### What was tricky to build
+
+Old steps must not be changed, but the check should still be useful. It takes a hash from a later
+backfill table, and `--from N` skips steps from before the rule.
+
+### What warrants a second pair of eyes
+
+- AGENTS.md is only on the branch `proofsheet`. Agents that work on `main` don't see the rule until
+  the branch is merged.
+
+### What should be done in the future
+
+- Merge, when the user says so.
+
+### Code review instructions
+
+`python3 tools/check_diary.py ttmp/2026/12/02/*/reference/*diary*.md`
+
+### Technical details
+
+- The second subagent diary of the conversation, for binq, belongs to its agent. I did not change it.

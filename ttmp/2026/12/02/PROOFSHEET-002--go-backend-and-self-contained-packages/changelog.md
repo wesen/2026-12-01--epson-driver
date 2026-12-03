@@ -24,3 +24,8 @@ Self-contained DMG for Apple chips; tested alone with a fake printer
 
 Saving, photos, profiles, files and print queues moved to Go; unreadable data is no longer taken for missing data
 
+
+## 2026-12-02
+
+Diary format is mandatory and checked; gaps backfilled
+

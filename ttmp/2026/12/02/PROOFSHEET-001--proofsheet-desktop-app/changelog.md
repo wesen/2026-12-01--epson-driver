@@ -19,3 +19,8 @@ Steps 2-4: design document; project and pure logic equal to the prototype; ICC c
 
 Epson and Canon papers with ICC profiles from the first start; stand-ins are marked
 
+
+## 2026-12-02
+
+Diary format is mandatory and checked; gaps backfilled
+

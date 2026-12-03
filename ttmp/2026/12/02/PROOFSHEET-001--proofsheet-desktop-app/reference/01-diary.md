@@ -800,3 +800,73 @@ and `EPS_COMPRESSION=1`)
 - Row: `x`, `y` (2 bytes each, big-endian), packed flag, length (2 bytes), data.
 - Run of 2 to 129 pixels: byte `257 − n`, then one pixel. Others, 1 to 128: byte `n − 1`, then pixels.
 - All-white rows are left out. A row that does not get smaller is sent as it is.
+
+## Step 11: Backfill: commit hashes, and a subagent's diary
+
+Eight of the ten steps named no commit hash, and the subagent that looked up Canon's names had no
+diary. Both are added here. The old steps are unchanged.
+
+### Prompt Context
+
+**User prompts (verbatim):** "don't forget to keep a diary (see diary skill, add that to the AGENTS.md
+it's mandatory, backfill if necessary)", then "diary skill format is mandatory"
+
+**Assistant interpretation:** Fill the gaps of this diary from the real record.
+
+**Inferred user intent:** A complete record.
+
+**Commit (code):** 297c721 — "Make the diary skill's format mandatory, and check it"
+
+### What I did
+
+| Step | Commit | Message |
+|---|---|---|
+| 1 | c5a8b53 | Import the Proofsheet design and start its ticket |
+| 4 | ea3302d | Add ICC color code for Proofsheet, compared with LittleCMS |
+| 5 | 6e6cf96 | Add Proofsheet's store, main process, color worker and screens |
+| 6 | 6e6cf96 | Add Proofsheet's store, main process, color worker and screens |
+| 7 | 813b2ae | Test Proofsheet by clicking through the real app |
+| 8 | 4fb6208 | Start Proofsheet with Epson and Canon papers and their ICC profiles |
+| 9 | b246b1d | Test photo formats, big pages and the safety limits; keep test windows out of the way |
+| 10 | 1366cfc | Check that Go can pack pages like Epson's filter in RLE mode |
+
+Made `Diary (Canon profile names)` from the subagent's record.
+
+### Why
+
+Step 8 said that the subagent "only read one web page, so it kept no diary". **That was wrong.** The
+user had asked for it: "all subagents if used should use their own diary as well".
+
+### What worked
+
+All ten sections are there in all ten steps (`tools/check_diary.py`).
+
+### What didn't work
+
+Nothing else.
+
+### What I learned
+
+Step 8 says that the rule for Canon's names "follows Canon's guide: printer name, then paper name". The
+subagent's report is more careful: the page does **not** say how names are built. It only shows labels
+with a printer model and a media type. The rule in the app is my reading of that.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The rule for Canon's names, for the reason above. It was never seen on a computer with Canon's software.
+
+### What should be done in the future
+
+- Check it on a computer with a Canon printer.
+
+### Code review instructions
+
+`python3 tools/check_diary.py ttmp/2026/12/02/*/reference/*diary*.md`
+
+### Technical details
+
+- Hashes come from the commit in which each step first appears in this file.
