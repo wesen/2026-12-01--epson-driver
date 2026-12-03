@@ -34,3 +34,8 @@ Diary format is mandatory and checked; gaps backfilled
 
 First sheet printed by the Go program (job 16, Matte 4x6, B&W); Linux package
 
+
+## 2026-12-03
+
+Step 11: test strips fill the paper, text sizes, print progress (5cbe53b). First color sheet printed by the user from the app: fine.
+

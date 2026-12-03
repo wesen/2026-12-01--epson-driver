@@ -751,3 +751,100 @@ Nothing.
 ### Technical details
 
 - The names of the photos are not in the repository, because it is public.
+
+## Step 11: Larger test strips, text sizes, and the progress of a print
+
+The user printed the first sheet by clicking, and it worked: a color sheet with four photos on Matte 4x6
+(PS-0001). The user then asked for four improvements, with screenshots. All four are built.
+
+### Prompt Context
+
+**User prompts (verbatim):** "One thing: the font size should adapt / be much smaller, and we should try to
+maximize the size of the test strips.
+
+and even fvertical it can go more, and it should be the default format if one switches to one dimension
+[Image #5]
+
+Font size should be configurable too [Image #6]
+
+[Image #7] it would be nice to see more about the progress / get more feedback", then "print worked fine"
+
+**Assistant interpretation:** Fill the paper with the patches, small text that never overlaps, tall strips as
+the default with one variable, text sizes for strips and captions, and real steps while printing.
+
+**Inferred user intent:** Test strips that are useful on a small 4x6 sheet, and knowing what the printer does.
+
+**Commit (code):** 5cbe53b — "Make test strips fill the paper, let text sizes be set, and show each step of a print"
+
+### What I did
+
+| Asked | Built |
+|---|---|
+| Larger patches | Patches use all the room. Small margins and gaps. "Patch size": Largest or Print size |
+| Tall strips by default | With one variable, the box has the shape of tall strips that fill the paper. Going back to one variable switches to it |
+| Text that adapts | 4.5 to 7 pt by itself. It never overlaps. With two variables, the values are along two edges |
+| Text size | Test strips: automatic or 4 to 16 pt. Captions: 4 to 20 pt (before: about 10 pt) |
+| Progress | Steps: page, printer ready, sent (with bytes), printing. Time, printer job, problems such as no paper, and how long is left going by the last sheet like this |
+
+- Share of a 4x6 covered by patches, in the same setting as in the screenshots (numbers for the old one worked
+  out from the sizes shown there): 5 strips 19% before, 78% now; 25 patches 4% before, 68% now.
+- The Go program now answers line by line while it prints, and asks the printer every 2 s instead of 5 s.
+- Removed the "hardly tested" warning: the user looked at a sheet and said it worked fine.
+- New packages: the DMG is in `release/next`, because the user's app from `release` was open.
+
+### Why
+
+The user asked for it. The size that the patches have is the main thing a strip is good for.
+
+### What worked
+
+- 81 unit tests, 37 app tests (6 skipped: 5 Docker, 1 packaged), all Go tests with the race check.
+- The packaged app alone, with the fake printer: passed. `hdiutil verify` of the DMG: passed.
+- I looked at the screen and at the saved print files, with the user's photo in a separate data folder.
+
+### What didn't work
+
+- A random test found that a text of 16 pt could cover the text of the next row:
+  `"shape":"free","size":"final","font":16` … `expected false to be true`. Fixed.
+- The limits in my first tests were guesses and too high: `expected 0.6819312499999999 to be greater than 0.78`.
+  Part of it was the demo printer's rear feeder, which needs 0.56 in at the bottom. The limits are now 0.75 and
+  0.65, with the margins of the ET-8550.
+- The comparison with the prototype failed where the prototype's own patches left the page
+  (`scale <= 0.05`). Those cases are left out.
+- One script did nothing for `strip.tsx`, because I had left `if False` at its end. `git diff --stat` showed it.
+- The fake printer never said "1 page" before the job was complete, as the real one does. Fixed.
+- `TimeoutError: page.waitForFunction: Timeout 30000ms exceeded.` in my look script: no photo was chosen.
+- On the screen "Warm" was cut off, because I had estimated the widths of W and m too small. Fixed.
+
+### What I learned
+
+- During the first Go print the printer took 4 s for 201653 bytes, and 73 s in all. So for small jobs, almost
+  all of the time is the printing itself, and the bytes say little. The time of the last sheet says more.
+- The printer reports "pages: 1" a few seconds before "completed".
+
+### What was tricky to build
+
+- The shape of the patches depends on the text, the text on the width of the patches, and the box on the shape
+  of the patches. The layout first takes the widest text, then the text size, then the cell, then the box.
+- The bytes are counted in another goroutine, which may still run after the answer ended. The answer therefore
+  has a lock and an end mark. A window that hangs can't stop a print: writing to it has a time limit of 5 s.
+
+### What warrants a second pair of eyes
+
+- `stripLayout` in `src/shared/strip.ts`, and `lines` in `backend/server/server.go`.
+- "Largest" may enlarge the photo (198% in the example). For judging sharpness, "Print size" is right.
+
+### What should be done in the future
+
+- The user tries a strip on paper.
+
+### Code review instructions
+
+- `git show 5cbe53b`; start with `src/shared/strip.ts`, `backend/printing/printing.go`,
+  `src/renderer/components/Jobs.tsx`.
+- `npm test`, `npm run build && npm run e2e`.
+
+### Technical details
+
+- Answer of `POST /api/print`: one JSON value per line, `{"progress":{"step":"check|send|print","sent":…,
+  "total":…,"job":…,"state":…,"pages":…,"reasons":[…]}}`, then `{"result":{…}}`. No result line means unclear.
