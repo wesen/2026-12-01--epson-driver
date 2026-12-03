@@ -488,3 +488,76 @@ always right.
 ### Technical details
 
 - Window settings: sandbox on, no Node in the page, no network, strict content policy.
+
+## Step 7: Clicking through every feature, and checking the printed pages
+
+20 tests now start the real app and click through it: presets, queue, papers, layout, soft proof,
+ICC import, Arrange, Test Strip, History, saving files, restarting. Five more tests send pages
+through the real Epson tool without printing.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Prove that the features work, and that the printed page is right.
+
+**Inferred user intent:** An app that can be trusted with ink and paper.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+| Test file | What it checks |
+|---|---|
+| `print.spec.ts` | Print screen |
+| `modules.spec.ts` | Arrange, Test Strip, History |
+| `icc.spec.ts` | Import, refused files, restart, missing photos |
+| `output.spec.ts` | TIFF, PDF, print queue and ET-8550 route with **fake** programs |
+| `epson-dry-run.spec.ts` | The real `tools/epson_print.py --dry-run` (needs Docker) |
+
+### Why
+
+Clicking by hand finds problems once. Tests find them every time.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| TIFF read back with Pillow | Exact size and exact colors |
+| TIFF in a paper's numbers against LittleCMS | At most 2 of 255 apart (the limit of the test) |
+| What Epson's filter receives, 5 sizes, upright and sideways, 4×6 also in B&W | **All pixels equal** to our page, 12 of 12 |
+
+Nothing was sent to a printer.
+
+### What didn't work
+
+Two tests failed at first. Both were mistakes in the tests, not in the app:
+
+- `text=Reprint exactly` also matches a sentence in the "Changed" list.
+- `text=New paper…` also matches a button behind the dialog. The app had correctly made that
+  button unusable ("element is inert").
+
+### What I learned
+
+The Epson tool turns a sideways page by 270 degrees. It does not change any pixel.
+
+### What was tricky to build
+
+The app hides nothing for tests. File dialogs are answered by replacing Electron's dialog function
+from the test, and the printing programs by fake ones in a private folder.
+
+### What warrants a second pair of eyes
+
+- `output.spec.ts`: "failed", "unclear" and "done" of the ET-8550 route.
+
+### What should be done in the future
+
+- A real print from the app, when the user wants one.
+
+### Code review instructions
+
+`npm run build && npm run e2e` and `PROOFSHEET_DRY_RUN=1 npx playwright test epson-dry-run --workers=1`
+
+### Technical details
+
+- Page raster for 4×6: 1356 × 2076 pixels at 360 ppi, without the 8.4 point margins.
