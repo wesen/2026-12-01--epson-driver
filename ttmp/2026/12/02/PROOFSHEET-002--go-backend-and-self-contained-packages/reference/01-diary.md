@@ -1959,3 +1959,73 @@ Without a certificate, macOS asks the user to allow the app in System Settings.
 - Secrets: `MAC_CERTIFICATE`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`.
 - The script checks the result with `stapler validate` and `spctl`. Only the app is checked by Apple, not the DMG.
 - The file `electron-builder-root-certs.keychain` is still in the cache folder, but no longer on the list.
+
+## Step 27: The user made the certificate; one certificate from Apple is missing on this Mac
+
+The user has a "Developer ID Application" certificate with its private key. macOS does not list it as usable on this
+Mac yet. Nothing is stored on GitHub yet.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "operation can only be performed by the account holder but... i'm the account holder..."
+
+**User prompt (verbatim):** "i have the p12, what now?"
+
+**User prompt (verbatim):** "it's in /tmp/Certificate.p12 i think"
+
+**Assistant interpretation:** Explain the way over Apple's website. Then say which steps are left.
+
+**Inferred user intent:** Finish the signing setup.
+
+**Commit (code):** none. No code changed in this step.
+
+### What I did
+
+- Searched the web for the message, and explained how to make the certificate on the website.
+- Looked at the certificate list of this Mac, the names of the secrets on GitHub, and where the `.p12` is. Did not open it.
+
+### Why
+
+The steps that are left depend on what is already there.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Certificate on this Mac | there, with its private key, valid until 2028-01-02 |
+| Usable for signing on this Mac | no |
+| Apple's certificate that it depends on (Developer ID, G2) | not in the login or System keychain |
+| The same on GitHub's Macs | their setup script downloads and adds `DeveloperIDG2CA.cer` |
+| Secrets on GitHub | none |
+| The file | `/tmp/Certificates.p12`; every user of this Mac may read it |
+
+### What didn't work
+
+- The first search looked only in Desktop, Downloads and Documents, and found nothing.
+
+### What I learned
+
+- The missing certificate matters for signing on this Mac. It should not matter on GitHub.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- That the missing certificate is the reason is likely, but not tried.
+- Whether the `.p12` holds the right certificate and key is not checked.
+
+### What should be done in the future
+
+- The user stores the five secrets. Then push, merge and set a tag.
+
+### Code review instructions
+
+- Nothing to review.
+
+### Technical details
+
+- Issuer: Developer ID Certification Authority, G2. An expired certificate for another tool is also on this Mac.
