@@ -13161,3 +13161,74 @@ See `artifacts/prints/clean-1` and `artifacts/prints/nozzle-2` (local, not in gi
 ### Technical details
 
 Job 11 ended with no error. The user has not sent a photo of the pattern yet.
+
+## Step 190: More nozzle checks and a second cleaning
+
+After the first cleaning the user saw a mess in the black ink. Two more nozzle checks, then a second cleaning and another check followed. The user says the last pattern is a bit better and wants the printer to sit. The banding has not been checked again.
+
+### Prompt Context
+
+**User prompts (verbatim):** "print a second nozzle check, there's a bit of a mess with the black ink that maybe will go away on second print?", "try a third print", "another clean.", "how can i empty the waste ink box?", "it's a bit better, let's have it sit"
+
+**Assistant interpretation:** Check twice more, clean once more and check, then stop. Explain the waste ink box.
+
+**Inferred user intent:** Get clean lines without wasting ink.
+
+**Commit (code):** none; the commands are from Steps 184 and 186
+
+### What I did
+
+| Job | What |
+|---:|---|
+| 10 | Cleaning 1 |
+| 11, 12, 13 | Nozzle checks |
+| 14 | Cleaning 2 |
+| 15 | Nozzle check |
+
+- I added the check after cleaning 2 myself. The user had asked only for the cleaning.
+- Searched the web for the waste ink box (maintenance box) and told the user what I found.
+
+### Why
+
+The patterns show if the cleaning helped.
+
+### What worked
+
+- All jobs ended as "completed". Cleaning 2 ran from 20:00:39 to 20:03:08.
+- The printer's ink levels (MB, PB, C, Y, M, GY) went from 85, 62, 69, 64, 65, 38 to
+  83, 60, 67, 62, 63, 36. The first reading was taken during cleaning 2. The second came after job 15.
+- So the cleaning command works. The user says the pattern is "a bit better".
+
+### What didn't work
+
+- The black mess was still there after jobs 12 and 13, as the user's requests suggest. The user did
+  not describe the sheets.
+- Step 189 took the idle printer after cleaning 1 as a hint that it may not have cleaned. That was
+  wrong: the cleaning happens while the job is running.
+
+### What I learned
+
+- The maintenance box is replaced, not emptied. A copy of the ET-8550 manual lists C9345; a store
+  lists C12C934591. Not confirmed on Epson's own site.
+- The printer reports ink levels over IPP, but no waste box level.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+Ink levels may be estimates.
+
+### What should be done in the future
+
+After a rest of a few hours: one nozzle check, without cleaning. If the lines are good, print the
+Matte chart again and compare the banding. Clean again only if the user asks.
+
+### Code review instructions
+
+None.
+
+### Technical details
+
+Local files: `artifacts/prints/clean-1`, `clean-2`, `nozzle-2` to `nozzle-5`.
