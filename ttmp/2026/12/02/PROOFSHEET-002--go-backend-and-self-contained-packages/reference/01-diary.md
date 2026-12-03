@@ -1549,3 +1549,70 @@ Nothing.
 ### Technical details
 
 - The copy from before opening is in the scratch folder only, not in the repository.
+
+## Step 21: The branch is on GitHub, with a pull request to main
+
+The user first asked for a push, then for a pull request. The branch `proofsheet` is uploaded, and pull request 1
+is open. It is not merged.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "push"
+
+**User prompt (verbatim):** "actually PR to main"
+
+**Assistant interpretation:** Upload the branch and open a pull request to `main`. Do not merge it.
+
+**Inferred user intent:** See all the work in one place before it goes into `main`.
+
+**Commit (code):** none. The branch was at `b2b0489` when the pull request was opened.
+
+### What I did
+
+- Looked through the branch first, because the project is public.
+- Uploaded the branch and opened https://github.com/wesen/2026-12-01--epson-driver/pull/1.
+
+### Why
+
+`AGENTS.md` says not to commit Epson's programs, color profiles or print captures.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| The one color profile (`srgb.icc`) | made by our own code |
+| The 18 pictures | 17 from the design prototype, 1 app icon |
+| Names of the six chosen photos | none in any commit |
+| The user's email, keys | none found in the changes |
+| The pull request | open, 36 commits, no conflicts with `main` |
+
+### What didn't work
+
+- The first push was stopped when the user changed the request. Nothing had reached GitHub.
+
+### What I learned
+
+- The repository has no automatic checks, so GitHub runs no tests for the pull request.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The search for private things looked for known names and patterns only.
+- The test numbers in the pull request are from the last full run (`9844bc0`). I did not run the tests again.
+
+### What should be done in the future
+
+- Merge when the user says so.
+
+### Code review instructions
+
+- Start with the list "Where to start reading" in the pull request.
+
+### Technical details
+
+- 196 files, 24,760 lines added, none removed, before this step.
