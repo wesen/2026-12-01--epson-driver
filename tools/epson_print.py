@@ -23,15 +23,20 @@ from pathlib import Path
 from epson_job import operate
 from epson_native import PAGE_SIZES, build as build_native
 from epson_submit import send
+from escprctl import QUALITY_HEADER, quality_record
 from escpr_abwp_full import build as add_commands
 from escpr_image import prepare_rgb
 from escpr_photo_rect import mark
 
 TESTS = Path(__file__).resolve().parent / 'ipp-tests'
 ROOT = Path(__file__).resolve().parents[1]
-# Names follow Epson Print Layout. Each is the Linux driver's "High" quality. All allow Advanced B&W.
+# Names follow Epson Print Layout. Each uses print quality 2, except ultra-glossy (1).
 PAPERS = {'premium-glossy': 'PMPHOTO_HIGH', 'premium-semigloss': 'PSGLOS_HIGH', 'photo-paper-glossy': 'LCPP_HIGH',
-          'ultra-glossy': 'PLATINA_NORMAL', 'matte': 'PMMATT_HIGH'}
+          'ultra-glossy': 'PLATINA_NORMAL', 'matte': 'PMMATT_HIGH',
+          'velvet-fine-art': 'VELVET_FINE_HIGH', 'photo-quality-ink-jet': 'SFINE_HIGH'}
+# The Linux driver sends Matte's number (5) for these. The Mac driver's table (CmdData, key Media) has:
+MAC_NUMBERS = {'velvet-fine-art': 25, 'photo-quality-ink-jet': 29}
+NO_BW = {'photo-quality-ink-jet'}         # Epson does not allow Advanced B&W on it
 SIZES = {'4x6': '4X6FULL', '5x7': '2L', '8x10': '8x10', 'letter': 'Letter', 'a4': 'A4'}
 TESTED = {('premium-glossy', '4x6')}      # printed, and compared with Epson Print Layout
 SLOT = 'RearPaperFeed'
@@ -78,6 +83,8 @@ def bw_settings(args: argparse.Namespace) -> dict[str, int]:
     given['gamma'] = TONES[args.tone] if args.tone else None
     given['highlight_point'] = HIGHLIGHT_POINT[args.highlight_point] if args.highlight_point else None
     given = {k: v for k, v in given.items() if v is not None}
+    if args.bw and args.paper in NO_BW:
+        raise ValueError(f'Epson does not allow Advanced B&W on {args.paper}')
     if given and not args.bw:
         raise ValueError('these settings need --bw: ' + ', '.join(sorted(given)))
     return given
@@ -104,6 +111,11 @@ def quiet(log: Path):
                 os.dup2(old, fd), os.close(old)
 
 
+def set_paper_number(data: bytes, number: int) -> bytes:
+    at = quality_record(data).offset + len(QUALITY_HEADER)
+    return data[:at] + bytes([number]) + data[at + 1:]
+
+
 def make_job(args: argparse.Namespace, work: Path) -> Path:
     size = SIZES[args.size]
     settings = bw_settings(args)
@@ -111,7 +123,10 @@ def make_job(args: argparse.Namespace, work: Path) -> Path:
     os.environ['EPS_MEDIA_TYPE'], os.environ['EPS_INPUT_SLOT'] = PAPERS[args.paper], SLOT
     base = build_native(args.photo, work, 0, 0, 0, page_size=size, rotation=rotation_for(args.photo),
                         sizing='fill' if args.fill else 'fit', preview=True, resolution=360, keep_white_rows=photo_only)
-    data = add_commands(base.read_bytes(), bw=args.bw, **settings)
+    data = base.read_bytes()
+    if args.paper in MAC_NUMBERS:
+        data = set_paper_number(data, MAC_NUMBERS[args.paper])
+    data = add_commands(data, bw=args.bw, **settings)
     if photo_only:
         data = mark(data, tuple(json.loads((work / 'raster.json').read_text())['photo_rect']))
     job = work / 'job.escpr'

@@ -111,3 +111,21 @@ def test_a_few_failed_checks_in_a_row_are_retried(monkeypatch, tmp_path):
         else:
             with pytest.raises(ValueError):
                 ep.wait('ipps://p/jobs/1', tmp_path, 'ipps://p')
+
+
+def test_paper_number_changes_one_byte():
+    from escprctl import QUALITY_HEADER, quality_record
+    data = b'start' + QUALITY_HEADER + bytes([5, 2, 0, 0, 0, 0, 3, 0, 0]) + b'end'
+    changed = ep.set_paper_number(data, 25)
+    assert quality_record(changed).media_type_id == 25
+    assert [(a, b) for a, b in zip(data, changed) if a != b] == [(5, 25)] and len(changed) == len(data)
+
+
+def test_bw_is_refused_where_epson_does_not_allow_it():
+    with pytest.raises(ValueError, match='does not allow'):
+        ep.bw_settings(parse('--bw', '--paper', 'photo-quality-ink-jet'))
+    ep.bw_settings(parse('--bw', '--paper', 'velvet-fine-art'))
+
+
+def test_mac_numbers_and_no_bw_name_offered_papers():
+    assert set(ep.MAC_NUMBERS) <= set(ep.PAPERS) and ep.NO_BW <= set(ep.PAPERS)

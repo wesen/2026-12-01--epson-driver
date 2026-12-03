@@ -12608,3 +12608,67 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 `CMICommandMediaDictionary` looks up the Mac paper id, then the size, then -1.
+
+## Step 181: Print Matte, add Velvet and Photo Quality Ink Jet
+
+### Prompt Context
+
+**User prompts (verbatim):** "\"4x6, back\" Also use the mac settings for velvet and photo quality", "what's the EPL preset I should use to match our matter print?'"
+
+**Assistant interpretation:** Print Matte. Add two papers with the Mac's numbers.
+
+**Inferred user intent:** Compare Matte with Epson's print next.
+
+### What I did
+
+- Printed the B&W chart as Matte at 4x6 (job 6). The printer reports 1 page. Not compared yet.
+- Added `velvet-fine-art` (25) and `photo-quality-ink-jet` (29). Built them, did not print them.
+- `--bw` is refused on photo-quality-ink-jet, as Epson's engine does.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The Linux driver sends Matte's number (5) for both.
+
+### What worked
+
+| Job | Paper | Quality | Table | Gamma |
+|---|---:|---:|---:|---:|
+| Velvet B&W | 25 | 2 | 7 | 220 |
+| Velvet color | 25 | 2 | 6 | 220 |
+| Photo Quality Ink Jet color | 29 | 2 | 6 | 220 |
+
+Full tests: 515 passed, 7 skipped.
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+- Epson's tables give quality 2 for both at quality id 306.
+- Most general color rules give table 6; UIIntent 3 gives 5 and UIIntent 4 gives 0. escpr2-tools
+  uses 5 for its photo ink jet id (3).
+- Velvet also has HalftoneIntent2 (24 for B&W, 9 for most color rules). Earlier tracing shows
+  p-setq's table byte comes from HalftoneIntent, so it is not sent.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+The choice of table 6 for color is read from Epson's table, not from a Mac job.
+
+### What should be done in the future
+
+Compare Matte. Print the two new types when the paper is there.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+Only the first byte of q-setq is changed.
