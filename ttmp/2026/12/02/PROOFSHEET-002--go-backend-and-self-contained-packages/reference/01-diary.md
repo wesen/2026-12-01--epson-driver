@@ -2181,3 +2181,68 @@ Tests: 120 unit tests pass, 1 skipped. All Go tests pass. 43 app tests pass, 6 s
 
 - The old code failed all four tests of `records.spec.ts`. For the second of them, the message did not show why.
 - Comments: 4790887263, 4790887275, 4790887279.
+
+## Step 30: The fixes are pushed, and the comments are answered
+
+The fixes of Step 29 are on GitHub. Each of the three review comments has an answer. The build on GitHub passed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "push"
+
+**User prompt (verbatim):** "reply"
+
+**Assistant interpretation:** Push the two commits, then answer the three comments on GitHub.
+
+**Inferred user intent:** Show on the pull request that the comments are dealt with.
+
+**Commit (code):** N/A — no code changed. The fixes are in 436383f.
+
+### What I did
+
+- Pushed the branch `proofsheet` (0271257 to 731b0a9).
+- Posted one answer under each comment. Each names the commit 436383f.
+- Waited for the build on GitHub.
+
+### Why
+
+The answers name a commit, so the push had to come first.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Newest commit of the pull request | 731b0a9 |
+| Build on Linux | passed |
+| Build on Mac | passed |
+| Publishing | skipped, as it should be for a pull request |
+| Pull request | open, can be merged |
+
+### What didn't work
+
+- N/A
+
+### What I learned
+
+- N/A
+
+### What was tricky to build
+
+- N/A
+
+### What warrants a second pair of eyes
+
+- The answers on GitHub are public and posted from the user's account.
+
+### What should be done in the future
+
+- The user decides about merging, and whether the comment threads are marked as resolved.
+
+### Code review instructions
+
+- Read the answers on pull request 1.
+
+### Technical details
+
+- Build: run 47226664329.
+- Answers: 4792987494, 4792987717, 4792988016.
