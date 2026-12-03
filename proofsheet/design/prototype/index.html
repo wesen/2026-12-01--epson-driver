@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofsheet print prototype</title>
+<style>
+/* VOICE  work tool, quiet and dense like a pro photo app
+   IDEA   a darkroom print station: neutral grey surround so colour reads true; the paper is the only bright thing
+   PICTURE the live sheet, test strip or packed batch, drawn to true proportions in the centre
+   COLOUR neutral greys #121212 to #3a3a3a, paper whites from the chosen stock, one blue #4f8df5 for focus and toggles
+   TYPE   the system UI face; tabular numbers for every measurement
+   LAYOUT laptop: module bar, presets and queue | sheet | settings, filmstrip below; phone: sheet, settings, queue, filmstrip */
+:root{color-scheme:dark;--b0:#121212;--b1:#1c1c1c;--b2:#252525;--b3:#2f2f2f;--b4:#3b3b3b;--ln:#0a0a0a;--ed:#3a3a3a;--tx:#d4d4d4;--tx2:#a2a2a2;--tx3:#8c8c8c;--hi:#f3f3f3;--ac:#4f8df5;--warn:#e8a83e;--err:#ff8b7b;--work:#2a2a2a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--b0);color:var(--tx);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+#app{height:100%;display:grid;grid-template-columns:252px minmax(0,1fr) 304px;grid-template-rows:46px minmax(0,1fr) 128px;grid-template-areas:"top top top" "lp work rp" "film film film"}
+.top{grid-area:top;display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--b0);border-bottom:1px solid var(--ln)}
+.brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.brand b{font-size:17px;font-weight:500;color:var(--hi)}
+.brand span{color:var(--tx3)}
+.mods{margin-left:auto;display:flex;align-items:center}
+.mods button{background:none;border:0;color:var(--tx3);font-size:15px;padding:6px 13px;cursor:pointer;position:relative;white-space:nowrap}
+.mods button+button::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:1px;background:#3d3d3d}
+.mods button:hover{color:var(--tx)}
+.mods button[aria-current=page]{color:var(--hi)}
+.ib{display:inline-grid;place-items:center;width:30px;height:30px;border:0;border-radius:4px;background:none;color:var(--tx2);cursor:pointer}
+.ib:hover{background:var(--b3);color:var(--hi)}
+.menu{display:none}
+.lp{grid-area:lp;background:var(--b1);border-right:1px solid var(--ln);overflow:auto}
+.rp{grid-area:rp;background:var(--b1);border-left:1px solid var(--ln);display:flex;flex-direction:column;min-height:0}
+.rps{flex:1;overflow:auto}
+.rpf{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--ln);background:var(--b2)}
+.rpf .btn{flex:1;min-height:32px}
+.work{grid-area:work;display:flex;flex-direction:column;background:var(--work);min-height:0}
+.stage{flex:1;position:relative;overflow:hidden;min-height:0}
+.tbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:6px 12px;background:var(--b1);border-top:1px solid var(--ln);min-height:40px}
+.tbar .sp{flex:1}
+.tbar .st{color:var(--tx2);font-variant-numeric:tabular-nums}
+.film{grid-area:film;background:var(--b0);border-top:1px solid var(--ln);display:flex;flex-direction:column;min-height:0}
+.fh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:4px 12px;color:var(--tx2);min-height:30px}
+.fs{flex:1;display:flex;gap:6px;overflow-x:auto;padding:4px 12px 10px;align-items:stretch}
+.ft{flex:none;width:104px;padding:4px;background:var(--b2);border:1px solid transparent;border-radius:2px;cursor:grab;display:flex;flex-direction:column;gap:3px;position:relative}
+.ft:hover{background:var(--b3)}
+.ft[aria-pressed=true]{background:#474747;border-color:#9a9a9a}
+.ft span.im{flex:1;display:grid;place-items:center;min-height:0}
+.ft img{max-width:100%;max-height:48px;display:block;box-shadow:0 1px 3px #000}
+.ft em{font-style:normal;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.ft i{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.pn{border-bottom:1px solid var(--ln)}
+.ph{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:6px 12px;background:var(--b2);border:0;font-weight:600;cursor:pointer;text-align:left}
+.ph svg{flex:none;color:var(--tx3);transition:transform .15s}
+.ph .ex{margin-left:auto;font-weight:400;color:var(--tx3)}
+.pn.cl .ph svg{transform:rotate(-90deg)}
+.pn.cl .pb{display:none}
+.pb{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:8px}
+.row>label,.row>.lab{color:var(--tx2)}
+.sl{grid-template-columns:92px minmax(0,1fr) 64px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+select,input[type=text],input[type=search],input[type=number],textarea{width:100%;height:26px;padding:0 6px;background:var(--b2);color:var(--tx);border:1px solid var(--ed);border-radius:3px;font:inherit}
+textarea{height:auto;min-height:64px;padding:6px;resize:vertical}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;margin:0;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:#5a5a5a}
+input[type=range]::-moz-range-track{height:2px;background:#5a5a5a}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-4.5px;border-radius:50%;background:#cfcfcf;border:0}
+input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:#cfcfcf;border:0}
+input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:14px;height:14px;margin:0;flex:none}
+.ck{display:flex;align-items:center;gap:8px;cursor:pointer}
+.ck.off{color:var(--tx3);cursor:default}
+.seg{display:flex;border:1px solid var(--ed);border-radius:3px;overflow:hidden}
+.seg button{flex:1;min-height:26px;padding:3px 6px;background:var(--b2);border:0;border-left:1px solid var(--ed);color:var(--tx2);cursor:pointer;white-space:nowrap}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:#4c4c4c;color:var(--hi)}
+.btn{min-height:28px;padding:0 12px;background:var(--b3);border:1px solid #474747;border-radius:3px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--b4)}
+.btn.pri{background:#d8d8d8;border-color:#d8d8d8;color:#111;font-weight:600}
+.btn.pri:hover{background:#f2f2f2}
+.btn:disabled{opacity:.45;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.mut{color:var(--tx2)}
+.warn{color:var(--warn)}
+.err{color:var(--err)}
+.ok{color:#8fb8ff}
+.msgs{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+.msgs li{display:flex;gap:6px;line-height:1.35}
+.msgs li::before{content:"";flex:none;width:7px;height:7px;margin-top:5px;border-radius:50%;background:currentColor}
+.li{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;background:none;border:1px solid transparent;border-radius:3px;cursor:pointer;text-align:left}
+.li:hover{background:var(--b3)}
+.li[aria-current=true]{background:#3e3e3e;border-color:#666}
+.li .t{display:block;color:var(--tx)}
+.li .m{display:block;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li img{flex:none;max-width:44px;max-height:44px;box-shadow:0 1px 3px #000}
+.grp{color:var(--tx3);padding:4px 8px 2px}
+.kv{display:grid;grid-template-columns:88px minmax(0,1fr);gap:4px 10px;margin:0}
+.kv dt{color:var(--tx3)}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.page{position:absolute;box-shadow:0 8px 28px rgba(0,0,0,.55);transition:background .2s}
+.pl{position:absolute;display:block}
+.pl img{display:block;width:100%;height:100%}
+.cellb{position:absolute;border:1px dashed #a9a9a9;display:grid;place-items:center;color:#666;font-size:13px;background:none;cursor:pointer;padding:2px;text-align:center}
+.cellb:hover{border-color:#555;color:#333}
+.selo{position:absolute;outline:2px solid var(--ac);outline-offset:2px;pointer-events:none}
+.cap{position:absolute;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.guide{position:absolute;border:1px dashed rgba(79,141,245,.65);pointer-events:none}
+.ovl{position:absolute;inset:0;pointer-events:none}
+.plabel{position:absolute;left:0;right:0;text-align:center;color:#333;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pk{position:absolute;padding:0;border:0;background:none;cursor:pointer}
+.pk img{display:block;width:100%;height:100%}
+.pk[aria-pressed=true]{outline:3px solid var(--ac);outline-offset:3px}
+.bins{position:absolute;inset:0;overflow:auto;padding:24px;display:flex;flex-wrap:wrap;gap:28px 24px;align-content:flex-start;justify-content:center}
+.bin{display:flex;flex-direction:column;gap:8px}
+.bin .pg{position:relative;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.bin .cp{display:flex;justify-content:space-between;gap:10px;color:var(--tx2)}
+.bin .cp b{color:var(--tx);font-weight:600}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) 96px 28px;align-items:center;gap:2px 6px}
+.arow.nos{grid-template-columns:minmax(0,1fr) 28px}
+.arow .sub{grid-column:1/-1;padding-left:22px;line-height:1.35}
+.lk{width:28px;height:28px}
+.lk[aria-pressed=true]{color:var(--hi);background:#404040}
+.step{display:flex;align-items:center;gap:6px}
+.step output{min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
+.step .btn{min-width:32px;padding:0}
+.badge{position:absolute;display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border-radius:3px;background:rgba(20,20,20,.82);color:#f2f2f2;font-size:13px;line-height:18px;pointer-events:none;font-variant-numeric:tabular-nums}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx2);text-align:center;padding:24px}
+.tbl{width:100%;border-collapse:collapse;min-width:720px}
+.tbl th{position:sticky;top:0;background:var(--b1);color:var(--tx3);font-weight:600;text-align:left;padding:8px;border-bottom:1px solid var(--ln)}
+.tbl td{padding:6px 8px;border-bottom:1px solid #222;vertical-align:middle;white-space:nowrap}
+.tbl tr{cursor:pointer}
+.tbl tbody tr:hover td{background:#303030}
+.tbl tr[aria-selected=true] td{background:#3d3d3d}
+.tbl td.tr{max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.tbl img{display:block;max-width:48px;max-height:40px;box-shadow:0 1px 3px #000}
+.tw{position:absolute;inset:0;overflow:auto}
+.reg{position:relative;align-self:center;max-width:100%;touch-action:none;user-select:none}
+.reg img{display:block;max-width:100%;max-height:200px}
+.rect{position:absolute;border:1.5px solid #fff;box-shadow:0 0 0 999px rgba(0,0,0,.5);cursor:move}
+.rect b{position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;background:#fff;border-radius:2px;cursor:nwse-resize}
+.dlgw{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:50}
+.dlgw[hidden]{display:none}
+.dlg{width:min(560px,100%);max-height:calc(100% - 32px);overflow:auto;background:var(--b2);border:1px solid #444;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.dlg header{padding:14px 18px;border-bottom:1px solid var(--ln);font-size:16px;font-weight:600;color:var(--hi)}
+.dlg .db{padding:14px 18px;display:flex;flex-direction:column;gap:12px}
+.dlg footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--ln);background:var(--b1)}
+.dlg footer .btn{min-height:32px}
+.toast{position:fixed;left:50%;bottom:144px;transform:translateX(-50%);background:#333;border:1px solid #555;color:var(--hi);padding:8px 14px;border-radius:4px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60;max-width:calc(100% - 32px)}
+.toast.on{opacity:1}
+.inks{display:flex;align-items:flex-end;gap:3px;height:26px}
+.inks span{position:relative;width:8px;height:26px;background:#333;overflow:hidden;border-radius:1px}
+.inks span i{position:absolute;left:0;right:0;bottom:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (pointer:coarse){select,input[type=text],input[type=search],.btn,.seg button,.li,.ph{min-height:44px}select,input[type=text],input[type=search],textarea{font-size:16px}.ib{width:44px;height:44px}}
+@media (max-width:1100px){
+#app{grid-template-columns:minmax(0,1fr) 292px;grid-template-areas:"top top" "work rp" "film film"}
+.menu{display:inline-grid}
+.lp{position:fixed;left:0;top:46px;bottom:128px;width:280px;z-index:30;transform:translateX(-105%);transition:transform .2s;box-shadow:8px 0 30px rgba(0,0,0,.6)}
+#app.lpo .lp{transform:none}
+}
+@media (max-width:720px){
+html,body{height:auto}
+body{overflow:auto}
+#app{height:auto;display:flex;flex-direction:column}
+.top{flex-wrap:wrap;padding:8px 16px;gap:6px 12px}
+.mods{margin-left:0;width:100%;overflow-x:auto}
+.mods button{padding:6px 10px}
+.menu{display:none}
+.work{order:2;min-height:72vh}
+.stage{min-height:60vh}
+.rp{order:3;border-left:0;border-top:1px solid var(--ln)}
+.lp{order:4;position:static;transform:none;width:auto;box-shadow:none;border-right:0}
+.film{order:5;min-height:140px}
+.toast{bottom:24px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header class="top">
+<button class="ib menu" data-act="menu" aria-label="Show presets and queue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+<div class="brand"><b>Proofsheet</b><span id="catName">Spring portfolio</span></div>
+<nav class="mods" aria-label="Modules">
+<button data-act="mod" data-m="print">Print</button>
+<button data-act="mod" data-m="arrange">Arrange</button>
+<button data-act="mod" data-m="test-strip">Test Strip</button>
+<button data-act="mod" data-m="history">History</button>
+</nav>
+<button class="ib" data-act="settings" aria-label="Settings and about"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<aside class="lp" id="lp" aria-label="Presets and queue"></aside>
+<main class="work"><div class="stage" id="stage"></div><div class="tbar" id="tbar"></div></main>
+<aside class="rp" id="rp" aria-label="Settings"><div class="rps" id="rps"></div><div class="rpf" id="rpf"></div></aside>
+<footer class="film" id="film"></footer>
+</div>
+<div class="dlgw" id="dlgw" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+<script>
+{
+const IN = 25400, inch = v => Math.round(v * IN), DAY = 864e5;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const clone = o => JSON.parse(JSON.stringify(o));
+const rng = seed => { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+const fmtDate = t => { const d = new Date(t), n = new Date(); if (d.toDateString() === n.toDateString()) return 'Today ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' }); };
+
+/* ---------- capability data (sample values for the prototype) ---------- */
+const mIn = (t, b, l, r) => ({ t: inch(t), b: inch(b), l: inch(l), r: inch(r) });
+const SRC = { sheet: { name: 'Sheet feeder', m: mIn(.12, .12, .12, .12) }, rear: { name: 'Rear fine art feeder', m: mIn(.12, .56, .12, .12) }, roll: { name: 'Roll', m: mIn(.12, .12, .12, .12) } };
+const INK = y => [['PK', '#151515', 72], ['MK', '#404040', 55], ['C', '#00a3e0', 64], ['VM', '#d6006f', 48], ['Y', '#f5d000', y], ['LC', '#7fd3f0', 70], ['VLM', '#f08fc0', 58], ['GY', '#8a8a8a', 81], ['LGY', '#c4c4c4', 77], ['V', '#6b4fbb', 66]];
+const PRINTERS = {
+  p900: { name: 'SureColor P900', maxW: inch(17), bw: [3.5, 4, 5, 8, 8.27, 8.5, 10, 11, 11.69, 13, 16, 16.54, 17].map(inch), ink: INK(12) },
+  p700: { name: 'SureColor P700', maxW: inch(13), bw: [3.5, 4, 5, 8, 8.27, 8.5, 10, 11, 11.69, 13].map(inch), ink: INK(46) }
+};
+const PAPERS = {
+  rag: { name: 'Hahnemühle Photo Rag 308', short: 'Photo Rag 308', surface: 'Matte', black: 'MK', oba: false, white: [244, 240, 230], dmax: [46, 43, 45], gamut: .72, borderless: false, feed: ['rear'], sizes: ['letter', 'a4', '13x19', '17x22', 'roll17'], profile: { p900: 'SC-P900 Photo Rag 308 MK', p700: 'SC-P700 Photo Rag 308 MK' }, platen: 'Wide', dry: 2 },
+  luster: { name: 'Epson Premium Luster', short: 'Premium Luster', surface: 'Luster', black: 'PK', oba: true, white: [248, 249, 251], dmax: [16, 16, 18], gamut: .95, borderless: true, feed: ['sheet', 'rear'], sizes: ['4x6', '5x7', '8x10', 'letter', '11x14', '13x19', '17x22', 'roll13', 'roll17'], profile: { p900: 'SC-P900 Premium Luster PK', p700: 'SC-P700 Premium Luster PK' }, platen: 'Standard', dry: 0 },
+  velvet: { name: 'Epson Velvet Fine Art', short: 'Velvet Fine Art', surface: 'Matte', black: 'MK', oba: true, white: [247, 246, 241], dmax: [42, 40, 42], gamut: .78, borderless: true, feed: ['rear'], sizes: ['letter', '13x19', '17x22'], profile: { p900: 'SC-P900 Velvet Fine Art MK', p700: 'SC-P700 Velvet Fine Art MK' }, platen: 'Wide', dry: 1 },
+  baryta: { name: 'Canson Baryta Photographique II', short: 'Baryta Photographique', surface: 'Baryta', black: 'PK', oba: false, white: [246, 243, 236], dmax: [13, 13, 15], gamut: .92, borderless: false, feed: ['rear'], sizes: ['letter', 'a4', '13x19', '17x22'], profile: { p900: 'Canson BPII SC-P900 PK', p700: null }, platen: 'Wide', dry: 3 },
+  canvas: { name: 'Epson Exhibition Canvas Satin', short: 'Canvas Satin', surface: 'Canvas', black: 'PK', oba: true, white: [242, 239, 232], dmax: [30, 30, 32], gamut: .84, borderless: false, feed: ['roll'], sizes: ['roll13', 'roll17'], profile: { p900: 'SC-P900 Canvas Satin PK', p700: 'SC-P700 Canvas Satin PK' }, platen: 'Wider', dry: 5 }
+};
+const MEDIA = {
+  '4x6': { label: '4 × 6 in', w: inch(4), h: inch(6) }, '5x7': { label: '5 × 7 in', w: inch(5), h: inch(7) }, '8x10': { label: '8 × 10 in', w: inch(8), h: inch(10) },
+  letter: { label: 'Letter 8.5 × 11 in', w: inch(8.5), h: inch(11) }, a4: { label: 'A4 210 × 297 mm', w: 210000, h: 297000 }, '11x14': { label: '11 × 14 in', w: inch(11), h: inch(14) },
+  '13x19': { label: 'Super B 13 × 19 in', w: inch(13), h: inch(19) }, '17x22': { label: '17 × 22 in', w: inch(17), h: inch(22) },
+  roll13: { label: '13 in roll', w: inch(13), roll: true }, roll17: { label: '17 in roll', w: inch(17), roll: true }
+};
+const PSIZES = { '3.5x5': [3.5, 5], '4x6': [4, 6], '5x7': [5, 7], '8x10': [8, 10], '8x12': [8, 12], '11x14': [11, 14], '12x18': [12, 18], pano: [5, 15] };
+const psLabel = k => k === 'pano' ? 'Pano 5×15' : k.replace('x', '×');
+const OPS = { light: { name: 'Brightness', s: 'B' }, contrast: { name: 'Contrast', s: 'C' }, temp: { name: 'Warmth', s: 'Warm' }, tint: { name: 'Tint', s: 'Tint' }, sat: { name: 'Saturation', s: 'Sat' } };
+const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
+const opLabel = (op, v) => OPS[op].s + ' ' + sgn(v);
+const REASONS = ['Head strike', 'Banding', 'Color off', 'Dust or spots', 'Paper damage', 'Other'];
+
+/* ---------- sample photos, painted procedurally ---------- */
+const SAMPLES = [
+  { id: 'dusk', name: 'Dusk ridge', px: [6000, 4000], own: '8x12', p: { sky: ['#f4c58f', '#df7a5c'], sun: [.68, .34, .05, '#fff0c9'], ridges: [['#b26f7d', .6, .09, 1.7, 11], ['#7a4a69', .72, .08, 2.3, 23], ['#3b2b45', .86, .05, 1.2, 37, 1]] } },
+  { id: 'coast', name: 'Blue hour coast', px: [6000, 4000], own: '8x12', p: { sky: ['#22325a', '#93b3d1'], sun: [.25, .4, .018, '#f3f1e6'], ridges: [['#2c3d5d', .56, .05, 1.1, 5, 1]], water: ['#56759a', '#16213a', .6] } },
+  { id: 'dune', name: 'Dune line', px: [6000, 4000], own: '11x14', p: { sky: ['#f6d8a8', '#f1b273'], ridges: [['#e2a061', .58, .07, 1, 7, 1], ['#c47b3f', .72, .08, .8, 13, 1], ['#8e4a24', .88, .06, 1.1, 19, 1]] } },
+  { id: 'mist', name: 'Forest mist', px: [6000, 4000], own: '8x10', p: { sky: ['#dfe5dc', '#b9c7b6'], ridges: [['#9fb09b', .62, .05, 1.4, 3, 1], ['#71866f', .74, .05, 1.9, 9, 1]], trees: ['#2f4434', .8], fog: .3 } },
+  { id: 'night', name: 'Night lake', px: [7200, 2400], own: 'pano', p: { sky: ['#0b1022', '#2d3c66'], sun: [.72, .3, .025, '#efe9d2'], stars: 1, ridges: [['#18213d', .55, .07, 1.3, 29]], water: ['#1f2b4b', '#090e1b', .58] } },
+  { id: 'poppy', name: 'Poppy field', px: [6000, 4000], own: '5x7', p: { sky: ['#b9d4ea', '#eef2f2'], ridges: [['#8aa65a', .55, .03, 1, 5, 1], ['#5f7f33', .64, .02, 1, 8, 1]], flowers: ['#e3231a', .6] } },
+  { id: 'harbor', name: 'Harbor fog', px: [2400, 1600], own: '12x18', p: { sky: ['#a9b2b8', '#d4d9db'], ridges: [['#8e989e', .6, .02, 1, 4, 1]], water: ['#b5bdc1', '#7e898f', .62], fog: .22 } },
+  { id: 'granite', name: 'Granite wall', px: [4000, 5000], own: '8x10', p: { rock: ['#a29d95', '#55514c'] } },
+  { id: 'salt', name: 'Salt flats', px: [6000, 4000], own: '5x7', p: { sky: ['#9cc3e4', '#e3eef5'], ridges: [['#c9cfd6', .52, .012, 1, 6, 1]], salt: 1 } },
+  { id: 'pine', name: 'Pine ridge', px: [4000, 6000], own: '5x7', p: { sky: ['#f3e3c4', '#c8d9d6'], ridges: [['#6f8a78', .5, .06, 1.2, 14], ['#3f5c49', .66, .07, 1.8, 21]], trees: ['#1f3527', .8] } },
+  { id: 'glacier', name: 'Glacier tongue', px: [6000, 4000], own: '8x12', p: { sky: ['#6fb0e6', '#d5ebf7'], ridges: [['#eaf4f9', .5, .08, 1.2, 31], ['#2fa6dc', .7, .06, 1.6, 17, 1], ['#126a9a', .84, .04, 1.1, 41, 1]] } },
+  { id: 'canyon', name: 'Red canyon', px: [4000, 6000], own: '8x10', p: { sky: ['#6fb3ea', '#f2d7b0'], ridges: [['#e8521f', .42, .12, 1.4, 7], ['#c8380f', .6, .12, 1.9, 15], ['#7a2410', .82, .1, 1.2, 27]] } }
+];
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgba = (h, a) => { const [r, g, b] = hexRgb(h); return `rgba(${r},${g},${b},${a})`; };
+function paint(cf) {
+  const [pw, ph] = cf.px, L = 960, W = pw >= ph ? L : Math.round(L * pw / ph), H = pw >= ph ? Math.round(L * ph / pw) : L;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'), p = cf.p, r = rng(cf.id.charCodeAt(0) * 7919 + cf.id.length * 104729);
+  if (p.rock) {
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, p.rock[0]); g.addColorStop(1, p.rock[1]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 900; i++) { x.strokeStyle = r() < .5 ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.18)'; x.lineWidth = 1 + r() * 3; x.beginPath(); const a = r() * W, b = r() * H; x.moveTo(a, b); x.lineTo(a + (r() - .5) * 60, b + r() * 90); x.stroke(); }
+    x.strokeStyle = 'rgba(20,18,16,.6)'; x.lineWidth = 3; for (let k = 0; k < 5; k++) { x.beginPath(); let a = r() * W, b = 0; x.moveTo(a, b); while (b < H) { a += (r() - .5) * 50; b += 30 + r() * 40; x.lineTo(a, b); } x.stroke(); }
+  } else {
+    const g = x.createLinearGradient(0, 0, 0, H * .75); g.addColorStop(0, p.sky[0]); g.addColorStop(1, p.sky[1]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  }
+  if (p.stars) for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(255,255,255,${.3 + r() * .7})`; x.fillRect(r() * W, r() * H * .55, 1.6, 1.6); }
+  if (p.sun) {
+    const [sx, sy, sr, sc] = p.sun, cx = sx * W, cy = sy * H, R = sr * W;
+    const g = x.createRadialGradient(cx, cy, R * .8, cx, cy, R * 6); g.addColorStop(0, rgba(sc, .55)); g.addColorStop(1, rgba(sc, 0)); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = sc; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
+  }
+  (p.ridges || []).forEach(([col, base, amp, freq, seed, smooth]) => {
+    const q = rng(seed * 977), ph = [q() * 6, q() * 6, q() * 6], n = smooth ? 60 : 160;
+    x.beginPath(); x.moveTo(0, H);
+    for (let i = 0; i <= n; i++) { const t = i / n; let y = base * H - amp * H * (.55 * Math.sin(t * freq * 6.28 + ph[0]) + .3 * Math.sin(t * freq * 14.4 + ph[1]) + (smooth ? 0 : .18 * Math.sin(t * freq * 44 + ph[2]))); if (!smooth) y += (q() - .5) * amp * H * .22; x.lineTo(t * W, y); }
+    x.lineTo(W, H); x.closePath(); x.fillStyle = col; x.fill();
+  });
+  if (p.water) {
+    const [a, b, y0] = p.water, g = x.createLinearGradient(0, y0 * H, 0, H); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, y0 * H, W, H);
+    if (p.sun) { x.fillStyle = rgba(p.sun[3], .35); for (let i = 0; i < 40; i++) { const yy = y0 * H + i * (H * (1 - y0) / 40); x.fillRect(p.sun[0] * W - 30 + (r() - .5) * 40, yy, 60 * r() + 10, 2); } }
+  }
+  if (p.trees) { const [c, y0] = p.trees; x.fillStyle = c; for (let i = 0; i < 70; i++) { const tx = r() * W, th = H * (.08 + r() * .2), tw = th * .28; x.beginPath(); x.moveTo(tx, y0 * H - th); x.lineTo(tx - tw, y0 * H + 4); x.lineTo(tx + tw, y0 * H + 4); x.fill(); } x.fillRect(0, y0 * H, W, H); }
+  if (p.fog) { const g = x.createLinearGradient(0, H * .3, 0, H); g.addColorStop(0, `rgba(240,244,240,0)`); g.addColorStop(.5, `rgba(240,244,240,${p.fog})`); g.addColorStop(1, `rgba(240,244,240,0)`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+  if (p.flowers) { const [c, y0] = p.flowers; for (let i = 0; i < 900; i++) { const yy = y0 * H + Math.pow(r(), .7) * (1 - y0) * H, s = 1.5 + (yy / H - y0) * 22 * r(); x.fillStyle = r() < .85 ? c : '#f2c94c'; x.beginPath(); x.arc(r() * W, yy, s, 0, 7); x.fill(); } }
+  if (p.salt) { x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 1.2; for (let i = 0; i < 160; i++) { const yy = H * .55 + r() * H * .45, xx = r() * W, s = 12 + (yy / H) * 50; x.beginPath(); for (let k = 0; k < 7; k++) { const a = k / 6 * 6.283; x.lineTo(xx + Math.cos(a) * s, yy + Math.sin(a) * s * .35); } x.stroke(); } }
+  const d = x.getImageData(0, 0, W, H), a = d.data; for (let i = 0; i < a.length; i += 4) { const n = (r() - .5) * 12; a[i] += n; a[i + 1] += n; a[i + 2] += n; } x.putImageData(d, 0, 0);
+  return cv;
+}
+const thumbOf = (cv, max) => { const s = Math.min(1, max / Math.max(cv.width, cv.height)), c = document.createElement('canvas'); c.width = Math.round(cv.width * s); c.height = Math.round(cv.height * s); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .85); };
+
+/* ---------- state ---------- */
+let S, IMG = {}, ORDER = [];
+const LS = 'proofsheet.v1';
+const gridL = (rows, cols, m, gutter, extra) => Object.assign({ kind: 'grid', rows, cols, mt: inch(m), mb: inch(m), ml: inch(m), mr: inch(m), linked: true, gutter: inch(gutter), fit: 'fit', autoRotate: true, cropMarks: true, captions: false }, extra || {});
+const newSheet = (o) => Object.assign({ id: 'sh' + Math.random().toString(36).slice(2, 8), paper: 'rag', media: '13x19', source: 'rear', orient: 'portrait', borderless: false, rollLen: inch(24), layout: gridL(2, 1, 1, .5), cells: [null, null], preset: null, dirty: false, lock: null }, o);
+function seed() {
+  const now = Date.now();
+  const presets = [
+    { id: 'pfa', name: 'Fine art · 13×19 Photo Rag', builtin: true, v: 3, groups: { paper: true, layout: true, color: true, output: true },
+      data: { paper: { paper: 'rag', media: '13x19', source: 'rear', orient: 'portrait', borderless: false }, layout: gridL(2, 1, 1, .5), color: { mgr: 'app', intent: 'rel', bpc: true }, output: { quality: 'max', ppi: 360, sharpen: 'standard' } },
+      versions: [{ v: 1, t: now - 112 * DAY, note: 'Created from sheet settings' }, { v: 2, t: now - 61 * DAY, note: 'Drying time raised after scuffing' }, { v: 3, t: now - 18 * DAY, note: 'Profile updated to the paper maker’s new release' }] },
+    { id: 'pproof', name: 'Proofs · Letter Luster contact sheet', builtin: true, v: 5, groups: { paper: true, layout: true, color: true, output: true },
+      data: { paper: { paper: 'luster', media: 'letter', source: 'sheet', orient: 'portrait', borderless: false }, layout: gridL(4, 3, .4, .2, { fit: 'fill', captions: true, cropMarks: false }), color: { mgr: 'driver', intent: 'per', bpc: true }, output: { quality: 'high', ppi: 360, sharpen: 'low' } },
+      versions: [{ v: 5, t: now - 31 * DAY, note: 'Captions on' }] },
+    { id: 'pcanvas', name: 'Canvas · 17 in roll panorama', builtin: true, v: 1, groups: { paper: true, layout: true, color: true, output: true },
+      data: { paper: { paper: 'canvas', media: 'roll17', source: 'roll', orient: 'portrait', borderless: false }, layout: gridL(1, 1, 1.5, 0, { cropMarks: false }), color: { mgr: 'app', intent: 'per', bpc: true }, output: { quality: 'high', ppi: 360, sharpen: 'high' } },
+      versions: [{ v: 1, t: now - 18 * DAY, note: 'Created from sheet settings' }] },
+    { id: 'pbl', name: 'Borderless 8×10 Luster', builtin: true, v: 2, groups: { paper: true, layout: true, color: false, output: false },
+      data: { paper: { paper: 'luster', media: '8x10', source: 'sheet', orient: 'portrait', borderless: true }, layout: gridL(1, 1, 0, 0, { fit: 'fill', cropMarks: false }) },
+      versions: [{ v: 2, t: now - 9 * DAY, note: 'Layout group added' }] }
+  ];
+  const sheets = [
+    newSheet({ cells: ['dusk', 'dune'], preset: { id: 'pfa', v: 3 } }),
+    newSheet({ paper: 'luster', media: 'letter', source: 'sheet', layout: gridL(2, 2, .5, .25, { fit: 'fill' }), cells: ['coast', 'mist', 'salt', 'glacier'] }),
+    newSheet({ paper: 'luster', media: 'letter', source: 'sheet', layout: gridL(4, 3, .4, .2, { fit: 'fill', captions: true, cropMarks: false }), cells: ORDER.slice(0, 12), preset: { id: 'pproof', v: 5 } }),
+    newSheet({ paper: 'baryta', media: '13x19', source: 'rear', layout: gridL(1, 1, 1.25, 0), cells: ['canyon'] })
+  ];
+  return {
+    mod: 'print', units: 'in', printer: 'p900', sheets, cur: 0, selImg: 'dusk', selCell: 0, guides: false,
+    color: { mgr: 'app', intent: 'rel', bpc: true, proof: false, gamut: false },
+    out: { quality: 'max', ppi: 360, sharpen: 'standard' },
+    pc: {}, presets, selPreset: 'pfa',
+    lots: { rag: { lot: '7B1124', left: 18 }, luster: { lot: '3A0402', left: 44 }, velvet: { lot: '2C0811', left: 9 }, baryta: { lot: 'B21-0417', left: 12 }, canvas: { lot: '5C0711', left: 38 } },
+    adj: { dusk: [{ op: 'light', v: 5, from: 'TS-0003' }] },
+    editions: { dusk: { of: 25, used: [1, 2], rel: [] }, dune: { of: 25, used: [1], rel: [] } },
+    cnt: { ps: 12, ts: 4 },
+    arr: { sel: ['dusk', 'coast', 'dune', 'mist', 'poppy', 'granite', 'salt', 'pine', 'glacier', 'canyon', 'harbor', 'night'], own: {}, paper: 'rag', media: '13x19', mode: 'own', size: '5x7', gap: inch(.25), margin: inch(.5), rotate: true, keep: false, algo: 'guillotine', fill: true, fit: 'sheets', target: 4, minScale: .7, method: 'even', standard: false, shrinkBig: true, lock: { dune: true } },
+    st: { img: 'dusk', region: 'detail', rect: { x: .55, y: .16, w: .34, h: .34 }, a: { op: 'light', step: 5, count: 5 }, b: { op: 'none', step: 5, count: 3 }, media: 'letter', blind: false, pick: -1, revealed: false },
+    hist: null, hf: 'all', hq: '', hsel: null
+  };
+}
+function seedHistory() {
+  const now = Date.now(), H = [];
+  const mk = (o) => { const r = Object.assign({ kind: 'print', printer: 'p900', status: 'kept', reason: '', notes: '', color: { mgr: 'app', intent: 'rel', bpc: true }, out: { quality: 'max', ppi: 360, sharpen: 'standard' }, edition: null }, o); r.profile = r.color.mgr === 'app' ? PAPERS[r.sheet.paper].profile[r.printer] : 'Printer driver, automatic'; H.push(r); };
+  mk({ id: 'PS-0007', t: now - 18 * DAY, sheet: newSheet({ orient: 'landscape', layout: gridL(1, 1, 1.25, 0), cells: ['dusk'] }), imgs: [{ id: 'dusk', adj: [] }], lot: '7A0913', preset: { id: 'pfa', name: 'Fine art · 13×19 Photo Rag', v: 2 }, edition: [{ img: 'dusk', n: 1, of: 25 }], notes: 'First of the edition. A touch dark under gallery light.' });
+  mk({ id: 'PS-0008', t: now - 4 * DAY, sheet: newSheet({ orient: 'landscape', layout: gridL(1, 1, 1.25, 0), cells: ['dune'] }), imgs: [{ id: 'dune', adj: [] }], lot: '7B1124', preset: { id: 'pfa', name: 'Fine art · 13×19 Photo Rag', v: 3 }, edition: [{ img: 'dune', n: 1, of: 25 }], notes: 'Signed and sleeved.' });
+  mk({ id: 'PS-0009', t: now - 2 * DAY, kind: 'print', status: 'proof', sheet: newSheet({ paper: 'luster', media: 'letter', source: 'sheet', layout: gridL(4, 3, .4, .2, { fit: 'fill', captions: true, cropMarks: false }), cells: ORDER.slice(0, 12) }), imgs: ORDER.slice(0, 12).map(id => ({ id, adj: [] })), lot: '3A0402', preset: { id: 'pproof', name: 'Proofs · Letter Luster contact sheet', v: 5 }, color: { mgr: 'driver', intent: 'per', bpc: true }, out: { quality: 'high', ppi: 360, sharpen: 'low' }, notes: 'Contact sheet for picking the edition.' });
+  mk({ id: 'TS-0003', t: now - 3 * 36e5, kind: 'strip', status: 'test', sheet: newSheet({ paper: 'rag', media: 'letter', source: 'rear', orient: 'landscape', cells: [] }), imgs: [{ id: 'dusk', adj: [] }], lot: '7B1124', preset: null, strip: { op: 'Brightness', step: 5, count: 5, region: 'detail', pick: 'B +5' }, notes: 'Judged under the gallery track lights after 15 minutes.' });
+  mk({ id: 'PS-0010', t: now - 2.5 * 36e5, status: 'rejected', reason: 'Head strike', sheet: newSheet({ orient: 'landscape', layout: gridL(1, 1, 1.25, 0), cells: ['dusk'] }), imgs: [{ id: 'dusk', adj: [{ op: 'light', v: 5, from: 'TS-0003' }] }], lot: '7B1124', preset: { id: 'pfa', name: 'Fine art · 13×19 Photo Rag', v: 3 }, edition: null, notes: 'Scuff on the lower edge. Sheet had curled.' });
+  mk({ id: 'PS-0011', t: now - 2 * 36e5, sheet: newSheet({ orient: 'landscape', layout: gridL(1, 1, 1.25, 0), cells: ['dusk'] }), imgs: [{ id: 'dusk', adj: [{ op: 'light', v: 5, from: 'TS-0003' }] }], lot: '7B1124', preset: { id: 'pfa', name: 'Fine art · 13×19 Photo Rag', v: 3 }, edition: [{ img: 'dusk', n: 2, of: 25 }], notes: 'Matches the strip pick.' });
+  mk({ id: 'PS-0012', t: now - 20 * DAY, sheet: newSheet({ paper: 'canvas', media: 'roll17', source: 'roll', rollLen: inch(9), layout: gridL(1, 1, 1.5, 0, { cropMarks: false }), cells: ['night'] }), imgs: [{ id: 'night', adj: [] }], lot: '5C0711', preset: { id: 'pcanvas', name: 'Canvas · 17 in roll panorama', v: 1 }, color: { mgr: 'app', intent: 'per', bpc: true }, notes: 'Wrapped by the framer.' });
+  return H.sort((a, b) => b.t - a.t);
+}
+
+/* ---------- geometry ---------- */
+const PR = () => PRINTERS[S.printer];
+const curSheet = () => S.sheets[S.cur];
+const L = um => S.units === 'cm' ? (um / 10000).toFixed(1) + ' cm' : (+(um / IN).toFixed(2)) + ' in';
+const sz = (w, h) => S.units === 'cm' ? `${(w / 10000).toFixed(1)} × ${(h / 10000).toFixed(1)} cm` : `${+(w / IN).toFixed(2)} × ${+(h / IN).toFixed(2)} in`;
+function pageDims(sh) { const m = MEDIA[sh.media]; if (m.roll) return { W: m.w, H: sh.rollLen || inch(20) }; return sh.orient === 'landscape' ? { W: m.h, H: m.w } : { W: m.w, H: m.h }; }
+function borderlessState(sh) {
+  const p = PAPERS[sh.paper], { W } = pageDims(sh);
+  if (MEDIA[sh.media].roll) return { ok: false, why: 'Not on roll paper in this prototype' };
+  if (!p.borderless) return { ok: false, why: `${p.short} can’t print borderless` };
+  if (!PR().bw.some(w => Math.abs(w - W) < 300)) return { ok: false, why: `${L(W)} isn’t a borderless width on the ${PR().name}` };
+  return { ok: true };
+}
+function effM(sh) {
+  if (sh.borderless && borderlessState(sh).ok) return { t: 0, b: 0, l: 0, r: 0 };
+  const s = SRC[sh.source].m, l = sh.layout;
+  const base = l.kind === 'grid' ? { t: l.mt, b: l.mb, l: l.ml, r: l.mr } : { t: l.margin, b: l.margin, l: l.margin, r: l.margin };
+  return { t: Math.max(base.t, s.t), b: Math.max(base.b, s.b), l: Math.max(base.l, s.l), r: Math.max(base.r, s.r) };
+}
+function adjFor(sh, id) { return sh.lock && sh.lock[id] ? sh.lock[id] : (S.adj[id] || []); }
+function fitBox(im, box, fill, autoRot) {
+  let iw = im.px[0], ih = im.px[1], rot = false;
+  if (autoRot && (iw > ih) !== (box.w > box.h) && iw !== ih && box.w !== box.h) { rot = true; [iw, ih] = [ih, iw]; }
+  if (!fill) { const s = Math.min(box.w / iw, box.h / ih), w = iw * s, h = ih * s; return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h, rot, crop: { x: 0, y: 0, w: 1, h: 1 } }; }
+  const s = Math.max(box.w / iw, box.h / ih), cw = box.w / s / iw, ch = box.h / s / ih, dc = { x: (1 - cw) / 2, y: (1 - ch) / 2, w: cw, h: ch };
+  return { x: box.x, y: box.y, w: box.w, h: box.h, rot, crop: rot ? { x: dc.y, y: dc.x, w: dc.h, h: dc.w } : dc };
+}
+function layoutOf(sh) {
+  const { W, H } = pageDims(sh), m = effM(sh), l = sh.layout, items = [], cells = [];
+  if (l.kind === 'grid') {
+    const cw = (W - m.l - m.r - l.gutter * (l.cols - 1)) / l.cols, ch = (H - m.t - m.b - l.gutter * (l.rows - 1)) / l.rows;
+    for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) {
+      const idx = r * l.cols + c, box = { x: m.l + c * (cw + l.gutter), y: m.t + r * (ch + l.gutter), w: cw, h: ch }, id = sh.cells[idx];
+      const capH = l.captions ? Math.min(inch(.22), ch * .15) : 0, ibox = { x: box.x, y: box.y, w: box.w, h: box.h - capH };
+      cells.push({ idx, box, id: id && IMG[id] ? id : null });
+      if (id && IMG[id] && cw > 0 && ch > 0) items.push(Object.assign({ idx, id, capY: box.y + box.h - capH, capH, cell: box }, fitBox(IMG[id], ibox, l.fit === 'fill', l.autoRotate)));
+    }
+  } else {
+    l.items.forEach((it, idx) => { if (IMG[it.id]) items.push(Object.assign({ idx, id: it.id, capH: 0 }, fitBox(IMG[it.id], { x: it.x, y: it.y, w: it.w, h: it.h }, l.fill !== false, true))); });
+  }
+  const area = items.reduce((s, i) => s + i.w * i.h, 0);
+  return { W, H, m, items, cells, used: area / (W * H) };
+}
+function ppiOf(it) { const im = IMG[it.id], srcW = it.rot ? im.px[1] * it.crop.h : im.px[0] * it.crop.w; return Math.round(srcW / (it.w / IN)); }
+
+/* ---------- pixel pipeline (same path for sheets, strips and proofs) ---------- */
+const CACHE = new Map();
+function sumAdj(adj) { const o = { light: 0, contrast: 0, temp: 0, tint: 0, sat: 0 }; (adj || []).forEach(a => { o[a.op] += a.v; }); return o; }
+function process(d, W, o) {
+  const a = sumAdj(o.adj), lut = new Uint8ClampedArray(256), g = Math.pow(2, -a.light / 40), k = 1 + a.contrast / 60;
+  for (let i = 0; i < 256; i++) { let v = Math.pow(i / 255, g); v = (v - .5) * k + .5; lut[i] = v * 255; }
+  const tr = a.temp * .9 + a.tint * .3, tg = -a.tint * .8, tb = -a.temp * .9 + a.tint * .3, sat = 1 + a.sat / 50;
+  const P = o.proof ? PAPERS[o.proof] : null, lim = P ? 255 * P.gamut * .8 : 999, Wt = P ? (o.paperView ? P.white : [255, 255, 255]) : null, K = P ? P.dmax : null;
+  for (let i = 0; i < d.length; i += 4) {
+    let r = lut[d[i]] + tr, gg = lut[d[i + 1]] + tg, b = lut[d[i + 2]] + tb;
+    if (sat !== 1) { const Y = .2126 * r + .7152 * gg + .0722 * b; r = Y + (r - Y) * sat; gg = Y + (gg - Y) * sat; b = Y + (b - Y) * sat; }
+    r = clamp(r, 0, 255); gg = clamp(gg, 0, 255); b = clamp(b, 0, 255);
+    if (o.gamut && P) { const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); if (mx - mn > lim) { const p = i >> 2, x = p % W, y = (p / W) | 0; if ((x + y) % 6 < 3) { d[i] = 255; d[i + 1] = 40; d[i + 2] = 200; continue; } } }
+    if (P && o.paperView) { const Y = .2126 * r + .7152 * gg + .0722 * b, f = P.gamut; r = Y + (r - Y) * f; gg = Y + (gg - Y) * f; b = Y + (b - Y) * f; r = K[0] + (Wt[0] - K[0]) * r / 255; gg = K[1] + (Wt[1] - K[1]) * gg / 255; b = K[2] + (Wt[2] - K[2]) * b / 255; }
+    d[i] = r; d[i + 1] = gg; d[i + 2] = b;
+  }
+}
+function render(id, ow, oh, o) {
+  ow = Math.max(4, Math.round(ow)); oh = Math.max(4, Math.round(oh));
+  const key = [id, ow, oh, JSON.stringify(o)].join('|'); if (CACHE.has(key)) return CACHE.get(key);
+  const im = IMG[id], c = document.createElement('canvas'); c.width = ow; c.height = oh;
+  const x = c.getContext('2d', { willReadFrequently: true }), cr = o.crop || { x: 0, y: 0, w: 1, h: 1 }, s = im.cv;
+  x.imageSmoothingQuality = 'high';
+  const sx = cr.x * s.width, sy = cr.y * s.height, sw = cr.w * s.width, sh = cr.h * s.height;
+  if (o.rot) { x.save(); x.translate(ow, 0); x.rotate(Math.PI / 2); x.drawImage(s, sx, sy, sw, sh, 0, 0, oh, ow); x.restore(); } else x.drawImage(s, sx, sy, sw, sh, 0, 0, ow, oh);
+  const d = x.getImageData(0, 0, ow, oh); process(d.data, ow, o); x.putImageData(d, 0, 0);
+  const url = c.toDataURL('image/jpeg', .9); if (CACHE.size > 500) CACHE.clear(); CACHE.set(key, url); return url;
+}
+const TCACHE = new Map();
+function sheetThumb(sh, max, adjMap) {
+  const key = JSON.stringify([sh.paper, sh.media, sh.orient, sh.rollLen, sh.borderless, sh.source, sh.layout, sh.cells, max]); if (TCACHE.has(key)) return TCACHE.get(key);
+  const lo = layoutOf(sh), s = max / Math.max(lo.W, lo.H), c = document.createElement('canvas'); c.width = Math.max(2, Math.round(lo.W * s)); c.height = Math.max(2, Math.round(lo.H * s));
+  const x = c.getContext('2d'); x.fillStyle = '#fbfbf8'; x.fillRect(0, 0, c.width, c.height);
+  lo.items.forEach(it => { const sc = IMG[it.id].cv, cr = it.crop; x.save(); if (it.rot) { x.translate((it.x + it.w) * s, it.y * s); x.rotate(Math.PI / 2); x.drawImage(sc, cr.x * sc.width, cr.y * sc.height, cr.w * sc.width, cr.h * sc.height, 0, 0, it.h * s, it.w * s); } else x.drawImage(sc, cr.x * sc.width, cr.y * sc.height, cr.w * sc.width, cr.h * sc.height, it.x * s, it.y * s, it.w * s, it.h * s); x.restore(); });
+  const url = c.toDataURL('image/jpeg', .82); TCACHE.set(key, url); return url;
+}
+
+/* ---------- checks before printing ---------- */
+function validate(sh) {
+  const out = [], P = PAPERS[sh.paper], M = MEDIA[sh.media], lo = layoutOf(sh);
+  if (M.w > PR().maxW) out.push(['err', `${M.label} is wider than the ${PR().name} takes (${L(PR().maxW)})`]);
+  if (!P.sizes.includes(sh.media)) out.push(['warn', `${P.short} isn’t sold in ${M.label}. Check your stock.`]);
+  if (!P.feed.includes(sh.source)) out.push(['err', `${P.short} must feed from the ${P.feed.map(f => SRC[f].name.toLowerCase()).join(' or ')}`]);
+  if (!!M.roll !== (sh.source === 'roll')) out.push(['err', M.roll ? 'Roll media needs the roll feeder' : 'The roll feeder needs roll media']);
+  if (sh.borderless) { const b = borderlessState(sh); if (!b.ok) out.push(['err', 'Borderless: ' + b.why]); }
+  if (!sh.borderless && sh.layout.kind === 'grid') { const s = SRC[sh.source].m; if (sh.layout.mb < s.b) out.push(['warn', `Bottom margin raised to the ${SRC[sh.source].name.toLowerCase()}’s ${L(s.b)} minimum`]); }
+  if (S.color.mgr === 'app' && !P.profile[S.printer]) out.push(['warn', `No ${PR().name} profile for ${P.short}. Install one or let the driver handle color.`]);
+  lo.items.forEach(it => { const p = ppiOf(it); if (p < 200) out.push(['warn', `${IMG[it.id].name} prints at ${p} ppi at ${sz(it.w, it.h)}`]); });
+  if (!lo.items.length) out.push(['warn', 'This sheet has no photos yet']);
+  const lot = S.lots[sh.paper]; if (lot && typeof lot.left === 'number' && !M.roll && lot.left < 3) out.push(['warn', `Only ${lot.left} sheets of ${P.short} left in this box`]);
+  return out;
+}
+
+/* ---------- UI helpers ---------- */
+const caret = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const panel = (id, title, body, ex) => { const c = S.pc[id]; return `<section class="pn${c ? ' cl' : ''}"><button class="ph" data-act="tgl" data-p="${id}" aria-expanded="${!c}">${caret}<span>${title}</span>${ex ? `<span class="ex">${ex}</span>` : ''}</button><div class="pb">${body}</div></section>`; };
+const opt = (v, t, cur, dis) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}${dis ? ' disabled' : ''}>${esc(t)}</option>`;
+const sel = (id, k, opts, cur, lab) => `<div class="row"><label for="${id}">${lab}</label><select id="${id}" data-k="${k}">${opts.map(o => opt(o[0], o[1], cur, o[2])).join('')}</select></div>`;
+const ck = (id, k, lab, on, dis) => `<label class="ck${dis ? ' off' : ''}" for="${id}"><input type="checkbox" id="${id}" data-k="${k}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}><span>${lab}</span></label>`;
+const seg = (k, opts, cur, lab) => `<div class="seg" role="group" aria-label="${esc(lab)}">${opts.map(o => `<button data-act="seg" data-k="${k}" data-v="${esc(o[0])}" aria-pressed="${String(o[0]) === String(cur)}">${esc(o[1])}</button>`).join('')}</div>`;
+const lenStep = () => S.units === 'cm' ? .1 : .05;
+const toDisp = um => S.units === 'cm' ? +(um / 10000).toFixed(2) : +(um / IN).toFixed(3);
+const slLen = (id, k, lab, um, maxIn) => { const mx = S.units === 'cm' ? +(maxIn * 2.54).toFixed(1) : maxIn; return `<div class="row sl"><label for="${id}">${lab}</label><input type="range" id="${id}" data-k="${k}" data-t="len" min="0" max="${mx}" step="${lenStep()}" value="${toDisp(um)}"><output for="${id}" id="${id}-o">${L(um)}</output></div>`; };
+const slNum = (id, k, lab, v, min, max, step, f) => `<div class="row sl"><label for="${id}">${lab}</label><input type="range" id="${id}" data-k="${k}" data-t="n" min="${min}" max="${max}" step="${step}" value="${v}"><output for="${id}" id="${id}-o">${f ? f(v) : v}</output></div>`;
+const msgs = list => list.length ? `<ul class="msgs">${list.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>` : '';
+let toastT;
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2600); }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ presets: S.presets, hist: S.hist, editions: S.editions, lots: S.lots, adj: S.adj, cnt: S.cnt, units: S.units })); } catch (e) { } }
+
+/* ---------- print module ---------- */
+function presetLabel(sh) { if (!sh.preset) return ''; const p = S.presets.find(x => x.id === sh.preset.id); return p ? p.name + ' v' + sh.preset.v + (sh.dirty ? ' (edited)' : '') : ''; }
+function leftPrint() {
+  const sh = curSheet(), bi = S.presets.filter(p => p.builtin), us = S.presets.filter(p => !p.builtin);
+  const pr = list => list.map(p => `<button class="li" data-act="pre-apply" data-id="${p.id}" aria-current="${S.selPreset === p.id}"><span><span class="t">${esc(p.name)}</span><span class="m">v${p.v} · ${Object.keys(p.groups).filter(g => p.groups[g]).join(', ')}</span></span></button>`).join('');
+  const presets = `${bi.length ? `<div class="grp">Built in</div>${pr(bi)}` : ''}<div class="grp">Yours</div>${us.length ? pr(us) : '<div class="mut" style="padding:0 8px">Save the current settings as a preset with +.</div>'}
+  <div class="btns"><button class="btn" data-act="pre-new">+ Save current</button><button class="btn" data-act="pre-edit" ${S.selPreset ? '' : 'disabled'}>Edit…</button><button class="btn" data-act="pre-update" ${S.selPreset ? '' : 'disabled'}>Update</button></div>`;
+  const q = S.sheets.map((s, i) => { const P = PAPERS[s.paper], lo = layoutOf(s); return `<button class="li" data-act="sh-sel" data-i="${i}" aria-current="${i === S.cur}"><img src="${sheetThumb(s, 88)}" alt=""><span><span class="t">Sheet ${i + 1} · ${lo.items.length} photo${lo.items.length === 1 ? '' : 's'}</span><span class="m">${esc(P.short)} · ${esc(MEDIA[s.media].label)}</span>${s.lock ? `<span class="m ok">Recipe of ${esc(s.lock.from)}</span>` : ''}</span></button>`; }).join('');
+  return panel('presets', 'Presets', presets, sh.preset ? (sh.dirty ? 'edited' : '') : '') +
+    panel('queue', 'Print queue', q + `<div class="btns"><button class="btn" data-act="sh-add">+ Sheet</button><button class="btn" data-act="sh-dup">Duplicate</button><button class="btn" data-act="sh-del" ${S.sheets.length > 1 ? '' : 'disabled'}>Remove</button></div>`, S.sheets.length + ' sheets');
+}
+function rightPrint() {
+  const sh = curSheet(), P = PAPERS[sh.paper], M = MEDIA[sh.media], pr = PR(), l = sh.layout, bl = borderlessState(sh), lot = S.lots[sh.paper];
+  const ink = `<div class="row"><span class="lab">Inks</span><div class="inks" role="img" aria-label="Ink levels">${pr.ink.map(([n, c, v]) => `<span title="${n} ${v}%"><i style="height:${v}%;background:${c}"></i></span>`).join('')}</div></div>${pr.ink.filter(i => i[2] < 20).map(i => `<div class="warn">${i[0] === 'Y' ? 'Yellow' : i[0]} is at ${i[2]}%. A new cartridge mid-edition can shift color.</div>`).join('')}`;
+  const printer = sel('pPrinter', 'printer', Object.entries(PRINTERS).map(([k, v]) => [k, v.name]), S.printer, 'Printer') + ink;
+  const sizes = P.sizes.filter(k => MEDIA[k].w <= pr.maxW);
+  const paper = sel('pPaper', 'sh.paper', Object.entries(PAPERS).map(([k, v]) => [k, v.name]), sh.paper, 'Paper') +
+    sel('pMedia', 'sh.media', Object.keys(MEDIA).map(k => [k, MEDIA[k].label + (sizes.includes(k) ? '' : ' (not stocked)'), MEDIA[k].w > pr.maxW]), sh.media, 'Size') +
+    sel('pSrc', 'sh.source', Object.keys(SRC).map(k => [k, SRC[k].name]), sh.source, 'Feed') +
+    (M.roll ? slLen('pRoll', 'sh.rollLen', 'Length', sh.rollLen, 60) : `<div class="row"><span class="lab">Orientation</span>${seg('sh.orient', [['portrait', 'Portrait'], ['landscape', 'Landscape']], sh.orient, 'Orientation')}</div>`) +
+    ck('pBl', 'sh.borderless', 'Borderless' + (bl.ok ? '' : ` <span class="mut">· ${esc(bl.why)}</span>`), sh.borderless && bl.ok, !bl.ok) +
+    `<dl class="kv"><dt>Handling</dt><dd>Platen gap ${P.platen.toLowerCase()} · ${P.dry} s drying · ${P.black} black</dd><dt>Box</dt><dd>Lot ${esc(lot.lot)} · ${M.roll || sh.paper === 'canvas' ? lot.left + ' ft left' : lot.left + ' sheets left'} <button class="btn" data-act="newbox" style="min-height:22px;padding:0 8px;margin-left:4px">New box…</button></dd></dl>`;
+  let layout;
+  if (l.kind === 'grid') {
+    const tpl = [[1, 1, 'Single'], [2, 1, '2-up'], [2, 2, '4-up'], [3, 3, '9-up'], [4, 3, 'Contact']];
+    layout = `<div class="seg" role="group" aria-label="Templates">${tpl.map(([r, c, n]) => `<button data-act="tpl" data-r="${r}" data-c="${c}" aria-pressed="${l.rows === r && l.cols === c}">${n}</button>`).join('')}</div>` +
+      slNum('lRows', 'L.rows', 'Rows', l.rows, 1, 8, 1) + slNum('lCols', 'L.cols', 'Columns', l.cols, 1, 8, 1) +
+      (l.linked ? slLen('lM', 'L.m', 'Margins', Math.max(l.mt, l.mb, l.ml, l.mr), 3) : slLen('lMt', 'L.mt', 'Top', l.mt, 3) + slLen('lMb', 'L.mb', 'Bottom', l.mb, 3) + slLen('lMl', 'L.ml', 'Left', l.ml, 3) + slLen('lMr', 'L.mr', 'Right', l.mr, 3)) +
+      ck('lLink', 'L.linked', 'Same margin on all sides', l.linked) + slLen('lGap', 'L.gutter', 'Gap', l.gutter, 2) +
+      `<div class="row"><span class="lab">Image fit</span>${seg('L.fit', [['fit', 'Fit'], ['fill', 'Fill and crop']], l.fit, 'Image fit')}</div>` +
+      ck('lRot', 'L.autoRotate', 'Rotate to fit cells', l.autoRotate) + ck('lCm', 'L.cropMarks', 'Crop marks', l.cropMarks) + ck('lCap', 'L.captions', 'Captions (title)', l.captions);
+  } else {
+    layout = `<div class="mut">Packed by Arrange · ${l.items.length} print${l.items.length === 1 ? '' : 's'} with ${L(l.gap || 0)} gaps.</div><div class="btns"><button class="btn" data-act="to-arrange">Edit in Arrange</button><button class="btn" data-act="to-grid">Convert to grid</button></div>` + ck('lCm2', 'L.cropMarks', 'Crop marks', l.cropMarks);
+  }
+  const lo = layoutOf(sh), it = lo.items.find(i => i.idx === S.selCell);
+  let image = '<div class="mut">Select a photo on the sheet.</div>';
+  if (it) {
+    const im = IMG[it.id], adj = adjFor(sh, it.id), p = ppiOf(it);
+    image = `<dl class="kv"><dt>Photo</dt><dd>${esc(im.name)}</dd><dt>Print size</dt><dd>${sz(it.w, it.h)}${it.rot ? ' · rotated' : ''}</dd><dt>Resolution</dt><dd class="${p < 200 ? 'warn' : ''}">${p} ppi from ${im.px[0]} × ${im.px[1]} px</dd></dl>
+    <div class="lab mut">Print adjustments${sh.lock && sh.lock[it.id] ? ` (locked to ${esc(sh.lock.from)})` : ''}</div>
+    ${adj.length ? `<ul class="msgs">${adj.map((a, j) => `<li style="justify-content:space-between;align-items:center"><span>${esc(opLabel(a.op, a.v))}${a.from ? ` <span class="mut">from ${esc(a.from)}</span>` : ''}</span>${sh.lock && sh.lock[it.id] ? '' : `<button class="ib" data-act="adj-rm" data-id="${it.id}" data-j="${j}" aria-label="Remove ${esc(opLabel(a.op, a.v))}" style="width:24px;height:24px">×</button>`}</li>`).join('')}</ul>` : '<div class="mut">None. Make a test strip to find them.</div>'}
+    <div class="btns"><button class="btn" data-act="to-strip" data-id="${it.id}">Test strip…</button>${l.kind === 'grid' ? '<button class="btn" data-act="cell-clear">Remove from sheet</button>' : ''}</div>`;
+  }
+  const prof = P.profile[S.printer];
+  const color = `<div class="row"><span class="lab">Handled by</span>${seg('color.mgr', [['app', 'Proofsheet'], ['driver', 'Printer']], S.color.mgr, 'Color handled by')}</div>` +
+    (S.color.mgr === 'app' ? `<dl class="kv"><dt>Profile</dt><dd class="${prof ? '' : 'warn'}">${prof ? esc(prof) : 'None installed for this paper'}</dd></dl>` +
+      `<div class="row"><span class="lab">Intent</span>${seg('color.intent', [['rel', 'Relative'], ['per', 'Perceptual']], S.color.intent, 'Rendering intent')}</div>` +
+      `<div class="mut">${S.color.intent === 'rel' ? 'Printable colors stay exact; the few the paper can’t reach are clipped.' : 'Everything shifts slightly so vivid areas keep their detail.'}</div>` + ck('cBpc', 'color.bpc', 'Black point compensation', S.color.bpc) : '<div class="mut">The driver picks the color settings for this paper. Use for Epson papers without a profile.</div>') +
+    ck('cProof', 'color.proof', 'Soft proof (paper white and black)', S.color.proof) + ck('cGam', 'color.gamut', 'Gamut warning', S.color.gamut);
+  const job = `<div class="row"><span class="lab">Quality</span>${seg('out.quality', [['high', 'High'], ['max', 'Max']], S.out.quality, 'Quality')}</div><div class="row"><span class="lab">Resolution</span>${seg('out.ppi', [['360', '360 ppi'], ['720', '720 ppi']], S.out.ppi, 'Resolution')}</div>` +
+    sel('jSharp', 'out.sharpen', [['off', 'Off'], ['low', 'Low'], ['standard', 'Standard'], ['high', 'High']], S.out.sharpen, 'Sharpening');
+  const v = validate(sh), errs = v.filter(x => x[0] === 'err').length;
+  $('#rps').innerHTML = (v.length ? `<div class="pb" style="background:#20201c;border-bottom:1px solid var(--ln)">${msgs(v)}</div>` : '') +
+    panel('printer', 'Printer', printer, PR().name) + panel('paper', 'Paper', paper, P.short) + panel('layout', 'Layout', layout, l.kind === 'grid' ? `${l.rows} × ${l.cols}` : 'packed') +
+    panel('image', 'Photo', image) + panel('color', 'Color', color, S.color.mgr === 'app' ? (S.color.intent === 'rel' ? 'Relative' : 'Perceptual') : 'Driver') + panel('job', 'Print job', job);
+  $('#rpf').innerHTML = `<button class="btn" data-act="to-strip" data-id="${it ? it.id : (lo.items[0] ? lo.items[0].id : '')}" ${lo.items.length ? '' : 'disabled'}>Test strip…</button><button class="btn pri" data-act="print-dlg" ${errs ? 'disabled title="Fix the errors above first"' : ''}>Print…</button>`;
+}
+function stageBox() { const st = $('#stage'); return { w: st.clientWidth, h: st.clientHeight }; }
+function centerPrint() {
+  const sh = curSheet(), lo = layoutOf(sh), box = stageBox(); if (box.w < 20 || box.h < 20) return;
+  const z = Math.min((box.w - 48) / lo.W, (box.h - 48) / lo.H), pw = lo.W * z, ph = lo.H * z, dpr = Math.min(2, window.devicePixelRatio || 1);
+  const P = PAPERS[sh.paper], pv = S.color.proof, bg = pv ? `rgb(${P.white.join(',')})` : '#fbfbf8';
+  const o = { proof: (pv || S.color.gamut) ? sh.paper : null, paperView: pv, gamut: S.color.gamut };
+  let h = `<div class="page" id="page" style="left:${(box.w - pw) / 2}px;top:${(box.h - ph) / 2}px;width:${pw}px;height:${ph}px;background:${bg}">`;
+  if (S.guides) h += `<div class="guide" style="left:${lo.m.l * z}px;top:${lo.m.t * z}px;right:${lo.m.r * z}px;bottom:${lo.m.b * z}px"></div>`;
+  if (sh.layout.kind === 'grid') lo.cells.forEach(c => { if (!c.id) h += `<button class="cellb" data-act="cell" data-c="${c.idx}" style="left:${c.box.x * z}px;top:${c.box.y * z}px;width:${c.box.w * z}px;height:${c.box.h * z}px">${c.box.w * z > 70 ? (S.selImg ? 'Click to place<br>' + esc(IMG[S.selImg] ? IMG[S.selImg].name : '') : 'Drop a photo') : '+'}</button>`; });
+  lo.items.forEach(it => {
+    const src = render(it.id, Math.min(1400, it.w * z * dpr), Math.min(1400, it.h * z * dpr), Object.assign({ crop: it.crop, rot: it.rot, adj: adjFor(sh, it.id) }, o));
+    h += `<button class="pl pk" data-act="cell" data-c="${it.idx}" aria-label="${esc(IMG[it.id].name)}" style="left:${it.x * z}px;top:${it.y * z}px;width:${it.w * z}px;height:${it.h * z}px"><img src="${src}" alt=""></button>`;
+    if (sh.layout.captions && it.capH) h += `<div class="cap" style="left:${it.cell.x * z}px;top:${it.capY * z}px;width:${it.cell.w * z}px;height:${it.capH * z}px;font-size:${Math.max(7, it.capH * z * .62)}px;line-height:${it.capH * z}px">${esc(IMG[it.id].name)}</div>`;
+    if (it.idx === S.selCell) h += `<div class="selo" style="left:${it.x * z}px;top:${it.y * z}px;width:${it.w * z}px;height:${it.h * z}px"></div>`;
+  });
+  if (sh.layout.cropMarks) { const a = inch(.06) * z, len = inch(.22) * z; let p = ''; lo.items.forEach(it => { const x0 = it.x * z, y0 = it.y * z, x1 = (it.x + it.w) * z, y1 = (it.y + it.h) * z; [[x0, y0, -1, -1], [x1, y0, 1, -1], [x0, y1, -1, 1], [x1, y1, 1, 1]].forEach(([x, y, sx, sy]) => { p += `M${x + sx * a} ${y}h${sx * len}M${x} ${y + sy * a}v${sy * len}`; }); }); h += `<svg class="ovl" width="${pw}" height="${ph}" aria-hidden="true"><path d="${p}" stroke="#222" stroke-width="0.8" fill="none"/></svg>`; }
+  h += '</div>';
+  $('#stage').innerHTML = h;
+}
+function tbarPrint() {
+  const sh = curSheet(), lo = layoutOf(sh);
+  $('#tbar').innerHTML = `<button class="ib" data-act="prev" aria-label="Previous sheet"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span style="font-variant-numeric:tabular-nums;white-space:nowrap">Sheet ${S.cur + 1} of ${S.sheets.length}</span><button class="ib" data-act="next" aria-label="Next sheet"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+  <span class="st">${sz(lo.W, lo.H)} · ${esc(PAPERS[sh.paper].short)} · ${Math.round(lo.used * 100)}% covered</span><span class="sp"></span>
+  ${ck('tG', 'guides', 'Margins', S.guides)}${ck('tP', 'color.proof', 'Soft proof', S.color.proof)}${ck('tW', 'color.gamut', 'Gamut warning', S.color.gamut)}`;
+}
+
+/* ---------- arrange module ---------- */
+function pack(items, W, H, gap, algo, rotate) {
+  const bins = [], un = [], newBin = () => ({ free: [{ x: 0, y: 0, w: W + gap, h: H + gap }], items: [] });
+  const better = (c, b) => !b || c.s1 < b.s1 || (c.s1 === b.s1 && c.s2 < b.s2);
+  const cand = (b, it) => {
+    const iw = it.w + gap, ih = it.h + gap; let best = null;
+    b.free.forEach((f, i) => { (rotate ? [0, 1] : [0]).forEach(r => { const w = r ? ih : iw, h = r ? iw : ih; if (w <= f.w + 2 && h <= f.h + 2) { const c = { i, f, w, h, r, s1: algo === 'maxrects' ? Math.min(f.w - w, f.h - h) : f.w * f.h - w * h, s2: algo === 'maxrects' ? Math.max(f.w - w, f.h - h) : Math.min(f.w - w, f.h - h) }; if (better(c, best)) best = c; } }); });
+    return best;
+  };
+  const commit = (b, best, it) => {
+    const { f, w, h, r } = best; b.items.push({ id: it.id, x: f.x, y: f.y, w: w - gap, h: h - gap, rot: !!r });
+    if (algo === 'maxrects') {
+      const u = { x: f.x, y: f.y, w, h }, out = [];
+      b.free.forEach(fr => {
+        if (u.x >= fr.x + fr.w || u.x + u.w <= fr.x || u.y >= fr.y + fr.h || u.y + u.h <= fr.y) { out.push(fr); return; }
+        if (u.x > fr.x) out.push({ x: fr.x, y: fr.y, w: u.x - fr.x, h: fr.h });
+        if (u.x + u.w < fr.x + fr.w) out.push({ x: u.x + u.w, y: fr.y, w: fr.x + fr.w - u.x - u.w, h: fr.h });
+        if (u.y > fr.y) out.push({ x: fr.x, y: fr.y, w: fr.w, h: u.y - fr.y });
+        if (u.y + u.h < fr.y + fr.h) out.push({ x: fr.x, y: u.y + u.h, w: fr.w, h: fr.y + fr.h - u.y - u.h });
+      });
+      const inside = (a, c) => a.x >= c.x && a.y >= c.y && a.x + a.w <= c.x + c.w && a.y + a.h <= c.y + c.h;
+      b.free = out.filter((a, i) => !out.some((c, j) => j !== i && inside(a, c) && (!inside(c, a) || j < i)));
+    } else {
+      b.free.splice(best.i, 1); const rw = f.w - w, bh = f.h - h;
+      const parts = rw < bh ? [{ x: f.x + w, y: f.y, w: rw, h }, { x: f.x, y: f.y + h, w: f.w, h: bh }] : [{ x: f.x + w, y: f.y, w: rw, h: f.h }, { x: f.x, y: f.y + h, w, h: bh }];
+      parts.forEach(p => { if (p.w > 0 && p.h > 0) b.free.push(p); });
+    }
+  };
+  items.forEach(it => {
+    let bb = null, bin = null;
+    bins.forEach(b => { const c = cand(b, it); if (c && better(c, bb)) { bb = c; bin = b; } });
+    if (!bb) { const b = newBin(), c = cand(b, it); if (c) { bins.push(b); bb = c; bin = b; } }
+    if (bb) commit(bin, bb, it); else un.push(it);
+  });
+  return { bins, un };
+}
+let ARC = { k: '', v: null };
+const STEP = inch(.125);
+const ORDERS = [(p, q) => q.w * q.h - p.w * p.h, (p, q) => Math.max(q.w, q.h) - Math.max(p.w, p.h), (p, q) => q.h - p.h, (p, q) => q.w - p.w, (p, q) => (q.w + q.h) - (p.w + p.h)];
+const lockSvg = on => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${on ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.6-1.8'}"/></svg>`;
+function arrangeResult() {
+  const A = S.arr, key = JSON.stringify([A, S.printer, ORDER.length]); if (ARC.k === key) return ARC.v;
+  const M = MEDIA[A.media], roll = !!M.roll, src = roll ? 'roll' : PAPERS[A.paper].feed.find(f => f !== 'roll') || 'rear', sm = SRC[src].m;
+  const m = { t: Math.max(A.margin, sm.t), b: Math.max(A.margin, sm.b), l: Math.max(A.margin, sm.l), r: Math.max(A.margin, sm.r) };
+  const W = M.w, H = roll ? inch(60) : M.h, bw = W - m.l - m.r, bh = H - m.t - m.b;
+  const base = A.sel.filter(id => IMG[id]).map(id => { const im = IMG[id], k = A.mode === 'own' ? (A.own[id] || im.own || '5x7') : A.size, [a, b] = PSIZES[k], land = im.px[0] >= im.px[1]; return { id, k, w0: inch(land ? b : a), h0: inch(land ? a : b), lock: !!A.lock[id] }; });
+  const capOf = b => Math.min(1, Math.max(Math.min(bw / b.w0, bh / b.h0), A.rotate ? Math.min(bw / b.h0, bh / b.w0) : 0));
+  const snap = (b, w, h) => { const asp = b.w0 / b.h0; let best = null; Object.keys(PSIZES).forEach(k => { const [p, q] = PSIZES[k], sw = inch(asp >= 1 ? q : p), sh = inch(asp >= 1 ? p : q); if (sw <= w + 2 && sh <= h + 2 && Math.abs(sw / sh - asp) / asp <= .12 && (!best || sw * sh > best.w * best.h)) best = { w: sw, h: sh, k }; }); return best; };
+  const sized = f => base.map(b => {
+    const cap = capOf(b), over = cap < .999; let s = b.lock ? 1 : f(b);
+    if (over && A.shrinkBig && !b.lock) s = Math.min(s, Math.floor(cap * 200) / 200);
+    let w = b.w0, h = b.h0, std = true;
+    if (s < .999) { w = Math.max(STEP, Math.round(b.w0 * s / STEP) * STEP); h = Math.max(STEP, Math.round(b.h0 * s / STEP) * STEP); if (A.standard) { const sn = snap(b, w, h); if (sn) { w = sn.w; h = sn.h; } else std = false; } }
+    return { id: b.id, w, h, w0: b.w0, h0: b.h0, s: w / b.w0, lock: b.lock, over, std };
+  });
+  let runs = 0;
+  const run = items => { runs++; let best = null; (A.keep ? [null] : ORDERS).forEach(f => { const res = pack(f ? items.slice().sort(f) : items, bw, bh, A.gap, A.algo, A.rotate), last = res.bins.length ? res.bins[res.bins.length - 1].items.reduce((s, i) => s + i.w * i.h, 0) : 0; res.last = last; if (!best || res.un.length < best.un.length || (res.un.length === best.un.length && (res.bins.length < best.bins.length || (res.bins.length === best.bins.length && last < best.last)))) best = res; }); best.items = items; return best; };
+  const ok = x => !x.un.length && x.bins.length <= A.target;
+  let r, bestR = null;
+  const keep = x => { if (!bestR || x.un.length < bestR.un.length || (x.un.length === bestR.un.length && x.bins.length < bestR.bins.length)) bestR = x; };
+  if (A.fit !== 'sheets') r = run(sized(() => 1));
+  else if (A.method === 'even') { for (let s = 1; ; s = Math.round((s - .01) * 100) / 100) { r = run(sized(() => s)); r.scale = s; keep(r); if (ok(r) || s <= A.minScale + 1e-9) break; } }
+  else { const ul = base.filter(b => !b.lock), mx = ul.length ? Math.max(...ul.map(b => Math.max(b.w0, b.h0))) : 0; for (let cap = mx; ; cap -= inch(.25)) { r = run(sized(b => Math.max(A.minScale, Math.min(1, cap / Math.max(b.w0, b.h0))))); keep(r); if (ok(r) || cap <= mx * A.minScale || cap <= inch(1)) break; } }
+  if (A.fit === 'sheets' && !ok(r) && bestR) r = bestR;
+  const info = {}; r.items.forEach(i => { info[i.id] = i; }); r.un.forEach(u => { if (info[u.id]) info[u.id].unplaced = true; });
+  const sheets = r.bins.map(b => { const used = Math.max(...b.items.map(i => i.y + i.h)), len = roll ? used + m.t + m.b : H; return { W, H: len, items: b.items.map(i => ({ id: i.id, x: i.x + m.l, y: i.y + m.t, w: i.w, h: i.h, s: info[i.id].s, lock: info[i.id].lock })) }; });
+  const area = r.items.filter(i => !i.unplaced).reduce((s, i) => s + i.w * i.h, 0), paperA = sheets.reduce((s, b) => s + b.W * b.H, 0);
+  const v = { sheets, un: r.un, used: paperA ? area / paperA : 0, n: base.length, src, m, info, reached: A.fit !== 'sheets' || ok(r), scale: r.scale, runs, orders: A.keep ? 1 : ORDERS.length };
+  ARC = { k: key, v }; return v;
+}
+function leftArrange() {
+  const A = S.arr, r = arrangeResult(), own = A.mode === 'own';
+  const rows = ORDER.map(id => {
+    const im = IMG[id], k = A.own[id] || im.own || '5x7', on = A.sel.includes(id), i = on ? r.info[id] : null, lk = !!A.lock[id];
+    let sub = '';
+    if (i) {
+      if (i.unplaced) sub = `<span class="warn">${i.lock && i.over ? 'Locked, and too big for this paper' : i.over && !A.shrinkBig ? 'Too big for this paper' : 'Doesn’t fit on ' + A.target + ' sheet' + (A.target === 1 ? '' : 's')}</span>`;
+      else if (i.s < .995) { const capped = i.over && (A.fit !== 'sheets' || A.method !== 'even' || i.s < (r.scale || 1) - .01); sub = `<span class="${capped ? 'warn' : 'ok'}">→ ${sz(i.w, i.h)} · ${Math.round(i.s * 100)}%${capped ? ', shrunk to fit the paper' : ''}${A.standard && !i.std ? ', no standard size' : ''}</span>`; }
+      else if (lk) sub = '<span class="mut">Locked at full size</span>';
+    }
+    return `<div class="arow${own ? '' : ' nos'}">${ck('aS-' + id, 'arr.sel.' + id, esc(im.name), on)}${own ? `<select aria-label="Print size for ${esc(im.name)}" data-k="arr.own.${id}">${Object.keys(PSIZES).map(s => opt(s, psLabel(s), k)).join('')}</select>` : ''}<button class="ib lk" data-act="arr-lock" data-id="${id}" aria-pressed="${lk}" aria-label="${lk ? 'Unlock' : 'Lock'} the size of ${esc(im.name)}" title="${lk ? 'Size locked: never shrinks' : 'Lock this size'}">${lockSvg(lk)}</button>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+  }).join('');
+  return panel('arrimgs', 'Photos to arrange', `<div class="btns"><button class="btn" data-act="arr-all">All</button><button class="btn" data-act="arr-none">None</button></div>${rows}`, A.sel.length + ' of ' + ORDER.length);
+}
+function rightArrange() {
+  const A = S.arr, P = PAPERS[A.paper], sizes = P.sizes.filter(k => MEDIA[k].w <= PR().maxW), r = arrangeResult(), fit = A.fit === 'sheets';
+  const paper = sel('aPaper', 'arr.paper', Object.entries(PAPERS).map(([k, v]) => [k, v.name]), A.paper, 'Paper') + sel('aMedia', 'arr.media', sizes.map(k => [k, MEDIA[k].label]), A.media, 'Sheet or roll') +
+    slLen('aMar', 'arr.margin', 'Margin', A.margin, 2) + slLen('aGap', 'arr.gap', 'Gap', A.gap, 1);
+  const sizesP = `<div class="row"><span class="lab">Sizes from</span>${seg('arr.mode', [['own', 'Each photo'], ['fixed', 'One size']], A.mode, 'Sizes from')}</div>` +
+    (A.mode === 'fixed' ? sel('aSize', 'arr.size', Object.keys(PSIZES).map(s => [s, psLabel(s)]), A.size, 'Size') : '') +
+    `<div class="row"><span class="lab">Scale</span>${seg('arr.fit', [['asset', 'As set'], ['sheets', 'Fit to sheets']], A.fit, 'Scale')}</div>` +
+    (fit ? `<div class="row"><span class="lab">Sheets</span><div class="step"><button class="btn" data-act="arr-target" data-d="-1" aria-label="Fewer sheets" ${A.target <= 1 ? 'disabled' : ''}>−</button><output aria-live="polite">${A.target}</output><button class="btn" data-act="arr-target" data-d="1" aria-label="More sheets">+</button></div></div>` +
+      slNum('aMin', 'arr.minPct', 'Smallest', Math.round(A.minScale * 100), 40, 100, 5, v => v + '%') +
+      `<div class="row"><span class="lab">Shrink</span>${seg('arr.method', [['even', 'All evenly'], ['biggest', 'Biggest first']], A.method, 'Shrink')}</div>` +
+      `<div class="mut">${A.method === 'even' ? 'Every unlocked print shrinks by the same amount, so sizes stay in proportion.' : 'Only the largest prints shrink until everything fits. Small prints keep their size.'}</div>` : '') +
+    ck('aStd', 'arr.standard', 'Only standard sizes (stock frames and mats)', A.standard) + ck('aBig', 'arr.shrinkBig', 'Shrink prints too big for the paper', A.shrinkBig) +
+    (fit ? `<div class="${r.reached ? 'ok' : 'warn'}">${r.reached ? `Fits ${r.sheets.length} sheet${r.sheets.length === 1 ? '' : 's'}${A.method === 'even' ? ` with prints at ${Math.round((r.scale || 1) * 100)}%` : ''}.` : `Needs ${r.sheets.length}${r.un.length ? '+' : ''} sheets even at ${Math.round(A.minScale * 100)}%. Allow smaller prints, unlock a photo or add a sheet.`}</div>` : '') +
+    '<div class="mut">Lock a photo on the left to keep its size.</div>';
+  const packing = `<div class="row"><span class="lab">Method</span>${seg('arr.algo', [['guillotine', 'Easy to cut'], ['maxrects', 'Tightest']], A.algo, 'Packing method')}</div>` +
+    `<div class="mut">${A.algo === 'guillotine' ? 'Every cut runs edge to edge, so a paper trimmer can separate the prints.' : 'Packs closer; some prints may need a knife to separate.'}</div>` +
+    ck('aRot', 'arr.rotate', 'Rotate prints to save paper', A.rotate) + ck('aKeep', 'arr.keep', 'Keep the order on the left', A.keep) + ck('aFill', 'arr.fill', 'Crop photos to fill their print size', A.fill);
+  $('#rps').innerHTML = panel('arrpaper', 'Paper', paper, P.short) + panel('arrsize', 'Print sizes', sizesP, fit ? 'fit to ' + A.target : 'as set') + panel('arrset', 'Packing', packing, A.algo === 'guillotine' ? 'easy to cut' : 'tightest');
+  $('#rpf').innerHTML = `<button class="btn pri" data-act="arr-send" ${r.sheets.length ? '' : 'disabled'}>Send ${r.sheets.length} sheet${r.sheets.length === 1 ? '' : 's'} to the queue</button>`;
+}
+function centerArrange() {
+  const r = arrangeResult(), box = stageBox(), A = S.arr, P = PAPERS[A.paper]; if (box.w < 20) return;
+  if (!r.sheets.length) { $('#stage').innerHTML = `<div class="empty">${r.un.length ? 'None of the selected prints fit this paper. Pick a bigger sheet, smaller sizes, or turn on shrinking.' : 'Select photos on the left to arrange them.'}</div>`; $('#tbar').innerHTML = ''; return; }
+  const maxH = Math.max(...r.sheets.map(s => s.H)), perRow = Math.max(1, Math.min(r.sheets.length, Math.floor((box.w - 48) / 240)));
+  const z = Math.min((box.w - 48 - (perRow - 1) * 24) / perRow / r.sheets[0].W, (box.h - 90) / maxH, 260 / r.sheets[0].W * 1.4);
+  $('#stage').innerHTML = `<div class="bins">${r.sheets.map((s, i) => { const used = s.items.reduce((a, it) => a + it.w * it.h, 0) / (s.W * s.H); return `<div class="bin"><div class="pg" style="width:${s.W * z}px;height:${s.H * z}px;background:#fbfbf8">${s.items.map(it => { const f = fitBox(IMG[it.id], it, A.fill, true), show = (it.s < .995 || it.lock) && it.w * z > 50; return `<img src="${render(it.id, f.w * z * 1.5, f.h * z * 1.5, { crop: f.crop, rot: f.rot, adj: S.adj[it.id] || [] })}" alt="${esc(IMG[it.id].name)}" style="position:absolute;left:${f.x * z}px;top:${f.y * z}px;width:${f.w * z}px;height:${f.h * z}px">${show ? `<span class="badge" style="left:${it.x * z + 4}px;top:${it.y * z + 4}px">${it.lock ? lockSvg(true) : ''}${it.s < .995 ? Math.round(it.s * 100) + '%' : ''}</span>` : ''}`; }).join('')}</div><div class="cp"><b>Sheet ${i + 1}</b><span>${s.items.length} print${s.items.length === 1 ? '' : 's'} · ${Math.round(used * 100)}%${MEDIA[A.media].roll ? ' · ' + L(s.H) + ' long' : ''}</span></div></div>`; }).join('')}</div>`;
+  const scaled = Object.values(r.info).filter(i => i.s < .995 && !i.unplaced), locked = A.sel.filter(id => A.lock[id]).length;
+  const scaleTxt = A.fit === 'sheets' ? (A.method === 'even' ? `prints at ${Math.round((r.scale || 1) * 100)}%` : `${scaled.length} largest shrunk`) : (scaled.length ? `${scaled.length} shrunk to fit the paper` : 'prints at full size');
+  $('#tbar').innerHTML = `<span class="st" title="Best of ${r.orders} orderings at ${r.runs} scale${r.runs === 1 ? '' : 's'}">${r.sheets.length} sheet${r.sheets.length === 1 ? '' : 's'} of ${esc(P.short)} ${esc(MEDIA[A.media].label)} · ${Math.round(r.used * 100)}% of the paper used · ${scaleTxt}${locked ? ' · ' + locked + ' locked' : ''} · one print per sheet would take ${r.n}</span>${r.un.length ? `<span class="warn">${r.un.length} not placed: ${r.un.map(u => esc(IMG[u.id].name)).join(', ')}</span>` : ''}`;
+}
+
+/* ---------- test strip module ---------- */
+function stripPatches() {
+  const T = S.st, A = T.a, B = T.b.op !== 'none' ? T.b : null, vals = (ax) => Array.from({ length: ax.count }, (_, j) => (j - (ax.count - 1) / 2) * ax.step);
+  const va = vals(A), vb = B ? vals(B) : [null], out = [];
+  vb.forEach(b => va.forEach(a => { const adj = []; if (a) adj.push({ op: A.op, v: a }); if (b) adj.push({ op: B.op, v: b }); const lab = !a && !b ? 'Current' : [a !== null ? opLabel(A.op, a) : '', b !== null && B ? opLabel(B.op, b) : ''].filter(Boolean).join(' · '); out.push({ adj, lab }); }));
+  return { list: out, cols: B ? A.count : Math.min(out.length, out.length > 5 ? Math.ceil(out.length / 2) : out.length) };
+}
+function stripLayout() {
+  const T = S.st, im = IMG[T.img], m = MEDIA[T.media], W = Math.max(m.w, m.h), H = Math.min(m.w, m.h), pat = stripPatches(), n = pat.list.length, cols = pat.cols, rows = Math.ceil(n / cols);
+  let fw = 0; S.sheets.forEach(sh => layoutOf(sh).items.forEach(it => { if (it.id === T.img) fw = Math.max(fw, it.rot ? it.h : it.w); })); if (!fw) fw = inch(11);
+  const asp = im.px[1] / im.px[0], r = T.region === 'detail' ? T.rect : { x: 0, y: 0, w: 1, h: 1 };
+  let pw = fw * r.w, ph = fw * asp * r.h; const gap = inch(.2), lab = inch(.28), mx = inch(.4), top = inch(.7), bot = inch(.35);
+  const aw = W - 2 * mx, ah = H - top - bot, s = Math.min(1, (aw - gap * (cols - 1)) / (cols * pw), (ah - (gap + lab) * rows + gap) / (rows * ph)); 
+  const sc = Math.max(.05, s); pw *= sc; ph *= sc;
+  const gw = cols * pw + (cols - 1) * gap, gh = rows * (ph + lab) + (rows - 1) * gap, x0 = (W - gw) / 2, y0 = top + (ah - gh) / 2;
+  const order = pat.list.map((p, i) => i); if (T.blind) { const q = rng(n * 31 + T.a.step * 7); for (let i = n - 1; i > 0; i--) { const j = Math.floor(q() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } }
+  const patches = order.map((pi, slot) => { const c = slot % cols, rr = Math.floor(slot / cols); return Object.assign({ i: pi, letter: String.fromCharCode(65 + slot), x: x0 + c * (pw + gap), y: y0 + rr * (ph + lab + gap), w: pw, h: ph }, pat.list[pi]); });
+  return { W, H, patches, scale: Math.max(.05, s), region: r, full: { w: fw * r.w, h: fw * asp * r.h } };
+}
+function leftStrip() {
+  const T = S.st, im = IMG[T.img], r = T.rect;
+  const reg = `<div class="row"><span class="lab">Photo</span><select data-k="st.img" aria-label="Photo to test">${ORDER.map(id => opt(id, IMG[id].name, T.img)).join('')}</select></div>
+  <div class="row"><span class="lab">Test</span>${seg('st.region', [['detail', 'Detail'], ['whole', 'Whole']], T.region, 'Region')}</div>
+  <div class="reg" id="reg"><img src="${im.thumb}" alt="${esc(im.name)}">${T.region === 'detail' ? `<div class="rect" id="rect" data-drag="move" style="left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%"><b data-drag="size" aria-hidden="true"></b></div>` : ''}</div>
+  <div class="mut">${T.region === 'detail' ? 'Drag the box over the part that matters: skin, a sky gradient, deep shadows. Patches print it at final size.' : 'Each patch is the whole photo, scaled to fit.'}</div>`;
+  return panel('streg', 'Region', reg);
+}
+function rightStrip() {
+  const T = S.st, ops = Object.keys(OPS).map(k => [k, OPS[k].name]);
+  const axis = (k, ax, none) => `<div class="row"><label for="sOp${k}">Vary</label><select id="sOp${k}" data-k="st.${k}.op">${(none ? [['none', 'Nothing']] : []).concat(ops).map(o => opt(o[0], o[1], ax.op)).join('')}</select></div>` + (ax.op === 'none' ? '' : slNum('sSt' + k, `st.${k}.step`, 'Step', ax.step, 1, 20, 1) + `<div class="row"><span class="lab">Patches</span>${seg(`st.${k}.count`, (k === 'a' ? [3, 5, 7, 9] : [3, 5]).map(c => [c, String(c)]), ax.count, 'Patch count')}</div>`);
+  const sh = S.sheets.find(s => layoutOf(s).items.some(i => i.id === T.img)) || curSheet(), P = PAPERS[sh.paper];
+  $('#rps').innerHTML = panel('sta', 'First variable', axis('a', T.a)) + panel('stb', 'Second variable', axis('b', T.b, true) + '<div class="mut">Two variables print as a grid.</div>') +
+    panel('stp', 'Strip paper', sel('sMed', 'st.media', ['4x6', '5x7', 'letter', '13x19'].map(k => [k, MEDIA[k].label]), T.media, 'Size') + `<dl class="kv"><dt>Prints on</dt><dd>${esc(P.short)}, lot ${esc(S.lots[sh.paper].lot)}, with the color and output settings of the sheet it tests</dd></dl>` + ck('sBl', 'st.blind', 'Blind test (letters only until you pick)', T.blind));
+  $('#rpf').innerHTML = `<button class="btn pri" data-act="strip-print">Print strip…</button>`;
+}
+function centerStrip() {
+  const T = S.st, lo = stripLayout(), box = stageBox(); if (box.w < 20) return;
+  const z = Math.min((box.w - 48) / lo.W, (box.h - 48) / lo.H), pw = lo.W * z, ph = lo.H * z, dpr = Math.min(2, window.devicePixelRatio || 1);
+  const sh = S.sheets.find(s => layoutOf(s).items.some(i => i.id === T.img)) || curSheet(), P = PAPERS[sh.paper], pv = S.color.proof;
+  const id = 'TS-' + String(S.cnt.ts + 1).padStart(4, '0'), showVal = !T.blind || T.revealed;
+  const head = `${id} · ${esc(IMG[T.img].name)}, ${T.region === 'detail' ? 'detail' : 'whole photo'} · ${esc(OPS[T.a.op].name)} steps of ${T.a.step}${T.b.op !== 'none' ? ` × ${esc(OPS[T.b.op].name)} steps of ${T.b.step}` : ''} · ${esc(P.short)} lot ${esc(S.lots[sh.paper].lot)} · ${esc(S.color.mgr === 'app' ? (P.profile[S.printer] || 'no profile') : 'driver color')} · ${new Date().toLocaleDateString()}`;
+  let h = `<div class="page" style="left:${(box.w - pw) / 2}px;top:${(box.h - ph) / 2}px;width:${pw}px;height:${ph}px;background:${pv ? `rgb(${P.white.join(',')})` : '#fbfbf8'}"><div style="position:absolute;left:${inch(.4) * z}px;right:${inch(.4) * z}px;top:${inch(.22) * z}px;color:#444;font-size:${Math.max(7, inch(.11) * z)}px;line-height:1.35">${head}</div>`;
+  const rg = lo.region;
+  lo.patches.forEach(p => {
+    const src = render(T.img, p.w * z * dpr, p.h * z * dpr, { crop: rg, rot: false, adj: (S.adj[T.img] || []).concat(p.adj), proof: (pv || S.color.gamut) ? sh.paper : null, paperView: pv, gamut: S.color.gamut });
+    h += `<button class="pk" data-act="strip-pick" data-i="${p.i}" aria-pressed="${T.pick === p.i}" aria-label="Patch ${p.letter}${showVal ? ', ' + esc(p.lab) : ''}" style="left:${p.x * z}px;top:${p.y * z}px;width:${p.w * z}px;height:${p.h * z}px"><img src="${src}" alt=""></button><div class="plabel" style="left:${p.x * z}px;width:${p.w * z}px;right:auto;top:${(p.y + p.h + inch(.06)) * z}px;font-size:${Math.max(7, inch(.12) * z)}px">${showVal ? esc(p.lab) : p.letter}</div>`;
+  });
+  $('#stage').innerHTML = h + '</div>';
+  const pk = T.pick >= 0 ? stripPatches().list[T.pick] : null;
+  $('#tbar').innerHTML = `<span class="st">${lo.patches.length} patches · ${lo.scale >= .999 ? 'at final print size' : 'scaled to ' + Math.round(lo.scale * 100) + '% to fit'} · region ${sz(lo.full.w, lo.full.h)}</span><span class="sp"></span>
+  ${T.blind && !T.revealed ? '<button class="btn" data-act="strip-reveal">Reveal values</button>' : ''}
+  <span>${pk ? 'Pick: <b>' + esc(showVal ? pk.lab : lo.patches.find(p => p.i === T.pick).letter) + '</b>' : '<span class="mut">Click the patch that looks right</span>'}</span>
+  <button class="btn pri" data-act="strip-apply" ${pk && pk.adj.length ? '' : 'disabled'}>Apply to ${esc(IMG[T.img].name)}</button>`;
+}
+
+/* ---------- history module ---------- */
+function histRows() { const q = S.hq.trim().toLowerCase(); return S.hist.filter(r => (S.hf === 'all' || (S.hf === 'kept' && r.status === 'kept') || (S.hf === 'rejected' && r.status === 'rejected') || (S.hf === 'tests' && (r.status === 'test' || r.status === 'proof'))) && (!q || [r.id, PAPERS[r.sheet.paper].name, r.lot, r.notes, ...r.imgs.map(i => IMG[i.id] ? IMG[i.id].name : '')].join(' ').toLowerCase().includes(q))); }
+const statusTxt = r => r.status === 'kept' ? 'Kept' : r.status === 'rejected' ? 'Rejected · ' + r.reason : r.status === 'test' ? 'Test strip' + (r.strip ? ' · picked ' + r.strip.pick : '') : 'Proof';
+const statusCls = r => r.status === 'rejected' ? 'warn' : r.status === 'kept' ? 'ok' : 'mut';
+const names = r => { const n = r.imgs.map(i => IMG[i.id] ? IMG[i.id].name : 'Missing photo'); return n.length > 2 ? n[0] + ' + ' + (n.length - 1) + ' more' : n.join(', '); };
+function leftHistory() {
+  return panel('hfilt', 'Filter', `<input type="search" id="hq" data-k="hq" placeholder="Photo, paper, lot, ID or note" value="${esc(S.hq)}" aria-label="Search history">
+  <div class="seg" role="group" aria-label="Show">${[['all', 'All'], ['kept', 'Kept'], ['rejected', 'Rejects'], ['tests', 'Strips']].map(([v, t]) => `<button data-act="seg" data-k="hf" data-v="${v}" aria-pressed="${S.hf === v}">${t}</button>`).join('')}</div>
+  <button class="btn" data-act="hist-copy">Copy as CSV</button>`, histRows().length + ' prints');
+}
+function diffOf(r) {
+  const out = [], P = PAPERS[r.sheet.paper], lot = S.lots[r.sheet.paper].lot;
+  if (lot !== r.lot) out.push(['warn', `Paper is now lot ${lot}; this print used ${r.lot}. Run a test strip before matching it.`]);
+  const prof = r.color.mgr === 'app' ? P.profile[r.printer] : 'Printer driver, automatic'; if (prof !== r.profile) out.push(['warn', `Profile changed: now ${prof || 'none'}`]);
+  if (r.preset) { const p = S.presets.find(x => x.id === r.preset.id); if (p && p.v !== r.preset.v) out.push(['warn', `${p.name} is now v${p.v}; this print used v${r.preset.v}. Reprint exactly keeps v${r.preset.v}.`]); }
+  r.imgs.forEach(i => { if (r.kind === 'strip') return; const now = JSON.stringify((S.adj[i.id] || []).map(a => [a.op, a.v])), then = JSON.stringify(i.adj.map(a => [a.op, a.v])); if (now !== then && IMG[i.id]) out.push(['warn', `${IMG[i.id].name} has different print adjustments now`]); });
+  if (r.printer === S.printer) PR().ink.filter(k => k[2] < 20).forEach(k => out.push(['warn', `${k[0] === 'Y' ? 'Yellow' : k[0]} ink is at ${k[2]}%`]));
+  if (!out.length) out.push(['ok', 'Nothing that affects color has changed.']);
+  return out;
+}
+function centerHistory() {
+  const rows = histRows();
+  $('#stage').innerHTML = rows.length ? `<div class="tw"><table class="tbl"><thead><tr><th></th><th>ID</th><th>Photo</th><th>Printed</th><th>Paper</th><th>Preset</th><th>Edition</th><th>Status</th></tr></thead><tbody>${rows.map(r => `<tr data-act="hist-sel" data-id="${r.id}" aria-selected="${S.hsel === r.id}" tabindex="0"><td><img src="${r.thumb}" alt=""></td><td>${r.id}</td><td class="tr">${esc(names(r))}</td><td>${fmtDate(r.t)}</td><td class="tr">${esc(PAPERS[r.sheet.paper].short)} <span class="mut">· ${esc(r.lot)}</span></td><td class="tr">${r.preset ? esc(r.preset.name) + ' v' + r.preset.v : '<span class="mut">None</span>'}</td><td>${r.edition ? r.edition.map(e => e.n + '/' + e.of).join(', ') : '<span class="mut">—</span>'}</td><td class="${statusCls(r)}" title="${esc(statusTxt(r))}">${esc(r.status === 'rejected' ? 'Rejected' : r.status === 'test' ? 'Strip' + (r.strip && r.strip.pick !== 'not yet' ? ' · ' + r.strip.pick : '') : statusTxt(r))}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No prints match.</div>';
+  $('#tbar').innerHTML = `<span class="st">${S.hist.length} records · ${S.hist.filter(r => r.status === 'kept').length} kept · ${S.hist.filter(r => r.status === 'rejected').length} rejected</span>`;
+}
+function rightHistory() {
+  const r = S.hist.find(x => x.id === S.hsel);
+  if (!r) { $('#rps').innerHTML = '<div class="pb mut">Select a print to see its full recipe.</div>'; $('#rpf').innerHTML = ''; return; }
+  const sh = r.sheet, P = PAPERS[sh.paper], lo = layoutOf(sh);
+  const rec = `<img src="${r.thumb}" alt="" style="align-self:center;max-width:100%;max-height:150px;box-shadow:0 2px 8px #000"><dl class="kv">
+    <dt>Printed</dt><dd>${new Date(r.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</dd><dt>Printer</dt><dd>${esc(PRINTERS[r.printer].name)}</dd>
+    <dt>Photos</dt><dd>${r.imgs.map(i => esc(IMG[i.id] ? IMG[i.id].name : 'Missing photo') + (i.adj.length ? ' <span class="mut">(' + i.adj.map(a => esc(opLabel(a.op, a.v))).join(', ') + ')</span>' : '')).join('<br>')}</dd>
+    <dt>Paper</dt><dd>${esc(P.name)} · lot ${esc(r.lot)}</dd><dt>Size</dt><dd>${esc(MEDIA[sh.media].label)}${MEDIA[sh.media].roll ? ' · ' + L(sh.rollLen) + ' long' : ''} · ${esc(SRC[sh.source].name)}</dd>
+    <dt>Layout</dt><dd>${sh.layout.kind === 'grid' ? `${sh.layout.rows} × ${sh.layout.cols}, ${sh.layout.fit}, ${L(sh.layout.mt)} margins` : 'Packed'} · ${lo.items.length ? sz(lo.items[0].w, lo.items[0].h) : ''}</dd>
+    <dt>Color</dt><dd>${esc(r.profile)}${r.color.mgr === 'app' ? ' · ' + (r.color.intent === 'rel' ? 'Relative' : 'Perceptual') + (r.color.bpc ? ' · BPC' : '') : ''}</dd>
+    <dt>Output</dt><dd>${r.out.quality === 'max' ? 'Max' : 'High'} · ${r.out.ppi} ppi · ${r.out.sharpen} sharpening</dd>
+    <dt>Preset</dt><dd>${r.preset ? esc(r.preset.name) + ' v' + r.preset.v : 'None'}</dd>${r.strip ? `<dt>Strip</dt><dd>${esc(r.strip.op)} steps of ${r.strip.step}, ${r.strip.count} patches, ${r.strip.region}; picked ${esc(r.strip.pick)}</dd>` : ''}
+    <dt>Edition</dt><dd>${r.edition ? r.edition.map(e => esc(IMG[e.img] ? IMG[e.img].name : '') + ' ' + e.n + ' of ' + e.of).join('<br>') : 'Not numbered'}</dd></dl>`;
+  const status = r.kind === 'strip' ? '' : `<div class="row"><span class="lab">Status</span>${seg('h.status', [['kept', 'Kept'], ['rejected', 'Rejected'], ['proof', 'Proof']], r.status, 'Status')}</div>` + (r.status === 'rejected' ? sel('hReason', 'h.reason', REASONS.map(x => [x, x]), r.reason, 'Reason') : '');
+  $('#rps').innerHTML = panel('hrec', r.id + ' recipe', rec) + panel('hdiff', 'Changed since this print', msgs(diffOf(r))) +
+    panel('hnote', 'Status and notes', status + `<label for="hNotes" class="mut">Notes</label><textarea id="hNotes" data-k="h.notes">${esc(r.notes)}</textarea>`);
+  $('#rpf').innerHTML = r.kind === 'strip' ? `<button class="btn" data-act="hist-strip">Open in Test Strip</button>` : `<button class="btn" data-act="hist-cur" title="Reprint with today’s settings">Today’s settings</button><button class="btn pri" data-act="hist-exact">Reprint exactly</button>`;
+}
+
+/* ---------- filmstrip ---------- */
+function renderFilm() {
+  const used = {}; S.sheets.forEach(sh => layoutOf(sh).items.forEach(i => used[i.id] = 1));
+  $('#film').innerHTML = `<div class="fh"><span>${esc($('#catName').textContent)} · ${ORDER.length} photos${S.selImg && IMG[S.selImg] ? ' · ' + esc(IMG[S.selImg].name) + ' selected' : ''}</span><span style="flex:1"></span><span class="mut">Drag onto a sheet, or drop files here</span><button class="btn" data-act="import">Import photos…</button></div>
+  <div class="fs" id="fs" role="listbox" aria-label="Photos">${ORDER.map(id => { const im = IMG[id]; return `<div class="ft" draggable="true" tabindex="0" data-act="film" data-id="${id}" aria-pressed="${S.selImg === id}" role="option" aria-selected="${S.selImg === id}"><span class="im"><img src="${im.thumb}" alt="" draggable="false"></span><em>${esc(im.name)}</em>${(S.adj[id] || []).length ? '<i title="Has print adjustments"></i>' : ''}</div>`; }).join('')}</div>`;
+}
+
+/* ---------- render ---------- */
+function renderAll() {
+  document.querySelectorAll('.mods button').forEach(b => b.toggleAttribute('aria-current', false));
+  const mb = document.querySelector(`.mods button[data-m="${S.mod}"]`); if (mb) mb.setAttribute('aria-current', 'page');
+  const m = S.mod;
+  $('#lp').innerHTML = m === 'print' ? leftPrint() : m === 'arrange' ? leftArrange() : m === 'test-strip' ? leftStrip() : leftHistory();
+  if (m === 'print') rightPrint(); else if (m === 'arrange') rightArrange(); else if (m === 'test-strip') rightStrip(); else rightHistory();
+  renderCenter(); renderFilm();
+}
+function renderCenter() {
+  const m = S.mod;
+  if (m === 'print') { centerPrint(); tbarPrint(); } else if (m === 'arrange') centerArrange(); else if (m === 'test-strip') centerStrip(); else centerHistory();
+}
+
+/* ---------- state changes ---------- */
+function touchSheet() { const sh = curSheet(); if (sh.preset) sh.dirty = true; }
+function fixSheet(sh) {
+  const P = PAPERS[sh.paper], M = MEDIA[sh.media];
+  if (M.w > PR().maxW) sh.media = P.sizes.find(k => MEDIA[k].w <= PR().maxW) || 'letter';
+  if (MEDIA[sh.media].roll) sh.source = 'roll'; else if (sh.source === 'roll' || !P.feed.includes(sh.source)) sh.source = P.feed.find(f => f !== 'roll') || 'rear';
+  if (sh.borderless && !borderlessState(sh).ok) sh.borderless = false;
+  const l = sh.layout; if (l.kind === 'grid') { const n = l.rows * l.cols; sh.cells = sh.cells.slice(0, Math.max(n, 0)); while (sh.cells.length < n) sh.cells.push(null); }
+}
+function setKey(k, v, t) {
+  const sh = curSheet();
+  if (t === 'len') v = Math.round(parseFloat(v) * (S.units === 'cm' ? 10000 : IN)); else if (t === 'n') v = parseFloat(v); else if (t === 'b') v = !!v;
+  const [a, b, c] = k.split('.');
+  if (k === 'units') S.units = v;
+  else if (k === 'printer') { S.printer = v; S.sheets.forEach(fixSheet); }
+  else if (k === 'guides') S.guides = v;
+  else if (k === 'hq') S.hq = v;
+  else if (k === 'hf') S.hf = v;
+  else if (a === 'sh') { if (b === 'paper' && !PAPERS[v].sizes.includes(sh.media)) { sh.paper = v; sh.media = PAPERS[v].sizes.find(m => MEDIA[m].w <= PR().maxW) || sh.media; } else sh[b] = v; fixSheet(sh); touchSheet(); }
+  else if (a === 'L') { const l = sh.layout; if (b === 'm') { l.mt = l.mb = l.ml = l.mr = v; } else if (b === 'linked') { l.linked = v; if (v) { const mx = Math.max(l.mt, l.mb, l.ml, l.mr); l.mt = l.mb = l.ml = l.mr = mx; } } else l[b] = v; fixSheet(sh); touchSheet(); }
+  else if (a === 'color') { S.color[b] = v; if (b !== 'proof' && b !== 'gamut') touchSheet(); }
+  else if (a === 'out') { S.out[b] = b === 'ppi' ? +v : v; touchSheet(); }
+  else if (a === 'arr') { const A = S.arr; if (b === 'sel') { A.sel = v ? ORDER.filter(id => id === c || A.sel.includes(id)) : A.sel.filter(id => id !== c); } else if (b === 'own') A.own[c] = v; else if (b === 'minPct') A.minScale = v / 100; else { A[b] = v; if (b === 'paper' && !PAPERS[v].sizes.includes(A.media)) A.media = PAPERS[v].sizes.find(m => MEDIA[m].w <= PR().maxW); } }
+  else if (a === 'st') { const T = S.st; if (b === 'a' || b === 'b') { T[b][c] = c === 'op' ? v : +v; if (T.b.op !== 'none' && T.a.count > 5) T.a.count = 5; if (T.b.op === T.a.op && T.b.op !== 'none') T.b.op = 'none'; } else T[b] = v; if (b === 'img') T.rect = { x: .3, y: .3, w: .34, h: .34 }; T.pick = -1; T.revealed = false; }
+  else if (a === 'h') { const r = S.hist.find(x => x.id === S.hsel); if (!r) return; if (b === 'notes') r.notes = v; else if (b === 'status') { r.status = v; if (v === 'rejected') { r.reason = r.reason || REASONS[0]; releaseEd(r); } } else if (b === 'reason') r.reason = v; save(); }
+}
+function releaseEd(r) { if (!r.edition) return; r.edition.forEach(e => { const E = S.editions[e.img]; if (E) { E.used = E.used.filter(n => n !== e.n); E.rel.push(e.n); } }); r.notes = (r.notes ? r.notes + ' ' : '') + `Edition number${r.edition.length > 1 ? 's' : ''} ${r.edition.map(e => e.n).join(', ')} released.`; r.edition = null; }
+function nextEd(id, of) { const E = S.editions[id] || (S.editions[id] = { of, used: [], rel: [] }); let n; if (E.rel.length) { E.rel.sort((a, b) => a - b); n = E.rel.shift(); } else n = (E.used.length ? Math.max(...E.used) : 0) + 1; E.used.push(n); return { img: id, n, of: E.of }; }
+function presetData() { const sh = curSheet(); return { paper: { paper: sh.paper, media: sh.media, source: sh.source, orient: sh.orient, borderless: sh.borderless }, layout: clone(Object.assign({}, sh.layout.kind === 'grid' ? sh.layout : gridL(1, 1, 1, .5))), color: { mgr: S.color.mgr, intent: S.color.intent, bpc: S.color.bpc }, output: clone(S.out) }; }
+function applyPreset(p) {
+  const sh = curSheet(), d = p.data, g = p.groups;
+  if (g.paper && d.paper) Object.assign(sh, d.paper);
+  if (g.layout && d.layout) { const cells = sh.layout.kind === 'grid' ? sh.cells : sh.layout.items.map(i => i.id); sh.layout = clone(d.layout); sh.cells = cells.filter(Boolean); }
+  if (g.color && d.color) Object.assign(S.color, d.color);
+  if (g.output && d.output) Object.assign(S.out, d.output);
+  fixSheet(sh); sh.preset = { id: p.id, v: p.v }; sh.dirty = false; S.selPreset = p.id;
+}
+function record(kind, sh, extra) {
+  const id = kind === 'strip' ? 'TS-' + String(++S.cnt.ts).padStart(4, '0') : 'PS-' + String(++S.cnt.ps).padStart(4, '0');
+  const lo = layoutOf(sh), P = PAPERS[sh.paper];
+  const r = Object.assign({ id, kind, t: Date.now(), printer: S.printer, status: kind === 'strip' ? 'test' : 'kept', reason: '', notes: '', sheet: clone(sh), imgs: [...new Set(lo.items.map(i => i.id))].map(i => ({ id: i, adj: clone(adjFor(sh, i)) })), lot: S.lots[sh.paper].lot, preset: sh.preset ? { id: sh.preset.id, name: (S.presets.find(p => p.id === sh.preset.id) || {}).name || '', v: sh.preset.v } : null, color: { mgr: S.color.mgr, intent: S.color.intent, bpc: S.color.bpc }, out: clone(S.out), edition: null, thumb: sheetThumb(sh, 140) }, extra || {});
+  r.profile = r.color.mgr === 'app' ? (P.profile[S.printer] || 'No profile') : 'Printer driver, automatic';
+  const lot = S.lots[sh.paper]; if (typeof lot.left === 'number' && !MEDIA[sh.media].roll && sh.paper !== 'canvas') lot.left = Math.max(0, lot.left - 1);
+  S.hist.unshift(r); return r;
+}
+
+/* ---------- dialogs ---------- */
+let lastFocus = null;
+function openDlg(title, body, foot) { lastFocus = document.activeElement; $('#dlg').innerHTML = `<header id="dlgT">${title}</header><div class="db">${body}</div><footer>${foot}</footer>`; $('#dlgw').hidden = false; const f = $('#dlg').querySelector('input,select,textarea,button.pri'); if (f) f.focus(); }
+function closeDlg() { $('#dlgw').hidden = true; $('#dlg').innerHTML = ''; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+const grpChecks = (g) => ['paper', 'layout', 'color', 'output'].map(k => ck('g-' + k, '', { paper: 'Printer and paper', layout: 'Layout', color: 'Color', output: 'Print job' }[k], g[k])).join('');
+function readGroups() { const g = {}; ['paper', 'layout', 'color', 'output'].forEach(k => g[k] = $('#g-' + k).checked); return g; }
+function printDlg() {
+  const sh = curSheet(), lo = layoutOf(sh), P = PAPERS[sh.paper], v = validate(sh), ids = [...new Set(lo.items.map(i => i.id))];
+  openDlg('Print sheet ' + (S.cur + 1), `<dl class="kv"><dt>Printer</dt><dd>${esc(PR().name)} · ${esc(SRC[sh.source].name)}</dd><dt>Paper</dt><dd>${esc(P.name)} · ${esc(MEDIA[sh.media].label)} · lot ${esc(S.lots[sh.paper].lot)}</dd><dt>Color</dt><dd>${S.color.mgr === 'app' ? esc(P.profile[S.printer] || 'No profile') + ' · ' + (S.color.intent === 'rel' ? 'Relative' : 'Perceptual') : 'Printer driver'}</dd><dt>Photos</dt><dd>${ids.map(i => esc(IMG[i].name)).join(', ')}</dd></dl>
+  ${v.length ? `<div>${msgs(v)}</div>` : '<div class="ok">All checks pass.</div>'}
+  ${ck('pdEd', '', 'Number as a limited edition', false)}<div class="row"><label for="pdOf">Edition size</label><input type="number" id="pdOf" min="1" max="999" value="25" style="max-width:100px"></div>
+  ${ck('pdLock', '', 'Hand the driver this exact recipe (locks settings in history)', true, true)}
+  <div class="mut">This prototype can’t reach a printer from the browser. Printing records the full recipe in History, uses a sheet from the box, and numbers the edition.</div>`,
+    '<button class="btn" data-act="dlg-close">Cancel</button><button class="btn pri" data-act="do-print">Print</button>');
+}
+
+/* ---------- actions ---------- */
+function go(m) { S.mod = m; if (location.hash !== '#' + m) { try { history.replaceState(null, '', '#' + m); } catch (e) { location.hash = m; } } $('#app').classList.remove('lpo'); renderAll(); }
+const ACT = {
+  mod: e => go(e.dataset.m),
+  menu: () => $('#app').classList.toggle('lpo'),
+  tgl: e => { S.pc[e.dataset.p] = !S.pc[e.dataset.p]; const pn = e.closest('.pn'); pn.classList.toggle('cl'); e.setAttribute('aria-expanded', String(!S.pc[e.dataset.p])); },
+  seg: e => { setKey(e.dataset.k, e.dataset.v); if (e.closest('#dlg')) e.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e))); renderAll(); },
+  'sh-sel': e => { S.cur = +e.dataset.i; S.selCell = 0; renderAll(); },
+  'sh-add': () => { const b = curSheet(); S.sheets.push(newSheet({ paper: b.paper, media: b.media, source: b.source, layout: clone(b.layout.kind === 'grid' ? b.layout : gridL(1, 1, 1, .5)), cells: [] })); S.cur = S.sheets.length - 1; fixSheet(curSheet()); renderAll(); },
+  'sh-dup': () => { const c = clone(curSheet()); c.id = 'sh' + Math.random().toString(36).slice(2, 8); S.sheets.splice(S.cur + 1, 0, c); S.cur++; renderAll(); toast('Sheet duplicated'); },
+  'sh-del': () => { if (S.sheets.length < 2) return; S.sheets.splice(S.cur, 1); S.cur = Math.max(0, S.cur - 1); renderAll(); },
+  prev: () => { S.cur = (S.cur - 1 + S.sheets.length) % S.sheets.length; S.selCell = 0; renderAll(); },
+  next: () => { S.cur = (S.cur + 1) % S.sheets.length; S.selCell = 0; renderAll(); },
+  cell: e => { const sh = curSheet(), i = +e.dataset.c; if (sh.layout.kind === 'grid' && !sh.cells[i] && S.selImg) { sh.cells[i] = S.selImg; touchSheet(); } S.selCell = i; renderAll(); },
+  'cell-clear': () => { const sh = curSheet(); if (sh.layout.kind === 'grid') { sh.cells[S.selCell] = null; touchSheet(); renderAll(); } },
+  tpl: e => { const l = curSheet().layout; l.rows = +e.dataset.r; l.cols = +e.dataset.c; fixSheet(curSheet()); touchSheet(); renderAll(); },
+  film: e => { S.selImg = e.dataset.id; if (S.mod === 'test-strip') { S.st.img = e.dataset.id; S.st.pick = -1; } renderAll(); },
+  import: () => $('#fileIn').click(),
+  'adj-rm': e => { const a = S.adj[e.dataset.id]; if (a) a.splice(+e.dataset.j, 1); save(); renderAll(); },
+  'to-strip': e => { if (e.dataset.id) { S.st.img = e.dataset.id; S.st.pick = -1; } go('test-strip'); },
+  'to-arrange': () => { const l = curSheet().layout; S.arr.sel = [...new Set(l.items.map(i => i.id))]; S.arr.paper = curSheet().paper; S.arr.media = curSheet().media; go('arrange'); },
+  'to-grid': () => { const sh = curSheet(), ids = sh.layout.items.map(i => i.id), n = ids.length, c = Math.ceil(Math.sqrt(n)); sh.layout = gridL(Math.ceil(n / c), c, .5, .25, { fit: 'fill' }); sh.cells = ids; fixSheet(sh); renderAll(); },
+  newbox: () => openDlg('Open a new box', `<div class="mut">Record the lot number printed on the box. History compares it with earlier prints.</div><div class="row"><label for="nbLot">Lot</label><input type="text" id="nbLot" value=""></div><div class="row"><label for="nbN">Sheets</label><input type="number" id="nbN" value="25" min="1"></div>`, '<button class="btn" data-act="dlg-close">Cancel</button><button class="btn pri" data-act="newbox-ok">Use this box</button>'),
+  'newbox-ok': () => { const lot = $('#nbLot').value.trim(); if (!lot) { $('#nbLot').focus(); return; } S.lots[curSheet().paper] = { lot, left: +$('#nbN').value || 25 }; save(); closeDlg(); renderAll(); toast('New box recorded: lot ' + lot); },
+  'pre-apply': e => { const p = S.presets.find(x => x.id === e.dataset.id); if (!p) return; applyPreset(p); renderAll(); toast(`Applied ${p.name} v${p.v}`); },
+  'pre-new': () => openDlg('Save preset', `<div class="row"><label for="prName">Name</label><input type="text" id="prName" value=""></div><div class="mut">Include these groups. A preset only changes the groups it includes.</div>${grpChecks({ paper: true, layout: true, color: true, output: true })}`, '<button class="btn" data-act="dlg-close">Cancel</button><button class="btn pri" data-act="pre-new-ok">Save</button>'),
+  'pre-new-ok': () => { const n = $('#prName').value.trim(); if (!n) { $('#prName').focus(); return; } const p = { id: 'u' + Date.now().toString(36), name: n, builtin: false, v: 1, groups: readGroups(), data: presetData(), versions: [{ v: 1, t: Date.now(), note: 'Created from sheet ' + (S.cur + 1) }] }; S.presets.push(p); curSheet().preset = { id: p.id, v: 1 }; curSheet().dirty = false; S.selPreset = p.id; save(); closeDlg(); renderAll(); toast('Saved preset ' + n); },
+  'pre-update': () => { const p = S.presets.find(x => x.id === S.selPreset); if (!p) return; openDlg(`Update ${esc(p.name)}`, `<div class="mut">Saves the current sheet’s settings as version ${p.v + 1}. Prints made with earlier versions keep pointing to them.</div><div class="row"><label for="upNote">What changed</label><input type="text" id="upNote" value=""></div>`, '<button class="btn" data-act="dlg-close">Cancel</button><button class="btn pri" data-act="pre-update-ok">Save v' + (p.v + 1) + '</button>'); },
+  'pre-update-ok': () => { const p = S.presets.find(x => x.id === S.selPreset); p.v++; p.data = presetData(); p.versions.push({ v: p.v, t: Date.now(), note: $('#upNote').value.trim() || 'Updated from sheet ' + (S.cur + 1) }); const sh = curSheet(); sh.preset = { id: p.id, v: p.v }; sh.dirty = false; save(); closeDlg(); renderAll(); toast(`${p.name} is now v${p.v}`); },
+  'pre-edit': () => { const p = S.presets.find(x => x.id === S.selPreset); if (!p) return; openDlg('Edit preset', `<div class="row"><label for="prName">Name</label><input type="text" id="prName" value="${esc(p.name)}"></div><div class="mut">Groups this preset changes</div>${grpChecks(p.groups)}<div class="mut">Versions</div><ul class="msgs">${p.versions.slice().reverse().map(v => `<li class="mut"><span><b style="color:var(--tx)">v${v.v}</b> · ${esc(v.note)} · ${fmtDate(v.t)}</span></li>`).join('')}</ul>`, `${p.builtin ? '' : '<button class="btn" data-act="pre-del">Delete</button>'}<button class="btn" data-act="dlg-close">Cancel</button><button class="btn pri" data-act="pre-edit-ok">Save</button>`); },
+  'pre-edit-ok': () => { const p = S.presets.find(x => x.id === S.selPreset); const n = $('#prName').value.trim(); if (n) p.name = n; p.groups = readGroups(); save(); closeDlg(); renderAll(); },
+  'pre-del': () => { S.presets = S.presets.filter(x => x.id !== S.selPreset); S.sheets.forEach(s => { if (s.preset && s.preset.id === S.selPreset) s.preset = null; }); S.selPreset = null; save(); closeDlg(); renderAll(); },
+  'print-dlg': printDlg,
+  'do-print': () => { const sh = curSheet(), ids = [...new Set(layoutOf(sh).items.map(i => i.id))]; let ed = null; if ($('#pdEd').checked) { const of = clamp(+$('#pdOf').value || 25, 1, 999); ed = ids.map(i => nextEd(i, of)); } const r = record('print', sh, { edition: ed }); save(); closeDlg(); renderAll(); toast(`${r.id} recorded${ed ? ' · edition ' + ed.map(e => e.n + '/' + e.of).join(', ') : ''}`); },
+  'dlg-close': closeDlg,
+  'arr-all': () => { S.arr.sel = ORDER.slice(); renderAll(); },
+  'arr-lock': e => { const L2 = S.arr.lock; L2[e.dataset.id] = !L2[e.dataset.id]; if (!L2[e.dataset.id]) delete L2[e.dataset.id]; renderAll(); },
+  'arr-target': e => { S.arr.target = clamp(S.arr.target + +e.dataset.d, 1, 20); renderAll(); },
+  'arr-none': () => { S.arr.sel = []; renderAll(); },
+  'arr-send': () => { const r = arrangeResult(), A = S.arr; if (!r.sheets.length) return; r.sheets.forEach(s => S.sheets.push(newSheet({ paper: A.paper, media: A.media, source: r.src, rollLen: s.H, layout: { kind: 'packed', items: s.items, margin: A.margin, gap: A.gap, fill: A.fill, cropMarks: true }, cells: [] }))); S.cur = S.sheets.length - r.sheets.length; go('print'); toast(`${r.sheets.length} sheets added to the queue`); },
+  'strip-pick': e => { S.st.pick = +e.dataset.i; renderCenter(); },
+  'strip-reveal': () => { S.st.revealed = true; renderCenter(); },
+  'strip-apply': () => { const T = S.st, pk = stripPatches().list[T.pick]; if (!pk) return; const from = S.hist.find(r => r.kind === 'strip' && r.imgs[0].id === T.img && Date.now() - r.t < DAY); const a = S.adj[T.img] || (S.adj[T.img] = []); pk.adj.forEach(d => { const ex = a.find(x => x.op === d.op); if (ex) { ex.v += d.v; ex.from = from ? from.id : 'test strip'; } else a.push({ op: d.op, v: d.v, from: from ? from.id : 'test strip' }); }); if (from) from.strip.pick = pk.lab; T.pick = -1; save(); renderAll(); toast(`${pk.lab} applied to ${IMG[T.img].name}`); },
+  'strip-print': () => { const T = S.st, src = S.sheets.find(s => layoutOf(s).items.some(i => i.id === T.img)) || curSheet(), M = MEDIA[T.media]; const sh = newSheet({ paper: src.paper, media: T.media, source: PAPERS[src.paper].feed.includes('sheet') && T.media !== '13x19' ? 'sheet' : src.source, orient: M.h > M.w ? 'landscape' : 'portrait', layout: gridL(1, 1, .4, 0), cells: [] }); if (MEDIA[sh.media].roll || !PAPERS[sh.paper].feed.includes(sh.source)) sh.source = PAPERS[sh.paper].feed[0]; const r = record('strip', sh, { imgs: [{ id: T.img, adj: clone(S.adj[T.img] || []) }], strip: { op: OPS[T.a.op].name + (T.b.op !== 'none' ? ' × ' + OPS[T.b.op].name : ''), step: T.a.step, count: stripPatches().list.length, region: T.region === 'detail' ? 'detail' : 'whole photo', pick: 'not yet' } }); r.thumb = stripThumb(); save(); renderAll(); toast(`${r.id} recorded. Pick a patch once it dries.`); },
+  'hist-sel': e => { S.hsel = e.dataset.id; renderAll(); },
+  'hist-exact': () => { const r = S.hist.find(x => x.id === S.hsel); const sh = clone(r.sheet); sh.id = 'sh' + Date.now().toString(36); sh.lock = { from: r.id }; r.imgs.forEach(i => sh.lock[i.id] = clone(i.adj)); Object.assign(S.color, r.color); Object.assign(S.out, r.out); S.printer = r.printer; S.sheets.push(sh); S.cur = S.sheets.length - 1; go('print'); toast(`Sheet added with the exact recipe of ${r.id}`); },
+  'hist-cur': () => { const r = S.hist.find(x => x.id === S.hsel); const sh = clone(r.sheet); sh.id = 'sh' + Date.now().toString(36); sh.lock = null; sh.preset = null; fixSheet(sh); S.sheets.push(sh); S.cur = S.sheets.length - 1; go('print'); toast(`Sheet added from ${r.id} with today’s settings`); },
+  'hist-strip': () => { const r = S.hist.find(x => x.id === S.hsel); S.st.img = r.imgs[0].id; go('test-strip'); },
+  'hist-copy': () => { const rows = [['id', 'date', 'photos', 'paper', 'lot', 'preset', 'edition', 'status', 'notes']].concat(histRows().map(r => [r.id, new Date(r.t).toLocaleString(), names(r), PAPERS[r.sheet.paper].name, r.lot, r.preset ? r.preset.name + ' v' + r.preset.v : '', r.edition ? r.edition.map(e => e.n + '/' + e.of).join(' ') : '', statusTxt(r), r.notes])); const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'); try { navigator.clipboard.writeText(csv).then(() => toast('History copied as CSV'), () => toast('Copy was blocked by the browser')); } catch (e) { toast('Copy was blocked by the browser'); } },
+  settings: () => openDlg('Settings', `<div class="row"><span class="lab">Units</span>${seg('units', [['in', 'Inches'], ['cm', 'Centimeters']], S.units, 'Units')}</div><div class="mut">Printer limits, paper data, lot numbers, ink levels and the sample photos are made-up examples for this prototype. Presets and history are kept in this browser only.</div>`, '<button class="btn" data-act="reset">Reset demo data</button><button class="btn pri" data-act="dlg-close">Done</button>'),
+  reset: () => { try { localStorage.removeItem(LS); } catch (e) { } S = seed(); S.hist = seedHistory(); S.hist.forEach(r => r.thumb = r.kind === 'strip' ? stripThumb() : sheetThumb(r.sheet, 140)); S.hsel = S.hist[0].id; closeDlg(); renderAll(); toast('Demo data reset'); }
+};
+function stripThumb() { const lo = stripLayout(), s = 140 / lo.W, c = document.createElement('canvas'); c.width = 140; c.height = Math.round(lo.H * s); const x = c.getContext('2d'); x.fillStyle = '#fbfbf8'; x.fillRect(0, 0, c.width, c.height); const sc = IMG[S.st.img].cv, r = lo.region; lo.patches.forEach(p => x.drawImage(sc, r.x * sc.width, r.y * sc.height, r.w * sc.width, r.h * sc.height, p.x * s, p.y * s, p.w * s, p.h * s)); return c.toDataURL('image/jpeg', .82); }
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t) { if ($('#app').classList.contains('lpo') && !e.target.closest('.lp')) $('#app').classList.remove('lpo'); return; }
+  if (t.disabled) return; const f = ACT[t.dataset.act]; if (f) { e.preventDefault(); f(t); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#dlgw').hidden) closeDlg();
+  else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-act]:not(button)')) { e.preventDefault(); const f = ACT[e.target.dataset.act]; if (f) f(e.target); }
+  else if (S.mod === 'print' && !e.target.closest('input,select,textarea') && $('#dlgw').hidden) { if (e.key === 'ArrowRight') ACT.next(); else if (e.key === 'ArrowLeft') ACT.prev(); }
+});
+$('#dlgw').addEventListener('click', e => { if (e.target.id === 'dlgw') closeDlg(); });
+document.addEventListener('input', e => {
+  const t = e.target, k = t.dataset && t.dataset.k; if (!k) return;
+  if (t.type === 'range') { setKey(k, t.value, t.dataset.t); const o = document.getElementById(t.id + '-o'); if (o) o.textContent = t.dataset.t === 'len' ? L(Math.round(parseFloat(t.value) * (S.units === 'cm' ? 10000 : IN))) : t.value; renderCenter(); }
+  else if (k === 'hq' || k === 'h.notes') { setKey(k, t.value); if (k === 'hq') { centerHistory(); const ex = document.querySelector('[data-p="hfilt"] .ex'); if (ex) ex.textContent = histRows().length + ' prints'; } }
+});
+document.addEventListener('change', e => {
+  const t = e.target, k = t.dataset && t.dataset.k; if (!k) return;
+  if (t.type === 'checkbox') setKey(k, t.checked, 'b'); else if (t.type === 'range') setKey(k, t.value, t.dataset.t); else if (k === 'hq' || k === 'h.notes') return; else setKey(k, t.value);
+  renderAll(); save();
+});
+const film = () => $('#film');
+document.addEventListener('dragstart', e => { const t = e.target.closest && e.target.closest('.ft'); if (t) { e.dataTransfer.setData('text/plain', t.dataset.id); e.dataTransfer.effectAllowed = 'copy'; } });
+document.addEventListener('dragover', e => { if (e.target.closest && (e.target.closest('#stage') || e.target.closest('#film'))) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  if (!e.target.closest || !(e.target.closest('#stage') || e.target.closest('#film'))) return; e.preventDefault();
+  if (e.dataTransfer.files && e.dataTransfer.files.length) { importFiles(e.dataTransfer.files); return; }
+  const id = e.dataTransfer.getData('text/plain'); if (!IMG[id]) return;
+  if (S.mod === 'print') { const sh = curSheet(), c = e.target.closest('[data-c]'); if (sh.layout.kind === 'grid') { let i = c ? +c.dataset.c : sh.cells.indexOf(null); if (i < 0) { sh.layout.rows++; fixSheet(sh); i = sh.cells.indexOf(null); } sh.cells[i] = id; S.selCell = i; touchSheet(); renderAll(); toast(`${IMG[id].name} placed`); } else toast('Packed sheets are edited in Arrange'); }
+  else if (S.mod === 'test-strip') { S.st.img = id; S.st.pick = -1; renderAll(); }
+  else if (S.mod === 'arrange') { if (!S.arr.sel.includes(id)) S.arr.sel.push(id); renderAll(); }
+});
+$('#fileIn').addEventListener('change', e => { importFiles(e.target.files); e.target.value = ''; });
+function importFiles(files) {
+  const list = [...files].filter(f => f.type.startsWith('image/')); if (!list.length) { toast('Those files aren’t images'); return; }
+  let n = 0;
+  list.forEach(f => { const url = URL.createObjectURL(f), im = new Image(); im.onload = () => { const s = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); const id = 'u' + Date.now().toString(36) + n; IMG[id] = { id, name: f.name.replace(/\.[^.]+$/, ''), px: [im.naturalWidth, im.naturalHeight], own: '8x10', cv: c, thumb: thumbOf(c, 320), user: true }; ORDER.push(id); S.selImg = id; n++; if (n === list.length) { renderAll(); toast(`${n} photo${n > 1 ? 's' : ''} imported`); } }; im.onerror = () => { n++; toast('Couldn’t read ' + f.name); }; im.src = url; });
+}
+// region box dragging
+let drag = null;
+document.addEventListener('pointerdown', e => { const h = e.target.closest && e.target.closest('[data-drag]'); if (!h || !$('#reg')) return; e.preventDefault(); const kind = e.target.dataset.drag === 'size' ? 'size' : 'move'; drag = { kind, x: e.clientX, y: e.clientY, r: Object.assign({}, S.st.rect), box: $('#reg').getBoundingClientRect() }; e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); });
+document.addEventListener('pointermove', e => { if (!drag) return; const dx = (e.clientX - drag.x) / drag.box.width, dy = (e.clientY - drag.y) / drag.box.height, r = Object.assign({}, drag.r); if (drag.kind === 'move') { r.x = clamp(r.x + dx, 0, 1 - r.w); r.y = clamp(r.y + dy, 0, 1 - r.h); } else { r.w = clamp(r.w + dx, .08, 1 - r.x); r.h = clamp(r.h + dy, .08, 1 - r.y); } S.st.rect = r; const el = $('#rect'); if (el) Object.assign(el.style, { left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%' }); });
+document.addEventListener('pointerup', () => { if (drag) { drag = null; S.st.pick = -1; renderCenter(); } });
+let roT; const ro = new ResizeObserver(() => { clearTimeout(roT); roT = setTimeout(renderCenter, 60); }); ro.observe($('#stage'));
+window.addEventListener('hashchange', () => { const m = location.hash.slice(1); if (['print', 'arrange', 'test-strip', 'history'].includes(m) && m !== S.mod) go(m); });
+
+/* ---------- boot ---------- */
+function start(hot) {
+  SAMPLES.forEach(cf => { const cv = paint(cf); IMG[cf.id] = { id: cf.id, name: cf.name, px: cf.px, own: cf.own, cv, thumb: thumbOf(cv, 320) }; ORDER.push(cf.id); });
+  S = seed();
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { }
+  const src = hot && hot.S ? hot.S : null;
+  if (src) { Object.keys(src).forEach(k => { if (k in S) S[k] = src[k]; }); S.sheets.forEach(sh => { if (sh.layout.kind === 'grid') sh.cells = sh.cells.map(c => IMG[c] ? c : null); else sh.layout.items = sh.layout.items.filter(i => IMG[i.id]); }); }
+  else if (saved) { ['presets', 'hist', 'editions', 'lots', 'adj', 'cnt', 'units'].forEach(k => { if (saved[k]) S[k] = saved[k]; }); }
+  { const d = seed().arr; Object.keys(d).forEach(k => { if (S.arr[k] === undefined) S.arr[k] = d[k]; }); }
+  if (!S.hist) S.hist = seedHistory();
+  S.hist.forEach(r => { if (!r.thumb) r.thumb = r.kind === 'strip' ? stripThumb() : sheetThumb(r.sheet, 140); });
+  if (!S.hsel && S.hist[0]) S.hsel = S.hist[0].id;
+  const m = location.hash.slice(1); if (['print', 'arrange', 'test-strip', 'history'].includes(m)) S.mod = m;
+  if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ S: Object.assign({}, S, { hist: S.hist.map(r => Object.assign({}, r, { thumb: '' })) }) }));
+  renderAll();
+}
+if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start); else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
+}
+</script>
+</body>
+</html>

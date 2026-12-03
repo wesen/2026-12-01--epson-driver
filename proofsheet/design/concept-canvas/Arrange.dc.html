@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Auto-arrange a batch</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161616}*{box-sizing:border-box}
+a{color:#f0a43a}a:hover{color:#f6c27a}
+.lb{display:block;font-size:12px;color:#a6a6a6;margin:0 0 6px}
+.sel{width:100%;height:38px;padding:0 10px;background:#2a2a2a;color:#ececec;border:1px solid #3b3b3b;border-radius:8px;font:inherit;font-size:13px}
+.seg{display:flex;gap:3px;padding:3px;background:#181818;border:1px solid #333;border-radius:9px}
+.seg button{flex:1;min-height:32px;border:0;border-radius:6px;background:transparent;color:#b8b8b8;font:inherit;font-size:12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#3a3a3a;color:#fff}
+.tb{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid #383838;background:#242424;color:#e6e6e6;font:inherit;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:36px;padding:0;border:0;background:none;color:#dcdcdc;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.sw .k{position:relative;flex:none;width:36px;height:20px;border-radius:10px;background:#454545}
+.sw .k::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#d8d8d8}
+.sw[aria-checked=true] .k{background:#f0a43a}.sw[aria-checked=true] .k::after{left:18px;background:#1a1a1a}
+.opt{display:block;width:100%;padding:10px 12px;border-radius:10px;border:1px solid #363636;background:#232323;color:#ececec;font:inherit;font-size:13px;font-weight:500;text-align:left;cursor:pointer}
+.opt[aria-pressed=true]{border-color:#f0a43a;background:#2a251d}
+.opt small{display:block;margin-top:3px;font-size:12px;font-weight:400;line-height:1.4;color:#a8a8a8}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-direction:column;background:#161616;color:#e8e8e8;font-family:Inter,system-ui,sans-serif;font-size:13px;color-scheme:dark">
+<header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:10px 16px;background:#1d1d1d;border-bottom:1px solid #2a2a2a">
+<div style="display:flex;align-items:center;gap:10px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0a43a" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"></path><rect x="3" y="9" width="18" height="8" rx="2"></rect><path d="M7 14h10v7H7z"></path></svg>
+<span style="font-size:14px;font-weight:600">Print Layout</span><span style="color:#5c5c5c">/</span><span style="color:#bdbdbd">Spring portfolio</span><span style="color:#5c5c5c">/</span><span style="color:#bdbdbd">Auto-arrange</span>
+</div>
+<div style="flex:1"></div>
+<button class="tb" aria-label="Close auto-arrange"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</header>
+
+<div style="flex:1;display:flex;flex-wrap:wrap;align-items:stretch">
+<aside style="flex:1 1 360px;display:flex;flex-direction:column;background:#1a1a1a;border-right:1px solid #2a2a2a">
+<div style="flex:1;display:flex;flex-direction:column;gap:18px;padding:20px">
+<div><h1 style="margin:0;font-size:18px;font-weight:600">Arrange 12 images</h1><p style="margin:4px 0 0;color:#a6a6a6;font-size:13px">Pick sizes and paper. The app packs the sheets for you.</p></div>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px">
+<sc-for list="{{thumbs}}" as="t" hint-placeholder-count="12"><span style="display:block;aspect-ratio:1 / 1;overflow:hidden;border-radius:4px"><svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice" style="display:block;width:100%;height:100%" aria-hidden="true"><rect width="300" height="200" fill="{{t.p.sky}}"></rect><circle cx="{{t.p.sx}}" cy="56" r="20" fill="{{t.p.sun}}"></circle><path d="{{t.p.far}}" fill="{{t.p.c1}}"></path><path d="{{t.p.near}}" fill="{{t.p.c2}}"></path></svg></span></sc-for>
+</div>
+<div><span class="lb">Print sizes</span><div style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="3"><button class="opt" aria-pressed="{{m.on}}" onClick="{{m.pick}}">{{m.label}}<small>{{m.sub}}</small></button></sc-for>
+</div></div>
+<div><label class="lb" for="a-paper">Paper</label><select id="a-paper" class="sel"><option>13 × 19 in · Photo Rag 308 · rear feeder</option><option>8.5 × 11 in · Premium Luster · sheet feeder</option><option>13 in roll · Premium Luster</option></select></div>
+<div><span class="lb">Space between prints</span><div class="seg" role="group" aria-label="Space between prints"><button aria-pressed="true">0.25 in, tight</button><button aria-pressed="false">0.5 in, easy to cut</button></div></div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<button class="sw" role="switch" aria-checked="true">Rotate images to save paper<span class="k"></span></button>
+<button class="sw" role="switch" aria-checked="false">Keep portfolio order<span class="k"></span></button>
+<button class="sw" role="switch" aria-checked="true">Cut lines between prints<span class="k"></span></button>
+</div>
+</div>
+<div style="display:flex;gap:10px;padding:16px 20px;background:#1d1d1d;border-top:1px solid #2a2a2a">
+<button class="tb" style="min-height:48px;flex:1">Cancel</button>
+<button style="flex:2;min-height:48px;border:0;border-radius:10px;background:#f0a43a;color:#1a1a1a;font:inherit;font-size:15px;font-weight:600;cursor:pointer">Add {{nSheets}} sheets to queue</button>
+</div>
+</aside>
+
+<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:24px;padding:28px 32px;background:#131313">
+<div style="display:flex;flex-wrap:wrap;gap:12px">
+<div style="flex:1 1 160px;padding:14px 16px;border:1px solid #2a2a2a;border-radius:12px;background:#1a1a1a"><div style="color:#a6a6a6;font-size:12px">Sheets</div><div style="margin-top:4px;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums">{{nSheets}}</div></div>
+<div style="flex:1 1 160px;padding:14px 16px;border:1px solid #2a2a2a;border-radius:12px;background:#1a1a1a"><div style="color:#a6a6a6;font-size:12px">Paper used</div><div style="margin-top:4px;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums">{{total}}</div></div>
+<div style="flex:1 1 160px;padding:14px 16px;border:1px solid #2a2a2a;border-radius:12px;background:#1a1a1a"><div style="color:#a6a6a6;font-size:12px">One image per sheet would take</div><div style="margin-top:4px;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums">12 <span style="font-size:14px;font-weight:500;color:#a6a6a6">sheets · you save {{saved}}</span></div></div>
+</div>
+
+<div style="flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:center;gap:28px 24px">
+<sc-for list="{{sheets}}" as="s" hint-placeholder-count="3">
+<div style="width:{{s.w}};max-width:100%;display:flex;flex-direction:column;gap:10px">
+<div style="position:relative;aspect-ratio:13 / 19;background:#fbfbfa;box-shadow:0 14px 40px rgba(0,0,0,.55)">
+<sc-for list="{{s.rects}}" as="r" hint-placeholder-count="4">
+<div style="position:absolute;left:{{r.x}};top:{{r.y}};width:{{r.w}};height:{{r.h}};overflow:hidden">
+<svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice" style="display:block;width:100%;height:100%" aria-hidden="true"><rect width="300" height="200" fill="{{r.p.sky}}"></rect><circle cx="{{r.p.sx}}" cy="56" r="20" fill="{{r.p.sun}}"></circle><path d="{{r.p.far}}" fill="{{r.p.c1}}"></path><path d="{{r.p.near}}" fill="{{r.p.c2}}"></path></svg>
+<sc-if value="{{r.chips}}" hint-placeholder-val="{{ true }}"><span style="position:absolute;left:5px;bottom:5px;padding:2px 5px;border-radius:4px;background:rgba(20,20,20,.8);color:#f2f2f2;font-size:10px">{{r.lab}}</span></sc-if>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><span style="font-weight:600">{{s.label}}</span><span style="color:#a6a6a6">{{s.meta}}</span></div>
+</div>
+</sc-for>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:14px 16px;border:1px solid #4a3a22;border-radius:12px;background:#211c15">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f0a43a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"></path></svg>
+<span style="flex:1 1 300px;color:#ead9bf">{{tip}}</span>
+<button class="tb" style="border-color:#6b4d22;color:#f6c27a">{{tipBtn}}</button>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mode: 'mixed' };
+  }
+  renderVals() {
+    const st = this.state, set = (o) => this.setState(o);
+    const R1 = 'M0 125 L45 92 L90 118 L150 64 L205 104 L250 84 L300 108 V200 H0Z', R2 = 'M0 162 L70 128 L130 152 L200 118 L260 146 L300 132 V200 H0Z';
+    const D1 = 'M0 135 Q80 92 160 126 T300 112 V200 H0Z', D2 = 'M0 168 Q90 138 170 162 T300 150 V200 H0Z';
+    const P = [
+      { sky: '#e8a36b', sun: '#f7dcab', sx: 210, c1: '#8c5a6e', c2: '#3a2f45', far: R1, near: R2 },
+      { sky: '#9fb8c9', sun: '#eef2f3', sx: 80, c1: '#5d7f95', c2: '#23384a', far: D1, near: D2 },
+      { sky: '#f1c98f', sun: '#fff2d6', sx: 150, c1: '#d08a4f', c2: '#8f4b2a', far: D1, near: D2 },
+      { sky: '#c9d3c4', sun: '#f1f3ee', sx: 230, c1: '#7f9479', c2: '#2e4232', far: R1, near: R2 },
+      { sky: '#2b3550', sun: '#e8e4d0', sx: 70, c1: '#45506e', c2: '#151a26', far: R1, near: D2 },
+      { sky: '#cfdde6', sun: '#ffffff', sx: 180, c1: '#9aa86a', c2: '#5b6b33', far: D1, near: R2 }
+    ];
+    const M = [[0.5, 0.5, 8, 10, '8×10'], [8.75, 0.5, 3.5, 5, '3.5×5'], [8.75, 5.75, 3.5, 5, '3.5×5'], [0.5, 10.75, 5, 7, '5×7'], [5.75, 10.75, 5, 7, '5×7']];
+    const F = [[1.25, 2.4, 5, 7, '5×7'], [6.75, 2.4, 5, 7, '5×7'], [1.25, 9.65, 5, 7, '5×7'], [6.75, 9.65, 5, 7, '5×7']];
+    const E = [[1.5, 1.25, 10, 8, '8×10'], [1.5, 9.75, 10, 8, '8×10']];
+    const A = {
+      mixed: { sheets: [M, M, [[0.75, 0.5, 11, 14, '11×14'], [0.75, 14.75, 5, 3.5, '3.5×5']]], used: ['75%', '75%', '69%'], total: '73%', w: '290px', chips: true, tip: 'Sheet 3 has room for two more 3.5×5 prints. Add images from "Not placed yet" to fill it?', tipBtn: 'Fill the gap' },
+      s57: { sheets: [F, F, F], used: ['57%', '57%', '57%'], total: '57%', w: '290px', chips: true, tip: '5×7 prints fit two to a sheet on 8.5×11 Premium Luster, using 75% of the paper.', tipBtn: 'Try 8.5 × 11' },
+      s810: { sheets: [E, E, E, E, E, E], used: ['65%', '65%', '65%', '65%', '65%', '65%'], total: '65%', w: '150px', chips: false, tip: '8×10 prints fit one to a sheet on 8.5×11 paper, using 86% of it.', tipBtn: 'Try 8.5 × 11' }
+    };
+    const a = A[st.mode];
+    let n = 0;
+    const pct = (v, d) => (v / d * 100).toFixed(2) + '%';
+    const sheets = a.sheets.map((sh, i) => ({
+      w: a.w, label: 'Sheet ' + (i + 1), meta: sh.length + ' prints · ' + a.used[i] + ' used',
+      rects: sh.map((r) => ({ x: pct(r[0], 13), y: pct(r[1], 19), w: pct(r[2], 13), h: pct(r[3], 19), lab: r[4], p: P[(n++) % 6], chips: a.chips }))
+    }));
+    const modes = [
+      ['mixed', 'Keep each image’s size', 'Sizes you set per image: 11×14, 8×10, 5×7, 3.5×5'],
+      ['s57', 'All 5 × 7', 'One size for the whole batch'],
+      ['s810', 'All 8 × 10', 'One size for the whole batch']
+    ].map((m) => ({ label: m[1], sub: m[2], on: String(st.mode === m[0]), pick: () => set({ mode: m[0] }) }));
+    return {
+      thumbs: Array.from({ length: 12 }, (_, i) => ({ p: P[i % 6] })),
+      modes, sheets,
+      nSheets: a.sheets.length, total: a.total, saved: 12 - a.sheets.length,
+      tip: a.tip, tipBtn: a.tipBtn
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test strip</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161616}*{box-sizing:border-box}
+a{color:#f0a43a}a:hover{color:#f6c27a}
+.lb{display:block;font-size:12px;color:#a6a6a6;margin:0 0 6px}
+.sel{width:100%;height:38px;padding:0 10px;background:#2a2a2a;color:#ececec;border:1px solid #3b3b3b;border-radius:8px;font:inherit;font-size:13px}
+.seg{display:flex;gap:3px;padding:3px;background:#181818;border:1px solid #333;border-radius:9px}
+.seg button{flex:1;min-height:32px;border:0;border-radius:6px;background:transparent;color:#b8b8b8;font:inherit;font-size:12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#3a3a3a;color:#fff}
+.tb{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid #383838;background:#242424;color:#e6e6e6;font:inherit;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.ch{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid #383838;background:#222;color:#cfcfcf;font:inherit;font-size:12px;cursor:pointer}
+.ch[aria-pressed=true]{border-color:#f0a43a;background:#2a251d;color:#fff}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:36px;padding:0;border:0;background:none;color:#dcdcdc;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.sw .k{position:relative;flex:none;width:36px;height:20px;border-radius:10px;background:#454545}
+.sw .k::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#d8d8d8}
+.sw[aria-checked=true] .k{background:#f0a43a}.sw[aria-checked=true] .k::after{left:18px;background:#1a1a1a}
+.pk{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #333;background:#222;color:#e6e6e6;font:inherit;font-size:13px;cursor:pointer}
+.pk[aria-pressed=true]{border-color:#f0a43a;background:#2a251d}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-direction:column;background:#161616;color:#e8e8e8;font-family:Inter,system-ui,sans-serif;font-size:13px;color-scheme:dark">
+<header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:10px 16px;background:#1d1d1d;border-bottom:1px solid #2a2a2a">
+<div style="display:flex;align-items:center;gap:10px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0a43a" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"></path><rect x="3" y="9" width="18" height="8" rx="2"></rect><path d="M7 14h10v7H7z"></path></svg>
+<span style="font-size:14px;font-weight:600">Print Layout</span><span style="color:#5c5c5c">/</span><span style="color:#bdbdbd">Spring portfolio</span><span style="color:#5c5c5c">/</span><span style="color:#bdbdbd">Test strip</span>
+</div>
+<div style="flex:1"></div>
+<a href="Main.dc.html" class="tb" style="text-decoration:none">Back to print</a>
+</header>
+
+<div style="flex:1;display:flex;flex-wrap:wrap;align-items:stretch">
+<aside style="flex:1 1 340px;display:flex;flex-direction:column;background:#1a1a1a;border-right:1px solid #2a2a2a">
+<div style="flex:1;display:flex;flex-direction:column;gap:16px;padding:20px">
+<div><h1 style="margin:0;font-size:18px;font-weight:600">Test strip</h1><p style="margin:4px 0 0;color:#a6a6a6">Dusk ridge · from sheet 2 · same paper and settings as the final print</p></div>
+<div><span class="lb">What to test</span><div class="seg" role="group" aria-label="What to test"><button aria-pressed="{{detailOn}}" onClick="{{setDetail}}">A detail</button><button aria-pressed="{{wholeOn}}" onClick="{{setWhole}}">Whole image</button></div></div>
+<div>
+<div style="position:relative;aspect-ratio:3 / 2;overflow:hidden;border-radius:6px">
+<svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice" style="display:block;width:100%;height:100%" aria-hidden="true"><rect width="300" height="200" fill="#e8a36b"></rect><rect y="70" width="300" height="60" fill="#ef8f5a" opacity="0.7"></rect><circle cx="208" cy="62" r="22" fill="#f7dcab"></circle><path d="M0 125 L45 92 L90 118 L150 64 L205 104 L250 84 L300 108 V200 H0Z" fill="#8c5a6e"></path><path d="M0 150 L60 122 L120 142 L185 110 L250 138 L300 124 V200 H0Z" fill="#5a3f58"></path><path d="M0 172 Q90 150 170 168 T300 160 V200 H0Z" fill="#2a2233"></path></svg>
+<sc-if value="{{detail}}" hint-placeholder-val="{{ true }}"><div style="position:absolute;left:53.33%;top:15%;width:36.67%;height:41.25%;border:2px solid #f0a43a;box-shadow:0 0 0 999px rgba(0,0,0,.45);cursor:move"><span style="position:absolute;left:-2px;top:-24px;padding:2px 6px;border-radius:4px;background:#f0a43a;color:#1a1a1a;font-size:11px;font-weight:600;white-space:nowrap">2.7 × 2 in at print size</span></div></sc-if>
+</div>
+<p style="margin:6px 0 0;color:#a6a6a6;font-size:12px">{{sourceHint}}</p>
+</div>
+<div><span class="lb">Vary</span><div style="display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{varies}}" as="v" hint-placeholder-count="5"><button class="ch" aria-pressed="{{v.on}}" onClick="{{v.pick}}">{{v.label}}</button></sc-for>
+</div></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div><span class="lb">{{stepsLabel}}</span><div class="seg" role="group" aria-label="Number of patches"><sc-for list="{{stepOpts}}" as="o" hint-placeholder-count="3"><button aria-pressed="{{o.on}}" onClick="{{o.pick}}">{{o.label}}</button></sc-for></div></div>
+<div><span class="lb">Step size</span><div class="seg" role="group" aria-label="Step size"><sc-for list="{{sizeOpts}}" as="o" hint-placeholder-count="3"><button aria-pressed="{{o.on}}" onClick="{{o.pick}}">{{o.label}}</button></sc-for></div></div>
+</div>
+<div><label class="lb" for="t-paper">Paper</label><select id="t-paper" class="sel"><option>Photo Rag 308 · 8.5 × 11 offcut</option><option>Photo Rag 308 · 13 × 19 (same as final)</option></select><p style="margin:6px 0 0;color:#a6a6a6;font-size:12px">Uses preset Fine art 13×19, version 3.</p></div>
+<button class="sw" role="switch" aria-checked="true">Print the recipe in the margin<span class="k"></span></button>
+</div>
+<div style="display:flex;gap:10px;padding:16px 20px;background:#1d1d1d;border-top:1px solid #2a2a2a">
+<a href="Main.dc.html" class="tb" style="flex:1;min-height:48px;text-decoration:none">Cancel</a>
+<button style="flex:2;min-height:48px;border:0;border-radius:10px;background:#f0a43a;color:#1a1a1a;font:inherit;font-size:15px;font-weight:600;cursor:pointer">Print test strip</button>
+</div>
+</aside>
+
+<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;background:#131313">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 20px;background:#181818;border-bottom:1px solid #2a2a2a">
+<span style="font-weight:600">Preview</span><span style="color:#a6a6a6">{{previewMeta}}</span>
+</div>
+<div style="flex:1;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:24px;padding:28px 24px">
+<div style="flex:1 1 560px;max-width:720px;aspect-ratio:11 / 8.5;padding:4% 5%;display:flex;flex-direction:column;gap:14px;background:#fbfbfa;box-shadow:0 18px 50px rgba(0,0,0,.55)">
+<div style="font-size:10px;line-height:1.4;color:#5f5f5f">{{recipe}}</div>
+<div style="flex:1;display:flex;align-items:center;justify-content:center">
+<div style="width:{{gridW}};display:grid;grid-template-columns:{{cols}};gap:16px">
+<sc-for list="{{patches}}" as="p" hint-placeholder-count="5">
+<div style="display:flex;flex-direction:column;gap:4px">
+<div style="aspect-ratio:{{ar}};overflow:hidden;outline:{{p.ol}};outline-offset:3px">
+<svg viewBox="{{vb}}" preserveAspectRatio="xMidYMid slice" style="display:block;width:100%;height:100%;filter:{{p.f}}" aria-hidden="true"><rect width="300" height="200" fill="#e8a36b"></rect><rect y="70" width="300" height="60" fill="#ef8f5a" opacity="0.7"></rect><circle cx="208" cy="62" r="22" fill="#f7dcab"></circle><path d="M0 125 L45 92 L90 118 L150 64 L205 104 L250 84 L300 108 V200 H0Z" fill="#8c5a6e"></path><path d="M0 150 L60 122 L120 142 L185 110 L250 138 L300 124 V200 H0Z" fill="#5a3f58"></path><path d="M0 172 Q90 150 170 168 T300 160 V200 H0Z" fill="#2a2233"></path></svg>
+</div>
+<span style="font-size:11px;color:#333333;text-align:center;font-variant-numeric:tabular-nums">{{p.lab}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<section style="flex:1 1 260px;max-width:320px;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #2a2a2a;border-radius:12px;background:#1a1a1a">
+<h2 style="margin:0;font-size:14px;font-weight:600">Pick the winner</h2>
+<p style="margin:0;color:#a6a6a6;font-size:12px;line-height:1.5">Let the strip dry about 15 minutes, look at it where the print will hang, then choose the patch that looks right.</p>
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{patches}}" as="p" hint-placeholder-count="5"><button class="pk" aria-pressed="{{p.on}}" onClick="{{p.pick}}"><span>{{p.lab}}</span><span style="color:#a6a6a6;font-size:12px">Patch {{p.num}}</span></button></sc-for>
+</div>
+<button style="min-height:44px;border:0;border-radius:10px;background:{{applyBg}};color:{{applyFg}};font:inherit;font-size:14px;font-weight:600;cursor:pointer">{{applyLabel}}</button>
+<p style="margin:0;color:#a6a6a6;font-size:12px;line-height:1.5">The strip and your pick are saved to print history, linked to the final print.</p>
+</section>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mode: 'detail', vary: 'b', steps: 5, size: 'm', pick: -1 };
+  }
+  renderVals() {
+    const st = this.state, set = (o) => this.setState(Object.assign({ pick: -1 }, o));
+    const stepV = { s: 2, m: 5, l: 10 }[st.size];
+    const fmt = (v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0');
+    const F = {
+      b: (v) => 'brightness(' + (1 + v * 0.012).toFixed(3) + ')',
+      c: (v) => 'contrast(' + (1 + v * 0.015).toFixed(3) + ')',
+      w: (v) => (v >= 0 ? 'sepia(' + (v * 0.018).toFixed(3) + ')' : 'hue-rotate(' + v * 1.5 + 'deg) saturate(' + (1 + v * 0.01).toFixed(3) + ')'),
+      s: (v) => 'saturate(' + (1 + v * 0.03).toFixed(3) + ')'
+    };
+    const NAME = { b: 'Brightness', c: 'Contrast', w: 'Warm', s: 'Saturation', bc: 'Brightness × contrast' };
+    const SHORT = { b: 'B', c: 'C', w: 'Warm', s: 'Sat' };
+    const vars = [];
+    if (st.vary === 'bc') {
+      [-1, 0, 1].forEach((bi) => [-1, 0, 1].forEach((ci) => {
+        const b = bi * stepV, c = ci * stepV;
+        vars.push({ f: b === 0 && c === 0 ? 'none' : F.b(b) + ' ' + F.c(c), lab: b === 0 && c === 0 ? 'Current' : 'B ' + fmt(b) + ' · C ' + fmt(c) });
+      }));
+    } else {
+      const h = (st.steps - 1) / 2;
+      for (let i = 0; i < st.steps; i++) {
+        const v = (i - h) * stepV;
+        vars.push({ f: v === 0 ? 'none' : F[st.vary](v), lab: v === 0 ? 'Current' : st.vary === 'w' && v < 0 ? 'Cool ' + Math.abs(v) : SHORT[st.vary] + ' ' + fmt(v) });
+      }
+    }
+    const n = vars.length, detail = st.mode === 'detail';
+    const patches = vars.map((v, i) => ({ f: v.f, lab: v.lab, num: i + 1, ol: i === st.pick ? '3px solid #f0a43a' : 'none', on: String(i === st.pick), pick: () => this.setState({ pick: i }) }));
+    const picked = st.pick >= 0 ? vars[st.pick] : null;
+    return {
+      detail, detailOn: String(detail), wholeOn: String(!detail),
+      setDetail: () => set({ mode: 'detail' }), setWhole: () => set({ mode: 'whole' }),
+      sourceHint: detail ? 'Drag the box over the part that matters most: skin, a sky gradient, deep shadows.' : 'Each patch shows the whole image, scaled down.',
+      varies: ['b', 'c', 'w', 's', 'bc'].map((k) => ({ label: k === 'w' ? 'Warm / cool' : NAME[k], on: String(st.vary === k), pick: () => set({ vary: k }) })),
+      stepsLabel: st.vary === 'bc' ? 'Patches (3 × 3 grid)' : 'Patches',
+      stepOpts: [5, 7, 9].map((x) => ({ label: String(x), on: String(st.vary === 'bc' ? x === 9 : st.steps === x), pick: () => set({ steps: x }) })),
+      sizeOpts: [['s', '±2'], ['m', '±5'], ['l', '±10']].map((x) => ({ label: x[1], on: String(st.size === x[0]), pick: () => set({ size: x[0] }) })),
+      previewMeta: n + ' patches · 8.5 × 11 Photo Rag offcut · about 4 min',
+      recipe: 'TEST STRIP PL-0413 · Dusk ridge, ' + (detail ? 'detail' : 'whole image') + ' · ' + NAME[st.vary] + ', steps of ' + stepV + ' · Photo Rag 308, lot 7B1124 · Fine art 13×19 v3 · SC-P900 Photo Rag 308 MK, Relative · 2 Dec 2026',
+      vb: detail ? '160 30 110 82.5' : '0 0 300 200', ar: detail ? '4 / 3' : '3 / 2',
+      cols: 'repeat(' + (n === 9 ? 3 : n === 7 ? 4 : 5) + ', minmax(0, 1fr))', gridW: n === 9 ? '70%' : '100%',
+      patches,
+      applyLabel: picked ? 'Apply ' + picked.lab + ' to sheet 2' : 'Pick a patch to apply',
+      applyBg: picked ? '#f0a43a' : '#2a2a2a', applyFg: picked ? '#1a1a1a' : '#9a9a9a'
+    };
+  }
+}
+</script>
+</body>
+</html>
