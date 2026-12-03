@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Presets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#161616}*{box-sizing:border-box}
+a{color:#f0a43a}a:hover{color:#f6c27a}
+.lb{display:block;font-size:12px;color:#a6a6a6;margin:0 0 6px}
+.sel{width:100%;height:38px;padding:0 10px;background:#2a2a2a;color:#ececec;border:1px solid #3b3b3b;border-radius:8px;font:inherit;font-size:13px}
+.tb{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid #383838;background:#242424;color:#e6e6e6;font:inherit;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:36px;padding:0;border:0;background:none;color:#dcdcdc;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.sw .k{position:relative;flex:none;width:36px;height:20px;border-radius:10px;background:#454545}
+.sw .k::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#d8d8d8}
+.sw[aria-checked=true] .k{background:#f0a43a}.sw[aria-checked=true] .k::after{left:18px;background:#1a1a1a}
+</style>
+</helmet>
+<div style="min-height:900px;display:flex;flex-direction:column;background:#161616;color:#e8e8e8;font-family:Inter,system-ui,sans-serif;font-size:13px;color-scheme:dark">
+<header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:10px 16px;background:#1d1d1d;border-bottom:1px solid #2a2a2a">
+<div style="display:flex;align-items:center;gap:10px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f0a43a" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"></path><rect x="3" y="9" width="18" height="8" rx="2"></rect><path d="M7 14h10v7H7z"></path></svg>
+<span style="font-size:14px;font-weight:600">Print Layout</span><span style="color:#5c5c5c">/</span><span style="color:#bdbdbd">Presets</span>
+</div>
+<div style="flex:1"></div>
+<a href="Main.dc.html" class="tb" style="text-decoration:none">Back to print</a>
+</header>
+
+<div style="flex:1;display:flex;flex-wrap:wrap;align-items:stretch">
+<aside style="flex:1 1 340px;display:flex;flex-direction:column;gap:14px;padding:20px;background:#1a1a1a;border-right:1px solid #2a2a2a">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><h1 style="margin:0;font-size:18px;font-weight:600">Presets</h1><span style="color:#a6a6a6;font-size:12px">4 saved</span></div>
+<div style="display:flex;gap:8px"><button class="tb" style="flex:2">+ New from current settings</button><button class="tb" style="flex:1">Import</button></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="4">
+<button onClick="{{p.pick}}" aria-current="{{p.cur}}" style="display:block;width:100%;padding:12px;border-radius:10px;border:1px solid {{p.bd}};background:{{p.bg}};color:inherit;font:inherit;text-align:left;cursor:pointer">
+<span style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:14px;font-weight:600">{{p.name}}</span><span style="color:#a6a6a6;font-size:12px">v{{p.ver}}</span></span>
+<span style="display:block;margin-top:4px;color:#bdbdbd;font-size:12px;line-height:1.45">{{p.sum}}</span>
+<span style="display:block;margin-top:6px;color:#8f8f8f;font-size:11px">{{p.uses}}</span>
+</button>
+</sc-for>
+</div>
+<p style="margin:auto 0 0;color:#a6a6a6;font-size:12px;line-height:1.5">A preset only changes the groups it includes. Everything else on the sheet stays as it is.</p>
+</aside>
+
+<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;background:#141414">
+<div style="flex:1;display:flex;flex-wrap:wrap;gap:24px;padding:24px 28px;align-content:flex-start">
+<div style="flex:2 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px">
+<div style="flex:1 1 280px"><label class="lb" for="p-name">Preset name</label><input id="p-name" class="sel" style="height:42px;font-size:15px;font-weight:600" value="{{name}}"></div>
+<span style="color:#a6a6a6;font-size:12px;padding-bottom:12px">{{meta}}</span>
+</div>
+<div>
+<span class="lb">What this preset sets</span>
+<div style="border:1px solid #2a2a2a;border-radius:12px;background:#1a1a1a">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="6">
+<div style="display:flex;align-items:flex-start;gap:14px;padding:12px 16px;border-bottom:1px solid #242424">
+<div style="flex:1;min-width:0"><div style="font-weight:600;color:{{g.tc}}">{{g.title}}</div><div style="margin-top:3px;color:#a6a6a6;font-size:12px;line-height:1.45">{{g.val}}</div></div>
+<button class="sw" role="switch" aria-checked="{{g.on}}" aria-label="Include {{g.title}}" onClick="{{g.toggle}}" style="width:auto;min-height:24px"><span class="k"></span></button>
+</div>
+</sc-for>
+</div>
+</div>
+<button class="sw" role="switch" aria-checked="{{autoOn}}" onClick="{{toggleAuto}}">{{autoLabel}}<span class="k"></span></button>
+</div>
+
+<div style="flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<section style="padding:16px;border:1px solid #2a2a2a;border-radius:12px;background:#1a1a1a">
+<h2 style="margin:0 0 10px;font-size:14px;font-weight:600">Version history</h2>
+<sc-for list="{{versions}}" as="v" hint-placeholder-count="3">
+<div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid #242424">
+<span style="flex:none;width:30px;color:#f6c27a;font-weight:600">v{{v.n}}</span>
+<div style="flex:1;min-width:0"><div>{{v.what}}</div><div style="margin-top:2px;color:#8f8f8f;font-size:12px">{{v.when}}</div></div>
+</div>
+</sc-for>
+<p style="margin:10px 0 0;color:#a6a6a6;font-size:12px;line-height:1.5">Every print in history points to the exact version it used, so reprints match even after you edit the preset.</p>
+</section>
+<section style="padding:16px;border:1px solid #2a2a2a;border-radius:12px;background:#1a1a1a">
+<h2 style="margin:0 0 6px;font-size:14px;font-weight:600">Recent prints with this preset</h2>
+<p style="margin:0 0 10px;color:#a6a6a6;font-size:12px">{{recent}}</p>
+<a href="History.dc.html" class="tb" style="text-decoration:none">Open in print history</a>
+</section>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;padding:16px 28px;background:#1d1d1d;border-top:1px solid #2a2a2a">
+<button class="tb" style="min-height:44px">Export preset file</button>
+<button class="tb" style="min-height:44px">Duplicate</button>
+<button style="min-height:44px;padding:0 22px;border:0;border-radius:10px;background:#f0a43a;color:#1a1a1a;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Save as v{{nextVer}}</button>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 0, off: {}, auto: { 0: true, 1: true, 2: false, 3: false } };
+  }
+  renderVals() {
+    const st = this.state, set = (o) => this.setState(o);
+    const TITLES = ['Printer & paper', 'Paper handling', 'Color', 'Layout', 'Output sharpening', 'Captions & marks'];
+    const P = [
+      { name: 'Fine art · 13×19 Photo Rag', ver: 3, sum: 'Photo Rag 308 · rear feeder · paper profile, Relative · 2-up', uses: 'Used for 34 prints · today', paper: 'Photo Rag 308',
+        vals: ['SureColor P900 · Hahnemühle Photo Rag 308 · 13 × 19 in · rear fine art feeder · Max quality', 'Platen gap wide · 2 s drying per pass · thickness 0.48 mm', 'SC-P900 Photo Rag 308 MK · Relative · shadow detail on', '2-up · fit · 1 in margins · 0.5 in gap · crop marks', 'Matte paper · standard', null],
+        versions: [['3', 'Profile updated to the paper maker’s 2026 release', '14 Nov 2026'], ['2', 'Drying time 0 → 2 s per pass after scuffing', '2 Oct 2026'], ['1', 'Created from sheet settings', '12 Aug 2026']],
+        recent: 'PL-0412 Dusk ridge, edition 4/25 · PL-0411 rejected (head strike) · PL-0408 Dune line, edition 12/25' },
+      { name: 'Proofs · 8.5×11 Luster', ver: 5, sum: 'Premium Luster · sheet feeder · driver color · contact sheets', uses: 'Used for 112 prints · 1 Dec', paper: 'Premium Luster',
+        vals: ['SureColor P900 · Epson Premium Luster · 8.5 × 11 in · sheet feeder · High quality', 'Standard', 'Epson driver, automatic color', 'Contact sheet · 3 columns · 0.25 in gap', 'Glossy paper · low', 'File name and date under each image'],
+        versions: [['5', 'Captions now include the date', '1 Nov 2026'], ['4', 'Quality Max → High for speed', '3 Sep 2026'], ['3', 'Gap 0.5 → 0.25 in', '20 Jul 2026']],
+        recent: 'PL-0409 Blue hour coast, 4-up · PL-0407 Spring portfolio contact sheet' },
+      { name: 'Canvas · 17 in roll', ver: 1, sum: 'Exhibition Canvas Satin · roll · Perceptual · gallery wrap', uses: 'Used for 6 prints · 14 Nov', paper: 'Exhibition Canvas Satin',
+        vals: ['SureColor P900 · Epson Exhibition Canvas Satin · 17 in roll · High quality', 'Platen gap wider · 5 s drying per pass', 'SC-P900 Canvas Satin · Perceptual · shadow detail on', 'Gallery wrap · 1.5 in mirrored edges', 'Canvas · high', null],
+        versions: [['1', 'Created from sheet settings', '14 Nov 2026']],
+        recent: 'PL-0405 Night lake, panorama 17 × 5.67 in' },
+      { name: 'Test strips · offcuts', ver: 2, sum: 'Same paper as the tested sheet · values under patches', uses: 'Used for 21 strips · today', paper: 'any paper',
+        vals: ['Same paper as the sheet being tested · 8.5 × 11 offcut · rear feeder', 'Same as the sheet being tested', null, 'Strip · values under each patch · recipe in the margin', null, 'Strip ID and date in the margin'],
+        versions: [['2', 'Recipe line added to the margin', '30 Oct 2026'], ['1', 'Created', '18 Aug 2026']],
+        recent: 'PL-0410 Dusk ridge detail, brightness ±5 (picked +5)' }
+    ];
+    const cur = P[st.sel];
+    const groups = TITLES.map((t, gi) => {
+      const key = st.sel + ':' + gi, has = cur.vals[gi] !== null, on = has && !st.off[key];
+      return {
+        title: t, on: String(on), tc: on ? '#ececec' : '#8f8f8f',
+        val: on ? cur.vals[gi] : 'Not included. This setting stays as it is on the sheet.',
+        toggle: () => { const off = Object.assign({}, st.off); if (has) { off[key] = !off[key]; } set({ off }); }
+      };
+    });
+    const auto = !!st.auto[st.sel];
+    return {
+      presets: P.map((p, i) => ({ name: p.name, ver: p.ver, sum: p.sum, uses: p.uses, cur: String(i === st.sel), bd: i === st.sel ? '#f0a43a' : '#2c2c2c', bg: i === st.sel ? '#2a251d' : '#202020', pick: () => set({ sel: i }) })),
+      name: cur.name, meta: 'Version ' + cur.ver + ' · ' + cur.uses,
+      groups,
+      autoOn: String(auto), toggleAuto: () => { const a = Object.assign({}, st.auto); a[st.sel] = !a[st.sel]; set({ auto: a }); },
+      autoLabel: 'Apply automatically whenever ' + cur.paper + ' is chosen',
+      versions: cur.versions.map((v) => ({ n: v[0], what: v[1], when: v[2] })),
+      recent: cur.recent, nextVer: cur.ver + 1
+    };
+  }
+}
+</script>
+</body>
+</html>

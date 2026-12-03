@@ -15,6 +15,18 @@ topics:
       description: Epson ESC/P-R and ESC/P-R2 printer-language protocol research
     - slug: protocol
       description: Binary printer protocol framing, mapping, and capture analysis
+    - slug: electron
+      description: Electron desktop apps
+    - slug: color-management
+      description: ICC profiles, soft proofing and print color
+    - slug: redux
+      description: Redux state management
+    - slug: typescript
+      description: TypeScript code
+    - slug: go
+      description: Go programs
+    - slug: packaging
+      description: Installable packages
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

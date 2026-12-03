@@ -1,0 +1,107 @@
+# Proofsheet's packages for macOS (Apple chip) and Linux (Intel or AMD chip).
+#   Pull request, or a change on main: test and build. The packages stay with the run for 30 days.
+#   Tag vX.Y.Z: the same, then publish them as release X.Y.Z. The tag sets the version.
+name: Proofsheet
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: { contents: read }
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-arm64, os: macos-latest }
+          - { name: linux-x64, os: ubuntu-latest }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { working-directory: proofsheet, shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: '1.26.x', cache: false }
+      - run: npm ci
+      - name: Take the version from the tag
+        if: github.ref_type == 'tag'
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Make the Mac package
+        if: runner.os == 'macOS'
+        # Only a version tag gets the certificate and the key for Apple. Without them, the app has no name and macOS warns
+        env:
+          CSC_FOR_PULL_REQUEST: 'true' # or the app is not signed at all. There is no secret here to protect
+          CERTIFICATE: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.MAC_CERTIFICATE || '' }}
+          CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          KEY: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_API_KEY || '' }}
+          KEY_ID: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_API_KEY_ID || '' }}
+          ISSUER: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_API_ISSUER || '' }}
+        run: |
+          if [ -n "$CERTIFICATE" ]; then
+            export CSC_LINK="$CERTIFICATE" CSC_KEY_PASSWORD="$CERTIFICATE_PASSWORD"
+            export APPLE_API_KEY="$RUNNER_TEMP/apple.p8" APPLE_API_KEY_ID="$KEY_ID" APPLE_API_ISSUER="$ISSUER"
+            (umask 077; printf '%s\n' "$KEY" > "$APPLE_API_KEY"); trap 'rm -f "$APPLE_API_KEY"' EXIT
+          fi
+          scripts/make-dmg.sh arm64
+      - name: Make the Linux package
+        if: runner.os == 'Linux'
+        run: scripts/make-linux.sh x64
+
+      - name: Try the Mac package
+        if: runner.os == 'macOS'
+        run: PROOFSHEET_APP="$PWD/release/mac-arm64/Proofsheet.app/Contents/MacOS/Proofsheet" npx playwright test tests/e2e/packaged.spec.ts
+      - name: Try the Linux package
+        if: runner.os == 'Linux'
+        run: |
+          command -v xvfb-run || { sudo apt-get update -q && sudo apt-get install -qy xvfb; }
+          app=$(echo "$PWD"/release/Proofsheet-*-linux-x64/proofsheet)
+          PROOFSHEET_APP="$app" xvfb-run -a npx playwright test tests/e2e/packaged.spec.ts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proofsheet-${{ matrix.name }}
+          path: |
+            proofsheet/release/*.dmg
+            proofsheet/release/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: proofsheet-*, path: files, merge-multiple: true }
+      - name: Publish the release
+        working-directory: files
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          # Names without the version, because the README links to releases/latest/download/<name>
+          mv "Proofsheet-$version-mac-arm64.dmg" Proofsheet-mac-arm64.dmg
+          mv "Proofsheet-$version-linux-x64.tar.gz" Proofsheet-linux-x64.tar.gz
+          sha256sum Proofsheet-* > SHA256SUMS.txt
+          cat > ../notes.md <<'NOTES'
+          | Computer | File |
+          |---|---|
+          | Mac with Apple chip | the `.dmg`. Follow "Read me first" in it |
+          | Linux, Intel or AMD chip | the `.tar.gz`. Unpack it and start `proofsheet` |
+          NOTES
+          gh release create "$GITHUB_REF_NAME" Proofsheet-* SHA256SUMS.txt --verify-tag --title "Proofsheet $version" --notes-file ../notes.md

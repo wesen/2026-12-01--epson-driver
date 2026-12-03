@@ -13232,3 +13232,115 @@ None.
 ### Technical details
 
 Local files: `artifacts/prints/clean-1`, `clean-2`, `nozzle-2` to `nozzle-5`.
+
+## Step 191: Backfill for Steps 150 to 175, and for the binq diary
+
+Steps 151 and 153 to 175 name no commit, and many have no opening text. Step 188 already did this for
+176 to 186. This entry adds the rest, from `git log` and the conversation. Old entries are unchanged.
+
+### Prompt Context
+
+**User prompts (verbatim):** "don't forget to keep a diary (see diary skill, add that to the AGENTS.md
+it's mandatory, backfill if necessary)", then "diary skill format is mandatory"
+
+**Assistant interpretation:** Check this diary too, and fill the gaps of this conversation's steps.
+
+**Inferred user intent:** A complete and uniform record.
+
+**Commit (code):** 297c721 — "Make the diary skill's format mandatory, and check it"
+
+### What I did
+
+| Step | What | Code commit | Entry added in |
+|---|---|---|---|
+| 150 | Fix the native raster resolution and print a full Letter page | ead2ec3 | 9ec5e8c |
+| 151 | Print contrast +25 and review the Advanced B&W commands | none | 9ec5e8c |
+| 152 | Contrast confirmed on paper, full Advanced B&W file built | e64a09d | faafb60 |
+| 153 | Specify binq, a JavaScript API for binary analysis | none (a specification) | faafb60 |
+| 154 | Write the binq guide and implementation design | 529b0d9 | 68d01a6 |
+| 155 | Build the base and check it against an emulator | c790edf | 68d01a6 |
+| 156 | Add the JavaScript API and replace the predictions | 0fbe0a0 | 68d01a6 |
+| 157 | Port script 11 and show it | c5003c4 | 68d01a6 |
+| 158 | Port the scripts to JavaScript and test the ports | 5080352, d796e5b, a8b37cb | a8b37cb |
+| 159 | Write a README for binq and publish it | 31f24f5 | 31f24f5 |
+| 160 | Correct the spec, and find wrong answers while doing it | e0a5a97 | e0a5a97 |
+| 161 | First Advanced B&W page: accepted, but 0 pages reported | none (a print) | 4e65992 |
+| 162 | Four of the five commands work on glossy 4x6 | none (a print) | 5239147 |
+| 163 | The Advanced B&W page prints on glossy 4x6 | none (a print) | 2f75be1 |
+| 164 | Print Advanced B&W with brightness +25 | none (a print) | 742498a |
+| 165 | Brightness confirmed on paper, contrast page printed | none (a print) | c42f641 |
+| 166 | Contrast confirmed in both directions, and a chart for the densitometer | none (a print) | a23c8ec |
+| 167 | Print our gray chart, and find why Print Layout lacks the printer | none (a print) | f08f305 |
+| 168 | Put Epson's driver back on the printer entry | none (a computer setting) | 90ee8db |
+| 169 | Our neutral Advanced B&W matches Epson's print within 0.03 | none (measurements) | d8ad163 |
+| 170 | Slider test sheets, and how tint and Highlight Point Shift are sent | 136d9e1 | 136d9e1 |
+| 171 | Slider sheets 1-6 look basically identical to Epson's | none (looking at prints) | cb0c494 |
+| 172 | Tint and Highlight Point Shift match Epson by eye | none (looking at prints) | 0db3ab0 |
+| 173 | One command to print a photo | 8697c65 | 8697c65 |
+| 174 | Highlight Point Shift "On", papers for Advanced B&W, and color choices | 80fa1e6 | 80fa1e6 |
+| 175 | "On" printed; which choice sheet 9 used in Print Layout is unclear | none (a print) | df755dd |
+| 188 | Backfill for Steps 176 to 186 | none (diary only) | f165494 |
+
+The code commit is the one whose message fits the step. The last column is exact: the commit in which
+the step first appears.
+
+The binq agent's diary (`04-diary-binq.md`) has no commit lines either. It belongs to that agent, so the
+commits are listed here:
+
+| binq step | Commit |
+|---|---|
+| B1 | 85443d8 |
+| B2 | b2b429e |
+| B3 | 7d55135 |
+| B4 | b04740d |
+| B5 | 511682f |
+| B6 | ac4f1d5 |
+| B7 | 2e04d45 |
+| B8 | e7cd0c8 |
+| B9 | 21bf7e5 |
+
+A question of the user that no step has: "how would you fix the issues with binq" (2026-12-02 22:36 UTC).
+The answer was a plan: include file checksums, mark calls that can't be checked, check called functions,
+a test that answers are not typed in, and saved answers. It became Steps B4 to B9.
+
+Densitometer readings, word for word. Steps 166 and 169 have the numbers in tables. After the contrast
+print: "i'm testing on my densitometer. / first row on the right (primary colors, 100% red + 50% black)
+for contrast print: / 1.66 1.59 1.46 0.62 0.13 / normal print: 1.52 1.33 1.05 0.64 0.33 / which seems
+about right".
+
+### Why
+
+The diary skill wants the commit and the user's words in each step.
+
+### What worked
+
+`tools/check_diary.py --from 187` finds nothing.
+
+### What didn't work
+
+Over all 190 steps the check finds 762 gaps. 700 of them are in Steps 1 to 149, by earlier sessions, in other
+formats. The skill says that old diaries keep their form, so they stay.
+
+### What I learned
+
+Nothing new about the printer.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The column "Code commit": it is matched by its message, by me.
+
+### What should be done in the future
+
+- New steps in this diary follow AGENTS.md.
+
+### Code review instructions
+
+`python3 tools/check_diary.py --from 187` with this file
+
+### Technical details
+
+- B5 to B9 were written together in 3d9064d. Their code commits are matched by their messages.

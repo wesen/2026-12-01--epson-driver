@@ -1,0 +1,145 @@
+/** Printing with the Go program inside the app, to a fake printer. No Python tools, no Docker. */
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { answerOpen, answerSave, expect, start, test, tilesReady, type Running } from './app';
+import { folder, png } from './fixtures';
+
+const backend = resolve(import.meta.dirname, '../../backend'), python = process.env.PROOFSHEET_PYTHON ?? resolve(import.meta.dirname, '../../../.venv/bin/python');
+/** To look at it: a folder for screenshots. */
+const shot = process.env.PROOFSHEET_SHOTS;
+const dir = folder(), program = join(dir, 'fakeprinter'), photo = join(dir, 'Noise.png');
+test.beforeAll(() => {
+  execFileSync('go', ['build', '-o', program, './cmd/fakeprinter'], { cwd: backend });
+  let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) % 256;
+  png(photo, 900, 600, (x, y) => (x < 300 ? [rnd(), rnd(), rnd()] : x < 600 ? [200, 30, 40] : [y >> 2, 255, 255]));
+});
+
+interface Fake { uri: string; mdns: string; dir: string; mode(m: string): void; jobs(): number; stop(): void }
+async function fake(): Promise<Fake> {
+  const d = folder(), p: ChildProcess = spawn(program, [d], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const line = await new Promise<string>(f => p.stdout!.once('data', (b: Buffer) => f(b.toString())));
+  return { ...JSON.parse(line) as { uri: string; mdns: string }, dir: d, mode: m => writeFileSync(join(d, 'mode'), m), jobs: () => readdirSync(d).filter(f => f.endsWith('.escpr')).length, stop: () => p.stdin!.end() };
+}
+async function ready(f: Fake, env: Record<string, string> = {}): Promise<Running> {
+  const r = await start(undefined, { PROOFSHEET_MDNS: f.mdns, ...env }), { page } = r; await page.setViewportSize({ width: 1440, height: 900 });
+  await answerOpen(r.app, [photo]); await page.click('#importBtn'); await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page);
+  return r;
+}
+const print = async (r: Running, phase: string) => { await r.page.click('#printBtn'); await r.page.click('#doPrint'); await expect(r.page.locator('.job').last()).toHaveAttribute('data-phase', phase, { timeout: 30_000 }); };
+
+/** Unpacks a job with code of its own, and compares it with a page file. */
+const compare = (job: string, tiff: string) => JSON.parse(execFileSync(python, ['-I', '-c', `
+import sys, json
+from PIL import Image, ImageChops
+b = open(sys.argv[1], 'rb').read(); m = b'\\x1b(R\\x06\\x00\\x00ESCPR'; i = b.index(m) + len(m); names = []; rows = {}
+while b[i] == 0x1b and b[i+6:i+10].isalnum():
+    n = int.from_bytes(b[i+2:i+6], 'little'); name = chr(b[i+1]) + '-' + b[i+6:i+10].decode(); d = b[i+10:i+10+n]; i += 10 + n
+    if name == 'j-setj': w, h = int.from_bytes(d[12:16], 'big'), int.from_bytes(d[16:20], 'big')
+    if name == 'd-dsnd':
+        y, p, out = int.from_bytes(d[2:4], 'big'), d[7:], b''
+        if d[4] == 0: out = p
+        else:
+            while p:
+                if p[0] > 127: out += p[1:4] * (257 - p[0]); p = p[4:]
+                else: k = 3 * (p[0] + 1); out += p[1:1+k]; p = p[1+k:]
+        rows[y] = out
+    elif name not in names: names.append(name)
+a = Image.frombytes('RGB', (w, h), b''.join(rows.get(y, b'\\xff' * 3 * w) for y in range(h)))
+t = Image.open(sys.argv[2]).convert('RGB')
+if t.width > t.height: t = t.transpose(Image.Transpose.ROTATE_270)
+print(json.dumps({'size': [w, h], 'names': names, 'max': max(x[1] for x in ImageChops.difference(a, t).getextrema()), 'rows': len(rows)}))`, job, tiff]).toString()) as { size: number[]; names: string[]; max: number; rows: number };
+
+test('the job has exactly the pixels that the older Python tools get, upright and sideways, color and B&W', async () => {
+  // A fake of the Python tools keeps the page it was given. Both ways draw the page in the same way, so it must be equal.
+  const tools = folder(), py = join(tools, 'py'); mkdirSync(join(tools, 'tools')); writeFileSync(join(tools, 'tools/epson_print.py'), ''); writeFileSync(py, `#!/bin/sh\ncase "$1" in -c) echo 3.12; exit 0;; esac\ncp "$2" "${tools}/page.tif"\necho "Printed."\n`); chmodSync(py, 0o755);
+  const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  await page.click('#settingsBtn'); await page.click('[data-tab=tools]'); await page.locator('[aria-label="Folder of the repository"]').fill(tools); await page.keyboard.press('Enter'); await page.locator('[aria-label="Python program"]').fill(py); await page.keyboard.press('Enter'); await expect(page.locator('#dlg')).toContainText('Python 3.12');
+  await page.click('[data-tab=printers]'); await page.click('text=New printer…'); await page.fill('#prnName', 'Older way'); await page.selectOption('#prnRoute', 'epson'); await page.fill('#prnUri', 'ipps://printer.invalid/ipp/print'); await page.check('#prnPython'); await page.locator('#dlg label', { hasText: 'Rear feeder' }).click(); await page.click('#printerSave'); await page.click('text=Done');
+  let n = 0;
+  for (const turn of ['Portrait', 'Landscape']) for (const [size, pixels] of [['4x6', [1356, 2076]], ['letter', [2976, 3876]]] as const) for (const bw of [false, true]) {
+    for (const printer of ['Epson ET-8550', 'Older way']) {
+      await page.selectOption('#pPrinter', { label: printer }); await page.locator('[data-panel=paper]').getByText(turn).click(); await page.selectOption('#pMedia', size); await page.locator('[data-panel=color]').getByText(bw ? 'B&W' : 'Printer', { exact: true }).click(); await tilesReady(page);
+      await print(r, 'done'); await page.locator('.job [aria-label=Close]').first().click();
+    }
+    n++; expect(f.jobs()).toBe(n);
+    const got = compare(join(f.dir, `job-${n}.escpr`), join(tools, 'page.tif')); expect(got.size).toEqual([...pixels]); expect(got.max, `${turn} ${size} ${bw ? 'B&W' : 'color'}`).toBe(0); expect(got.rows).toBeGreaterThan(500);
+    expect(got.names).toEqual(['q-setq', 'q-seti', ...(bw ? ['q-setb'] : []), 'm-seti', 'm-setm', 'u-chku', 'j-setj', 'p-sttp', 'p-setq', 'p-setn', 'p-endp', 'j-endj']);
+  }
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('failed, unclear and done are told apart, and nothing is sent twice', async () => {
+  const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+ 
+  f.mode('busy'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('the printer is processing'); expect(f.jobs()).toBe(0);
+  f.mode('no-paper'); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText('media-empty'); expect(f.jobs()).toBe(0);
+  f.mode('lost'); await print(r, 'unclear'); await expect(page.locator('.job').last()).toContainText('may have printed'); expect(f.jobs()).toBe(1);
+  f.mode('no-page'); await print(r, 'unclear'); await expect(page.locator('.job').last()).toContainText('reports no page');
+  f.mode(''); await page.click('#printBtn'); await page.check('#pdDry'); await page.click('#doPrint'); await expect(page.locator('.job').last()).toContainText('Nothing was printed', { timeout: 30_000 }); expect(f.jobs()).toBe(2);
+  await page.click('[data-m=history]'); await expect(page.locator('[data-record]')).toHaveCount(2);       // the two unclear ones
+  await page.click('[data-m=print]'); f.stop(); await page.waitForTimeout(300); await print(r, 'failed'); await expect(page.locator('.job').last()).toContainText("can't be reached");
+  await r.app.close(); expect(r.errors).toEqual([]);
+});
+
+test('the card shows each step while a page is printed', async () => {
+  const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  f.mode('slow'); await page.click('#printBtn'); await page.click('#doPrint'); const card = page.locator('.job').last(), seen: string[] = [];
+  for (let end = Date.now() + 40_000; Date.now() < end;) { const t = await card.evaluate(e => [(e as HTMLElement).dataset.phase, ...[...e.querySelectorAll('li, .warn')].map(x => x.textContent)].join('|')).catch(() => ''); if (t && t !== seen.at(-1)) seen.push(t); if (t.startsWith('done')) break; await page.waitForTimeout(15); if (/Sending · [1-9]/.test(t) && shot) await page.screenshot({ path: join(shot, 'send.png') }); if (t.includes('wants paper') && shot) await page.screenshot({ path: join(shot, 'print.png') }); }
+  const all = seen.join('\n'), n = (x: RegExp) => seen.findIndex(s => x.test(s));
+  for (const x of [/Making the page · \d+%/, /✓Printer is ready\|●Sending · [\d.]+ [KM]B of [\d.]+ MB/, /✓Sent · [\d.]+ MB\|●Printing · printer job 77/, /The printer wants paper/, /Printing · page printed · printer job 77/, /^done/]) expect(n(x), `${x}\n${all}`).toBeGreaterThanOrEqual(0);
+  expect(n(/Making the page/)).toBeLessThan(n(/Sending ·/)); expect(n(/Sending ·/)).toBeLessThan(n(/✓Sent/)); expect(n(/✓Sent/)).toBeLessThan(n(/^done/));
+  expect(seen.filter(s => /Sending ·/.test(s)).length).toBeGreaterThan(5); await expect(card.locator('.jobt .mut')).toHaveText(/^0:\d\d$/); expect(f.jobs()).toBe(1);
+  await page.click('#printBtn'); await page.click('#doPrint'); await expect(page.locator('.job').last()).toContainText(/left, going by the last sheet like this|done soon/); await expect(page.locator('.job').last()).toHaveAttribute('data-phase', 'done', { timeout: 40_000 });
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('ink levels, nozzle check, cleaning, and choosing a printer', async () => {
+  const f = await fake(), r = await ready(f), { page } = r;
+  await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click('#prnFind'); await expect(page.locator('#prnFound')).toContainText('EPSON Test Printer'); await page.click('#prnFound >> text=Use'); await expect(page.locator('#prnUri')).toHaveValue(f.uri.replace('localhost', '127.0.0.1')); await page.click('#printerSave'); await page.click('text=Done');
+  await page.click('text=Read ink levels'); await expect(page.locator('[data-panel=printer] [role=img]')).toHaveAttribute('aria-label', 'Ink levels: PB 42, C unknown, MB 100'); await expect(page.locator('[data-panel=printer]')).toContainText('idle');
+  const tool = async (name: string, says: string) => { await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click(`text=${name}`); await page.click('#toolGo'); await expect(page.locator('#dlg')).toContainText(says, { timeout: 20_000 }); await page.click('#dlg >> text=Close'); };
+  f.mode('no-page'); await tool('Nozzle check…', 'The nozzle check was sent.'); await tool('Clean print head…', 'The head was cleaned.'); expect(f.jobs()).toBe(2);
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
+const programs = (r: Running) => execFileSync('sh', ['-c', 'ps -axo pid,ppid,command | grep "proofsheet-backend serv[e]" || true']).toString().split('\n').map(l => l.trim().split(/\s+/)).filter(l => l[1] === String(r.app.process().pid)).map(l => Number(l[0]));
+
+test('Highlight Point On is not offered; quitting stops the Go program', async () => {
+  const f = await fake(), r = await ready(f), { page } = r;
+  await page.click('text=Read ink levels'); await expect(page.locator('[data-panel=printer]')).toContainText('No printer address');
+  await page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click(); const options = page.locator('[data-panel=color] select').filter({ hasText: 'Full page' }).locator('option');
+  expect(await options.allTextContents()).toEqual(['Off', 'Full page']);
+  expect(programs(r).length).toBe(1); const pid = r.app.process().pid; await r.app.close(); await new Promise(x => setTimeout(x, 800));
+  expect(execFileSync('sh', ['-c', `ps -axo ppid,command | grep "proofsheet-backend serv[e]" | grep -c "^ *${pid} " || true`]).toString().trim()).toBe('0'); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('if the Go program stops, it is started again and nothing is lost', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, [pid] = programs(r); process.kill(pid, 'SIGKILL'); await page.waitForTimeout(300);
+  await page.locator('[data-panel=paper]').getByText('Landscape').click(); await page.waitForTimeout(1500);      // saves
+  expect(programs(r).length).toBe(1); expect(programs(r)[0]).not.toBe(pid);
+  await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer'); await print(r, 'done'); expect(f.jobs()).toBe(1);      // reads the photo again
+  await page.click('[data-m=history]'); await r.app.close(); expect(r.errors).toEqual([]);
+  const q = await start(r.data, { PROOFSHEET_MDNS: f.mdns }); await q.page.click('[data-m=history]'); await expect(q.page.locator('[data-record]')).toHaveCount(1); await q.app.close(); f.stop(); expect(q.errors).toEqual([]);
+});
+
+test('saved data that can’t be read is not replaced by an empty workspace', async () => {
+  const f = await fake(), r = await ready(f), file = join(r.data, 'workspace-main.json'); await r.page.waitForTimeout(1500); await r.app.close();
+  const before = readFileSync(file, 'utf8'); chmodSync(file, 0);
+  const q = await start(r.data, { PROOFSHEET_MDNS: f.mdns }, '#dlg'); await expect(q.page.locator('#dlg')).toContainText('can’t be read'); await expect(q.page.locator('#app')).toHaveCount(0); await q.page.keyboard.press('Escape'); await q.page.waitForTimeout(1500); await q.app.close();
+  chmodSync(file, 0o600); expect(readFileSync(file, 'utf8')).toBe(before); expect(existsSync(file + '.tmp')).toBe(false); f.stop();
+});
+
+test('without the Go program the app says so and ends', async () => {
+  const electron = createRequire(import.meta.url)('electron') as string;
+  const r = spawnSync(electron, [resolve(import.meta.dirname, '../..')], { env: { ...process.env, PROOFSHEET_DATA: folder(), PROOFSHEET_QUIET: '1', PROOFSHEET_BACKEND: join(dir, 'nothing') }, timeout: 30_000, encoding: 'utf8' });
+  expect(r.status).toBe(1); expect(r.stderr).toContain('is missing');
+});
+
+test('a saved file appears only when it is complete, and a full disk or a bad place is reported', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, d = folder(), save = async (path: string, phase: string) => { await answerSave(r.app, path); await page.click('#printBtn'); await page.click('#dlg >> text=Save as file'); await page.click('#doPrint'); await expect(page.locator('.job').last()).toHaveAttribute('data-phase', phase, { timeout: 30_000 }); };
+  await save(join(d, 'none', 'x.tif'), 'failed'); await expect(page.locator('.job').last()).toContainText('Not saved');
+  writeFileSync(join(d, 'p.tif'), 'older'); await save(join(d, 'p.tif'), 'done'); expect(readFileSync(join(d, 'p.tif')).subarray(0, 2).toString()).toBe('II'); expect(readdirSync(d)).toEqual(['p.tif']);
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});

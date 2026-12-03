@@ -1,0 +1,136 @@
+package escpr
+
+import (
+	"fmt"
+	"slices"
+)
+
+type size struct {
+	w, h           int // printable pixels at 360 dpi, upright
+	paperW, paperH int
+	number         byte // for m-setm
+	media          string
+}
+
+const (
+	margin          = 42 // pixels on every side
+	colorLUT, bwLUT = 6, 7
+	pageGamma       = 220
+)
+
+var sizes = map[string]size{
+	"4x6":    {1356, 2076, 1440, 2160, 10, "na_index-4x6_4x6in"},
+	"5x7":    {1716, 2438, 1800, 2522, 28, "na_5x7_5x7in"},
+	"8x10":   {2796, 3516, 2880, 3600, 12, "na_govt-letter_8x10in"},
+	"letter": {2976, 3876, 3060, 3960, 1, "na_letter_8.5x11in"},
+	"a4":     {2892, 4125, 2976, 4209, 0, "iso_a4_210x297mm"},
+}
+
+type paper struct {
+	number       byte // what we send. From Epson's Mac driver
+	filterNumber byte // what Epson's Linux filter sends. Differs for two papers
+	quality      byte
+	noBW         bool // Epson does not allow Advanced B&W on it
+}
+
+var papers = map[string]paper{
+	"premium-glossy":        {11, 11, 2, false},
+	"premium-semigloss":     {12, 12, 2, false},
+	"photo-paper-glossy":    {52, 52, 2, false},
+	"ultra-glossy":          {38, 38, 1, false},
+	"matte":                 {5, 5, 2, false},
+	"velvet-fine-art":       {25, 5, 2, false},
+	"photo-quality-ink-jet": {29, 5, 2, true},
+}
+
+// PageSize is the printable area of an upright sheet, in pixels at 360 dpi.
+func PageSize(name string) (w, h int, err error) {
+	s, ok := sizes[name]
+	if !ok {
+		return 0, 0, fmt.Errorf("unknown paper size %q", name)
+	}
+	return s.w, s.h, nil
+}
+
+// Media is the IPP name of a paper size.
+func Media(name string) string { return sizes[name].media }
+
+// BW holds the settings of Epson's Advanced Black & White. Values are what the sliders show.
+type BW struct {
+	Tone           string `json:"tone"`
+	Brightness     int    `json:"brightness"`
+	Contrast       int    `json:"contrast"`
+	Shadow         int    `json:"shadow"`
+	Highlight      int    `json:"highlight"`
+	MaxDensity     int    `json:"maxDensity"`
+	Horizontal     int    `json:"horizontal"`
+	Vertical       int    `json:"vertical"`
+	HighlightPoint string `json:"highlightPoint"`
+}
+
+var (
+	tones           = map[string]int{"darkest": 240, "darker": 220, "dark": 200, "normal": 180, "light": 160}
+	highlightPoints = map[string]int{"off": 0, "full-page": 2} // "on" needs Epson's closed packing
+)
+
+func (b BW) payload() (out []byte) {
+	for _, v := range []int{b.Horizontal, b.Vertical, tones[b.Tone], b.Brightness, b.Contrast, b.Shadow, b.Highlight, b.MaxDensity, highlightPoints[b.HighlightPoint]} {
+		out = append(out, u32(v)...)
+	}
+	return out
+}
+
+func (b BW) check() error {
+	if tones[b.Tone] == 0 {
+		return fmt.Errorf("unknown tone %q", b.Tone)
+	}
+	if b.HighlightPoint == "on" {
+		return fmt.Errorf("Highlight Point \"On\" isn't possible with the built-in printing. Choose \"Off\" or \"Full page\"")
+	}
+	if _, ok := highlightPoints[b.HighlightPoint]; !ok {
+		return fmt.Errorf("unknown highlight point %q", b.HighlightPoint)
+	}
+	for _, r := range []struct {
+		name      string
+		v, lo, hi int
+	}{
+		{"brightness", b.Brightness, -25, 25}, {"contrast", b.Contrast, -25, 25}, {"shadow", b.Shadow, -25, 25}, {"highlight", b.Highlight, -25, 25},
+		{"max density", b.MaxDensity, -50, 0}, {"horizontal tint", b.Horizontal, -75, 75}, {"vertical tint", b.Vertical, -75, 75},
+	} {
+		if r.v < r.lo || r.v > r.hi {
+			return fmt.Errorf("%s must be between %d and %d", r.name, r.lo, r.hi)
+		}
+	}
+	return nil
+}
+
+func (j Job) check() (size, error) {
+	s, ok := sizes[j.Size]
+	if !ok {
+		return s, fmt.Errorf("unknown paper size %q", j.Size)
+	}
+	p, ok := papers[j.Paper]
+	if !ok {
+		return s, fmt.Errorf("unknown paper %q", j.Paper)
+	}
+	if j.BW != nil {
+		if p.noBW {
+			return s, fmt.Errorf("Epson does not allow Advanced B&W on this paper")
+		}
+		return s, j.BW.check()
+	}
+	return s, nil
+}
+
+// Check says what is wrong with the settings, if anything.
+func (j Job) Check() error { _, err := j.check(); return err }
+
+// Papers lists the known papers.
+func Papers() []string {
+	var out []string
+	for k := range papers {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
