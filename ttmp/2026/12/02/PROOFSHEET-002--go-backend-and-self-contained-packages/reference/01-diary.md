@@ -1750,3 +1750,69 @@ Nothing.
 ### Technical details
 
 - The Python is found at `.venv/bin/python`, or through `PROOFSHEET_PYTHON`.
+
+## Step 24: The first run on GitHub passes on Mac and Linux
+
+The workflow is pushed and part of pull request 1. Its first run passed. Nothing is merged or published.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "push and add to PR"
+
+**Assistant interpretation:** Push the workflow to the branch of pull request 1, and add it to the description.
+
+**Inferred user intent:** See the workflow run before the merge.
+
+**Commit (code):** none. The workflow is `515e558`; the run tested `cefe714`.
+
+### What I did
+
+- Pushed, changed the description of the pull request, and waited for run 47196724591.
+
+### Why
+
+The workflow had only been rehearsed on this Mac.
+
+### What worked
+
+| | Mac (Apple chip) | Linux (Intel or AMD) |
+|---|---|---|
+| Type check, Go tests | pass | pass |
+| Unit tests | 75 pass, 4 skipped | 75 pass, 4 skipped |
+| Package | DMG, 125 MB | `.tar.gz`, 120 MB |
+| Package test with a pretend printer | passes | passes |
+| Time | 2 min 9 s | 1 min 34 s |
+
+Both packages are kept until 2027-01-02. The publish part was skipped, as it should be. There are no releases or tags.
+
+### What didn't work
+
+- `gh pr edit` did not save the description and only showed a message about "Projects (classic)". `gh api` saved it.
+
+### What I learned
+
+- The Linux package starts, finds a pretend printer and prints on GitHub's Linux, with a pretend screen.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- Not seen yet: a run on `main`, and a tag with the publish part.
+- The Linux package test turns Electron's sandbox off, and has no real screen or printer.
+
+### What should be done in the future
+
+- The README says that the window has not been tested on Linux. Say what is known now.
+- Look at the first run on `main` after the merge, and at the first tag.
+
+### Code review instructions
+
+- `gh run view 47196724591`
+
+### Technical details
+
+- The task for the workflow stays open until a run on `main` and a release have been seen.
