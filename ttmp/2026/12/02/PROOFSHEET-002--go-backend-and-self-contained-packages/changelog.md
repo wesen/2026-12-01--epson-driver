@@ -74,3 +74,8 @@ GitHub workflow: build the packages on main, publish them for a tag vX.Y.Z. Not 
 
 The Mac app can be signed with an Apple certificate, if GitHub has the keys. Not tried with real keys yet
 
+
+## 2026-12-03
+
+Fixed the three review comments: print records, edition numbers per copy, profile of exact reprints
+

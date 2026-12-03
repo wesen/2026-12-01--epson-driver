@@ -2103,3 +2103,81 @@ Nothing.
 ### Technical details
 
 - The Key ID is left out of this diary, because the repository is public.
+
+## Step 29: The three review comments of Codex are fixed
+
+Codex, a review bot, left three comments on pull request 1. All three were real bugs. They are fixed and tested here.
+Nothing is pushed, and nobody has answered on GitHub.
+
+### Prompt Context
+
+**User prompt (verbatim):** "address the codex review comments"
+
+**Assistant interpretation:** Check each comment, fix what is right, and test it.
+
+**Inferred user intent:** Merge the pull request without known bugs.
+
+**Commit (code):** 436383f — "Record prints as they were started, number every copy, keep the profile of exact reprints"
+
+### What I did
+
+- Read the comments and the code they point to.
+- Wrote the tests first and ran them on the old code. Then fixed the code and ran them again.
+
+### Why
+
+A test that fails before the fix and passes after it shows that the bug was real and is gone.
+
+### What worked
+
+| Comment | Before | Now |
+|---|---|---|
+| Settings changed while a sheet prints | History named the new printer | History keeps what the print was started with |
+| Several copies of a limited edition | one number for all copies | one number per copy; too many copies are not printed |
+| Exact reprint after the paper got another profile | the new profile was used | the profile of the print is used, on screen and in the file |
+
+Also fixed, because it belongs to the same parts:
+
+- A photo that is twice on a sheet used one number. Now each print gets its own.
+- "Record only" while a sheet prints could use the same edition number.
+- Two jobs that end at the same moment could get the same record number. Then History would lose one. Found by reading only.
+- A print from the old paper box no longer counts for a box opened meanwhile.
+- The certificate lets one choose the number, if a photo has several.
+
+Tests: 120 unit tests pass, 1 skipped. All Go tests pass. 43 app tests pass, 6 skipped. Type check without errors.
+
+### What didn't work
+
+- My first test printed two sheets at the same time on one printer. The app does not allow that, so it tested nothing.
+- The last part of the reprint test named the wrong print.
+- The unit test needed a pretend `Worker`, because the reprint code now is tested there.
+
+### What I learned
+
+- The library keeps the files of replaced profiles. If one is missing, the output stops with a message.
+
+### What was tricky to build
+
+- The kept profile must hold only for the same paper in the same printer. Otherwise a sheet that is moved to another
+  paper would use a wrong profile.
+- A number is free if it is neither used nor under way. Counting up from the last one would lose the numbers of failed prints.
+
+### What warrants a second pair of eyes
+
+- Between two sheets of one queue, the printer can still be changed by the user. Each sheet uses what is chosen when it starts.
+- Edition numbers of a whole sheet are given back together when a print is rejected.
+
+### What should be done in the future
+
+- Ask if a queue should stay with the printer that was chosen when Print was pressed.
+- Push, and answer the comments on GitHub, when the user says so.
+
+### Code review instructions
+
+- `git show 436383f`; start with `output` in `store/thunks/print.ts`.
+- `npx playwright test tests/e2e/records.spec.ts`
+
+### Technical details
+
+- The old code failed all four tests of `records.spec.ts`. For the second of them, the message did not show why.
+- Comments: 4790887263, 4790887275, 4790887279.
