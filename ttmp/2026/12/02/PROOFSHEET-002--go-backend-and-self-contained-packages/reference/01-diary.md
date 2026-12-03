@@ -1416,3 +1416,72 @@ Nothing.
 
 - Cleanups: 27 after 3 saves, 272 after 30, 546 after 60. In the log, `93->0->0 MB` style lines give the memory
   before, during and after each one.
+
+## Step 19: The new build runs, and is installed in Applications
+
+The new build with faster saving was opened on the user's Mac, and then copied into `/Applications`.
+
+No code changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "run it"
+
+**User prompt (verbatim):** "install the .app in /Applications"
+
+**Assistant interpretation:** Open the new build of Proofsheet. Then put the same build in the Applications folder.
+
+**Inferred user intent:** Use Proofsheet like any other installed app, with the faster saving.
+
+**Commit (code):** none. No code changed in this step.
+
+### What I did
+
+- Checked that no older copy was open, and copied the saved work to the scratch folder.
+- Opened `proofsheet/release/next/mac-arm64/Proofsheet.app`.
+- Checked that `/Applications` had no Proofsheet yet, and copied this build there with `ditto`.
+
+### Why
+
+Both builds use the same saved work, so only one may be open.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| The opened build | one window, in front; the Go program ran next to it |
+| The installed copy | same files as the build, signature in order, 253 MB |
+| Crash reports of that day | none |
+| The saved work afterwards | same as before opening |
+
+### What didn't work
+
+- The picture of the window showed only the desktop background, most likely because macOS does not let the terminal
+  record other apps. So I did not see what is in the window. No setting was changed.
+- I wanted to run the package test on this build instead. The user interrupted before it started, so it did not run.
+- `spctl` answers `rejected` for the installed copy. The app is signed, but not with an Apple developer account.
+
+### What I learned
+
+- The opened build was no longer running when I looked after installing. I do not know how it was closed. There is no crash report.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The installed copy itself was not opened by me.
+
+### What should be done in the future
+
+- Update the copy in `/Applications` when there is a newer build. It does not update itself.
+
+### Code review instructions
+
+- `diff -rq proofsheet/release/next/mac-arm64/Proofsheet.app /Applications/Proofsheet.app`
+- `codesign --verify --deep --strict /Applications/Proofsheet.app`
+
+### Technical details
+
+- Identifier `net.wesen.proofsheet`, version 0.1.0, ad-hoc signature, no quarantine mark.
