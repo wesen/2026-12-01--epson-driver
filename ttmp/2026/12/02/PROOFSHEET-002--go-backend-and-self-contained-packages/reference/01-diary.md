@@ -1226,3 +1226,112 @@ Nothing.
 ### Technical details
 
 The run left out `epson-dry-run` (needs Docker) and `packaged` (needs a built app).
+
+## Step 17: Saving files is faster, with at most three helpers
+
+Saving now uses up to three helpers for the pixels, opens each photo once, and squeezes on all processors. Large
+files take about a third of the time. Every pixel is the same as before.
+
+The trial of Step 15 was not taken over as it was: measured, its way needs far more memory than I had estimated.
+The number of helpers is now limited by the computer's memory.
+
+### Prompt Context
+
+**User prompts (verbatim):** "ok", then, while I worked: "don't forget the diary (see diary skill)"
+
+**Assistant interpretation:** Put the faster saving into the app, as I had recommended. Keep the diary as the skill says.
+
+**Inferred user intent:** Wait less for files, with a record of the work.
+
+**Commit (code):** 9844bc0 — "Save files faster: helpers draw the page, and all processors squeeze it", then
+aef58d3 — "Say how much memory the helpers give back" (only a comment)
+
+### What I did
+
+- Read the diary skill and its investigation format again.
+- `src/renderer/color/helpers.ts` (new): `Helpers`, and `howMany`, which picks their number.
+- `store/thunks/print.ts`: photos are opened once and copied to the helpers; the helpers work ahead, and the parts
+  go out in order; the helpers end before the printer starts.
+- `color/worker.ts`, `color/protocol.ts`: `full` gives the photo back, `hold` takes it. `fullDrop` is gone.
+- `shared/adjust.ts`: faster sharpening. `backend/pages/pages.go`: `eachSqueezed`, and a full disk stops the work early.
+- Tests: `tests/unit/pixels.test.ts`, and `TestManyParts` and `TestDiskFull` in Go.
+- Raced the old and the new app (`scripts/07-race-saving.spec.ts`), and built new packages.
+
+### Why
+
+Three helpers are the best middle. Measured for Letter at 720 ppi, and for 13x19 at 720 ppi:
+
+| Helpers | Letter | 13x19 | Extra memory, 13x19 |
+|---:|---:|---:|---:|
+| 1 | 1.80 s | 5.11 s | 319 MB |
+| 2 | 1.10 s | 2.73 s | 501 MB |
+| 3 | 1.05 s | 2.11 s | 704 MB |
+| 4 | 0.89 s | 2.02 s | 815 MB |
+| 6 | 0.91 s | 2.07 s | 1310 MB |
+
+### What worked
+
+Middle of three runs each, on an M1 Max with 10 processors and 64 GB:
+
+| File (TIFF unless noted) | Old | New | Extra memory, old | new |
+|---|---:|---:|---:|---:|
+| One photo, 4x6, 360 ppi | 0.44 s | 0.35 s | 146 MB | 165 MB |
+| One photo, 4x6, 720 ppi | 0.98 s | 0.72 s | 235 MB | 614 MB |
+| One photo, Letter, 360 ppi | 0.91 s | 0.59 s | 210 MB | 501 MB |
+| One photo, Letter, 720 ppi | 2.40 s | 0.87 s | 271 MB | 635 MB |
+| One photo, Letter, 720 ppi, PDF | 3.11 s | 0.89 s | 181 MB | 530 MB |
+| One photo, 13x19, 360 ppi | 1.89 s | 0.75 s | 175 MB | 533 MB |
+| One photo, 13x19, 720 ppi | 7.15 s | 2.05 s | 284 MB | 724 MB |
+| Paper profile, 4x6, 360 ppi | 0.48 s | 0.51 s | 145 MB | 170 MB |
+| Paper profile, Letter, 720 ppi | 3.22 s | 1.37 s | 168 MB | 568 MB |
+| Four photos, Letter, 360 ppi | 1.51 s | 0.75 s | 200 MB | 518 MB |
+| Four photos, Letter, 720 ppi | 3.45 s | 1.65 s | 512 MB | 1401 MB |
+
+- All ten TIFF files have the same pixels (Pillow). The PDF gives the same picture in Ghostscript.
+- 114 unit tests (1 skipped: it needs the answer file of Step 14), all Go tests, 39 app tests (6 skipped: 5 need
+  Docker, 1 needs a packaged app). The packaged app passes by itself with the fake printer.
+
+### What didn't work
+
+- My estimate in Step 15, 500 MB for five workers, was much too low. Six helpers needed up to 1.3 GB for one photo
+  and 2.6 GB for four. Each helper needs about twice the photo's size, not once.
+- About 200 MB stay in use after saving (188, 220, 187, 201 MB after four groups of three saves; the old app: 3, 13,
+  64, 23). It does not grow. I do not know what holds it. My comment in the code said that all of it is free again.
+- 4x6 with a paper profile is not faster (0.48 s old, 0.51 s new).
+- The number of helpers could have been a guess of six. The first race showed that it must not be.
+
+### What I learned
+
+- The app sees 32 GB on this 64 GB Mac. That is enough for choosing the number.
+- The speed of one helper alone is already better than the old app: 1.80 s instead of 2.40 s.
+
+### What was tricky to build
+
+- A photo can be copied to several helpers or given away to one. All but the last get a copy.
+- A helper that fails ahead of time must not cause an error that nobody handles. Each call has an empty catch.
+- Squeezing on all processors must keep the order, and must not leave a waiting part behind when the disk is full.
+
+### What warrants a second pair of eyes
+
+- `eachSqueezed`: the order, and the early stop.
+- The rule in `howMany`: up to three, two of the processors stay free, an eighth of the memory.
+- The 200 MB that stay.
+- Not run: on a computer with little memory, on Linux, and with photos far larger than 24 megapixels.
+
+### What should be done in the future
+
+- Find out what keeps the 200 MB, if it matters on a small laptop.
+- Small files: opening the photo takes most of the time. Opening it when the print dialog appears would help.
+
+### Code review instructions
+
+- `git show 9844bc0`; start with `src/renderer/color/helpers.ts` and `renderPage` in `store/thunks/print.ts`.
+- `npm test` and `npm run e2e` in `proofsheet/`; `go test -race ./pages` in `backend/`.
+- The race: copy `scripts/07-race-saving.spec.ts` into `tests/e2e/`, set `CHOSEN` to a JSON list of at least four photos.
+
+### Technical details
+
+- `howMany`: the smallest of 3, processors minus 2, an eighth of the memory divided by twice the photos' size, and
+  half the parts of the page (256 rows each). At least 1.
+- A PDF picture is still one zlib stream: start bytes, parts that end at a byte border, an empty last block, Adler-32.
+- The trial patch of Step 15 (`scripts/06-trial-faster-saving.patch`) stays as a record. It no longer applies.

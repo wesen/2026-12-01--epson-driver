@@ -9,3 +9,4 @@
 - [ ] Phase 5: DMG and Linux packages <!-- t:585f -->
 - [x] Phase 6: saving, photos, profiles, files and queues in Go <!-- t:i9h4 -->
 - [x] Phase 7: one test print, when the user says so <!-- t:2qx1 -->
+- [x] Save files faster: several helpers for the pixels, squeeze on all processors <!-- t:2f0x -->

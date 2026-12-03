@@ -54,3 +54,8 @@ Step 13: user says the B&W chart matches, colors not sure; corrections to Steps 
 
 Step 14: exact Advanced B&W screen preview (73949cc), color chart file.
 
+
+## 2026-12-03
+
+Step 17: saving files is 2-3 times as fast (9844bc0), at most three helpers.
+
