@@ -721,3 +721,82 @@ A 16-bit big-endian TIFF had to be written by hand for the test.
 ### Technical details
 
 - Pages are made in bands of 256 rows (`BAND` in `store/thunks/print.ts`).
+
+## Step 10: Could a Go program replace Python and Docker?
+
+Yes, it looks possible. A small Go program packs a page exactly like Epson's filter does in its
+simple (RLE) mode. Jobs in that mode have **never been printed** in this project.
+
+### Prompt Context
+
+**User prompt (verbatim):** "btw how is the backend for the real printing implemented? i for now
+just care about the ET8550", then "ideally I think I would like a go backend?", then "like
+../chromobench or so"
+
+**Assistant interpretation:** Explain the printing. Find out if it can be done in Go.
+
+**Inferred user intent:** One program to install, without Docker.
+
+**Commit (code):** the commit that adds this step
+
+### What I did
+
+- Read how chromobench is built: a Go program that listens only on this computer, Electron around
+  the web page.
+- Let Epson's filter (in Docker, without network) pack three test pages in RLE mode.
+- Wrote `scripts/go-rle/main.go` and compared every byte of the picture data.
+
+### Why
+
+The packing step is in a **closed** Epson library (`libescpr2_*.a`) that exists only for Linux. That
+is why a Mac needs Docker today. RLE is simple enough to write ourselves.
+
+### What worked
+
+| Page (4 × 6 in) | Picture data | Same as Epson's filter |
+|---|---|---|
+| Noise and margins | 7,124,240 bytes | yes |
+| Runs of many lengths, white parts | 3,122,815 bytes | yes |
+| Photo-like, with a new random seed | 4,402,549 bytes | yes |
+
+Go needs 11 to 15 ms per page.
+
+### What didn't work
+
+- The first try was different by one byte in some rows: `first difference at 6234`. The last pixel
+  of a row always gets its own piece, unless it belongs to a run. The third page was made **after**
+  that fix, as an independent check.
+- My first print-out of the file was far too long (27 MB). The script now cuts it.
+
+### What I learned
+
+| Part of the stream | Default mode | RLE mode |
+|---|---|---|
+| Picture data | `d-bsnd`, closed packing | `d-dsnd`, one per row |
+| `q-setq`, byte 7 | 3 | 0 |
+| `q-seti`, byte 1 | 1 | 0 |
+
+### What was tricky to build
+
+Nothing. The risk is on paper, not in the code.
+
+### What warrants a second pair of eyes
+
+- Only 4 × 6 was tested. Only the picture data was compared, not the commands around it.
+- Does the printer accept RLE together with the Advanced B&W commands? Highlight point "on" marks
+  the photo inside `d-bsnd` (`escpr_photo_rect.py`). RLE rows have no such place.
+
+### What should be done in the future
+
+- Decide with the user how much moves to Go. One test print in RLE mode before relying on it.
+
+### Code review instructions
+
+`cd scripts/go-rle && go run . page.rgb output.escpr` (files made with `22-capture-linux-escpr2.sh`
+and `EPS_COMPRESSION=1`)
+
+### Technical details
+
+- Row: `x`, `y` (2 bytes each, big-endian), packed flag, length (2 bytes), data.
+- Run of 2 to 129 pixels: byte `257 − n`, then one pixel. Others, 1 to 128: byte `n − 1`, then pixels.
+- All-white rows are left out. A row that does not get smaller is sent as it is.
