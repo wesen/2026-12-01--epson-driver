@@ -72,7 +72,8 @@ def main() -> int:
     except (KeyError, ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f'Not confirmed: {exc}. A page may have printed. Check the printer before retrying.', file=sys.stderr)
         return 1
-    print(f"The printer says the job is {status['state']}, pages: {status.get('job_impressions_completed')}. Check whether a pattern came out.")
+    # The ET-8550 reports 0 pages for a nozzle check, even when the pattern prints.
+    print(f"The printer says the job is {status['state']}. Look at the pattern: gaps in the lines mean clogged nozzles.")
     return 0 if status['state'] == 'completed' else 1
 
 

@@ -12839,3 +12839,66 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_nozzle_check.py`.
 ### Technical details
 
 NC data is 00 00 (`CRemoteNC::Set(1)`).
+
+## Step 185: The nozzle check printed
+
+### Prompt Context
+
+**User prompt (verbatim):** "[Image #3] sorry for the bad quality but yello magenta gray are fine. Cyan has 2 offset ticks, PB has a few missing ones and a imisaligned one, and black has weird double one"
+
+**Assistant interpretation:** Record the pattern.
+
+**Inferred user intent:** Find the cause of the banding.
+
+### What I did
+
+- Read the user's photo of the pattern and recorded what it shows.
+- Corrected the command's closing message.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+The message suggested that 0 pages may mean that nothing printed.
+
+### What worked
+
+Job 9 printed the pattern. The printer still reports 0 pages for it.
+
+| Ink | User's reading |
+|---|---|
+| Y, M, GY | fine |
+| C | 2 offset ticks |
+| PB | a few missing, one misaligned |
+| BK | one odd double line |
+
+In the photo I see three gaps and one bent line in PB, an offset spot near the top left of C,
+and one thick dark mark in BK. The photo is not sharp.
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+The nozzle check works over IPP, with Epson's bytes and our EJL lines.
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+That these nozzles cause the banding is likely, but not shown.
+
+### What should be done in the future
+
+Clean the head once, if the user wants, and check again. Then compare a print.
+
+### Code review instructions
+
+None.
+
+### Technical details
+
+Epson's file lists cleaning type 6 for this printer. It is not added.
