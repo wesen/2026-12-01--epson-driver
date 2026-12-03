@@ -260,6 +260,38 @@ def test_fingerprints():
     assert a == b != c
 
 
+def test_a_changed_file_changes_the_fingerprint(tmp_path):
+    path, other = tmp_path / 'a.json', tmp_path / 'b.json'
+    path.write_text('[1]')
+    other.write_text('[9]')
+    ask = lambda: one(f"report(doc.json('{path}').rows().fingerprint())", read=[tmp_path])
+    first = ask()
+    assert ask() == first
+    other.write_text('[8]')                 # another file does not matter
+    assert ask() == first
+    path.write_text('[2]')
+    assert ask() != first
+    path.write_text('[1]')
+    assert ask() == first
+
+
+@needs_epson
+def test_a_changed_program_changes_the_fingerprint(tmp_path):
+    copy = tmp_path / 'ESCPLib'
+    data = ESCP.read_bytes()
+    ask = lambda **more: one(BIN + "report(lib.fn('CESCPRABWPSetting::SetGamma').strings().fingerprint())", **more)
+    copy.write_bytes(data)
+    assert ask(swaps={'ESCPLib': copy}) == ask()
+    copy.write_bytes(data.replace(b'AutoCut\0', b'AutoCuz\0') if b'AutoCut\0' in data else data + b'\0')
+    assert ask(swaps={'ESCPLib': copy}) != ask()
+
+
+def test_a_fingerprint_reads_files_only_with_permission(tmp_path):
+    (tmp_path / 'a.json').write_text('[1]')
+    assert 'is not allowed' in go(f"report(doc.json('{tmp_path}/a.json').rows().fingerprint())")[1]
+    assert 'does not exist' in go(f"report(doc.json('{tmp_path}/b.json').rows().fingerprint())", read=[tmp_path])[1]
+
+
 @needs_epson
 def test_fragments_can_swap_parts():
     code = BIN + """

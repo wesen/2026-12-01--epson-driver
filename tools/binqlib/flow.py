@@ -12,13 +12,14 @@ NORETURN = {'abort', 'exit', '_exit', '__cxa_throw', '__cxa_rethrow', '__stack_c
 
 
 class Event:
-    __slots__ = ('kind', 'addr', 'block', 'order', 'key', 'name', 'target', 'args', 'state', 'value', 'ptr', 'w', 'tail', 'text')
+    __slots__ = ('kind', 'addr', 'block', 'order', 'key', 'name', 'target', 'args', 'state', 'value', 'ptr', 'w', 'tail', 'text', 'used')
 
     def __init__(self, kind, addr, block, **more):
         self.kind, self.addr, self.block = kind, addr, block
         for n in ('order', 'key', 'name', 'target', 'args', 'state', 'value', 'ptr', 'w', 'text'):
             setattr(self, n, more.get(n))
         self.tail = more.get('tail', False)
+        self.used = more.get('used', frozenset())        # unchecked calls that its values rely on
 
     def vcall(self):
         """(object, slot) for a call through a method table."""
@@ -109,8 +110,8 @@ class Flow:
 
     MAX_INSNS = 60000
 
-    def __init__(self, binary, address):
-        self.binary, self.start = binary, address
+    def __init__(self, binary, address, trust=True):
+        self.binary, self.start, self.trust = binary, address, trust
         self.end = binary.function_end(address)
         self.lift, self.conv = lifter(binary.arch), CONVENTIONS[binary.arch]
         self.name = binary.function_names.get(address, f'sub_{address:x}')
@@ -243,11 +244,13 @@ class Flow:
     @staticmethod
     def _same(a, b):
         return (a.mem is b.mem and a.local is b.local and a.regs == b.regs and a.stack == b.stack and a.regions == b.regions and a.flags == b.flags
-                and a.escaped == b.escaped and a.heap == b.heap)
+                and a.escaped == b.escaped and a.heap == b.heap and a.doubts == b.doubts and a.fresh == b.fresh and a.rewritten == b.rewritten
+                and a.used == b.used and a.returned == b.returned)
 
     def _enter(self, b):
         if b == self.start:
             first = State(self.conv, self.binary, self.bounds)
+            first.trust = self.trust
             if not self.blocks[b].preds: return first
             states = [first] + [self.outs[p] for p in self.blocks[b].preds if p in self.outs]
         else:
@@ -262,6 +265,12 @@ class Flow:
         s = states[0].copy()
         s.escaped = frozenset().union(*(x.escaped for x in states))
         s.bounds = self.bounds
+        for part in ('doubts', 'rewritten', 'used', 'returned'): setattr(s, part, frozenset().union(*(getattr(x, part) for x in states)))
+        s.doubts = frozenset(d for d in s.doubts if d[0] not in s.escaped)
+        edges = sorted({p for x in states for r in x.fresh for p in r})
+        s.fresh = ()
+        for a, z in zip(edges, edges[1:]):
+            if all(x.is_fresh(a, z) for x in states): s.refresh(a, z)
 
         def join(loc, values, w):
             first = values[0]
@@ -324,7 +333,7 @@ class Flow:
     def _inputs(self, b, loc):
         states = [self.outs[p] for p in self.blocks[b].preds if p in self.outs]
         if b == self.start:
-            states = [State(self.conv, self.binary, self.bounds)] + states
+            states = [State(self.conv, self.binary, self.bounds)] + states          # at the entry nothing has been given away
         if loc[0] == 'r':
             w = 128 if loc[1][0] == 'v' or loc[1].startswith('xmm') else 64
             return [x.get(loc[1], w) for x in states]
@@ -355,14 +364,14 @@ class Flow:
     def _block(self, b, s, emit=None):
         block = self.blocks[b]
         for insn in block.insns:
-            s.addr = insn.address
+            s.addr, s.last = insn.address, frozenset()
             kind, target = self.lift.flow(insn)
             if kind == 'next':
                 stores = self.lift.step(insn, s)
                 if emit:
                     for ptr, value, w in stores:
                         if stack_offset(ptr) is None:
-                            emit(Event('store', insn.address, b, ptr=ptr, value=value, w=w))
+                            emit(Event('store', insn.address, b, ptr=ptr, value=value, w=w, used=s.used))
                     self._note_text(insn, s, b, emit)
             elif kind in ('call', 'icall'):
                 where = const(target) if kind == 'call' else self.lift.target(insn, s)
@@ -374,9 +383,10 @@ class Flow:
                 if not self._looks_like_table(where):
                     self._call(insn, where, s, b, emit, tail=True)
             elif kind == 'branch' and emit:
-                emit(Event('branch', insn.address, b, value=self.lift.branch_condition(insn, s)))
+                value = self.lift.branch_condition(insn, s)
+                emit(Event('branch', insn.address, b, value=value, used=s.used))
             elif kind == 'ret' and emit:
-                emit(Event('ret', insn.address, b, value=s.get(self.conv.ret), state=s.copy()))
+                emit(Event('ret', insn.address, b, value=s.get(self.conv.ret), state=s.copy(), used=s.used))
             if kind == 'branch' and target is not None and not self.inside(target) and emit:
                 self.incomplete.append(f'a branch at {insn.address:#x} leaves the function')
 
@@ -396,8 +406,8 @@ class Flow:
             if off is not None: self._taken.add(off)
         if emit:
             args = s.arguments()
-            emit(Event('call', insn.address, b, key=key, name=name, target=where, args=args, state=s.copy(), tail=tail, text=label))
-        s.after_call(key, name)
+            emit(Event('call', insn.address, b, key=key, name=name, target=where, args=args, state=s.copy(), tail=tail, text=label, used=s.used))
+        s.after_call(key, name, where)
 
     def _note_text(self, insn, s, b, emit):
         for op in insn.operands[:2]:
@@ -412,7 +422,7 @@ class Flow:
                 if value is not None and value.is_const and value.w == 64:
                     string = self.binary.string_at(value.value)
                     if string is not None:
-                        emit(Event('string', insn.address, b, text=string, value=value))
+                        emit(Event('string', insn.address, b, text=string, value=value, used=s.last))
                 break
 
     def _events(self):
@@ -429,6 +439,9 @@ class Flow:
                 s = self.ins[b].copy()
                 self._block(b, s, emit)
         self.branches = {e.block: e for e in self.events if e.kind == 'branch'}
+        # unchecked calls that the shape of the code relies on: jump tables and calls through pointers
+        self.shape_used = frozenset().union(*(e.used for e in self.events if e.kind == 'call' and self.lift.flow(self.decode(e.addr))[0] in ('icall', 'ijump')),
+                                            *(self.outs[b].used for b, block in self.blocks.items() if block.end_kind == 'ijump' and b in self.outs))
 
     # --- jump tables ----------------------------------------------------------------------
     def _jump_tables(self):
@@ -443,7 +456,7 @@ class Flow:
                 if k == 'next': self.lift.step(i, s)
                 elif k in ('call', 'icall'):
                     where = const(t) if k == 'call' else self.lift.target(i, s)
-                    s.after_call(i.address, call_name(self.binary, where))
+                    s.after_call(i.address, call_name(self.binary, where), where)
             where = self.lift.target(insn, s)
             found = self._table(where, self.guard_conditions(b.start))
             if found:
@@ -522,7 +535,7 @@ class Flow:
             if k == 'next': self.lift.step(i, s)
             elif k in ('call', 'icall'):
                 where = const(t) if k == 'call' else self.lift.target(i, s)
-                s.after_call(i.address, call_name(self.binary, where))
+                s.after_call(i.address, call_name(self.binary, where), where)
         return self.lift.branch_condition(self.blocks[b].insns[-1], s)
 
     def guard_edges(self, block):

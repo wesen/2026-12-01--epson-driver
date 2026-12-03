@@ -9,7 +9,7 @@ from pathlib import Path
 
 import quickjs
 
-from . import VERSION, epson
+from . import epson
 from .engine import Engine, Job
 from .errors import BinqError
 
@@ -19,7 +19,7 @@ MEMORY = 256 * 1024 * 1024
 
 
 class Host:
-    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None, plan_only=False):
+    def __init__(self, script=None, params=None, allow=(), read=(), write=(), out=print, list_params=False, swaps=None, plan_only=False, strict=False, cache=None):
         self.script = Path(script).resolve() if script else None
         self.params, self.allow, self.out = dict(params or {}), set(allow), out
         self.swaps = {name: Path(path).resolve() for name, path in (swaps or {}).items()}
@@ -28,8 +28,12 @@ class Host:
         self.read_roots = [Path(p).resolve() for p in [*epson.READ_ROOTS, *read, *self.swaps.values()]]
         self.write_roots = [Path(p).resolve() for p in write]
         self.reports, self.declared, self.logs, self.evidence = [], [], [], []
+        self.notes = []          # for the person, about the reports
+        self.earlier = {}        # unchecked calls behind values that the script took out with run()
         self.list_params, self.plan_only = list_params, plan_only
         self.engine = Engine(self)
+        self.engine.strict = strict
+        self.cache, self.saved, self.asked = cache, 0, 0         # answers from earlier runs; how many we used; how many questions there were
 
     # --- permissions -------------------------------------------------------------------
     def can_read(self, path):
@@ -70,31 +74,67 @@ class Host:
         return small(reply['value'])
 
     def do_run(self, r):
+        value = self.work_out(r)
+        self.earlier.update(self.evidence[-1].unchecked)
+        return value
+
+    def work_out(self, r):
         if self.plan_only: raise BinqError('This script needs a result before it is finished, so its plan cannot be shown without running it.')
         # a live lambda may run another plan while this one is running
         outer = {k: getattr(self.engine, k, None) for k in ('nodes', 'keys', 'stack', 'bound')}
         self.engine.bound = {}
         try:
-            value, evidence = self.engine.run(r['plan'])
+            value, evidence = self.answer(r['plan'])
         finally:
             for k, v in outer.items(): setattr(self.engine, k, v)
         self.evidence.append(evidence)
         return value
 
+    def answer(self, plan):
+        """(value, evidence) for a plan, perhaps saved by an earlier run."""
+        from .engine import Evidence
+        self.asked += 1
+        found = self.cache.key(self, plan) if self.cache else None
+        if found is not None:
+            record = self.cache.get(found[0])
+            if record is not None:
+                self.saved += 1
+                evidence = Evidence()
+                for name, v in record['evidence'].items(): setattr(evidence, name, v)
+                return record['value'], evidence
+        value, evidence = self.engine.run(plan)
+        if found is not None and evidence.basis != 'tested' and not evidence.volatile and self.unchanged(plan, found[1], evidence):
+            self.cache.put(found[0], value, evidence)
+        return value, evidence
+
+    def unchanged(self, plan, files, evidence):
+        """Do the files still have the contents that the key stands for, and did the engine see exactly those?"""
+        self.engine.nodes, self.engine.keys = plan['nodes'], {}
+        try: now = self.engine.sources()
+        except (BinqError, OSError): return False
+        return now == files and all(f['sha256'] in files.values() for f in evidence.files.values())
+
     def do_fingerprint(self, r):
-        self.engine.nodes, self.engine.keys = r['plan']['nodes'], {}
-        key = self.engine._key(r['plan']['root'])
-        if key is None: raise BinqError('A plan with a live lambda has no fingerprint')
-        return hashlib.sha256(json.dumps([VERSION, key]).encode()).hexdigest()
+        outer = {k: getattr(self.engine, k, None) for k in ('nodes', 'keys')}
+        try:
+            found = self.engine.fingerprint(r['plan'])
+        finally:
+            for k, v in outer.items(): setattr(self.engine, k, v)
+        if found is None: raise BinqError('A plan with a live lambda has no fingerprint')
+        return found
 
     def do_report(self, r):
         if self.plan_only:
             self.reports.append(r['plan'])
             self.out('\n'.join(outline(r['plan'])))
             return None
-        value = self.do_run(r)
+        value = self.work_out(r)
         self.reports.append(value)
         self.out(json.dumps(value, indent=2, ensure_ascii=False))
+        own = self.evidence[-1].unchecked
+        for line in own: self.notes.append(f'Report {len(self.reports)} relies on {line}')
+        for line in self.earlier:           # plain JavaScript values don't say where they came from
+            if line not in own: self.notes.append(f'Report {len(self.reports)} may rely on {line}')
         return None
 
     def do_log(self, r):

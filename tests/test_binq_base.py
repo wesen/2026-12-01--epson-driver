@@ -135,3 +135,22 @@ def test_wrong_names_get_suggestions():
     assert 'SetGamma' in e.value.hint
     with pytest.raises(BinqError, match='matches 2 functions'):
         b.function('SetGamma')
+
+
+@pytest.mark.parametrize('code,changed', [('c5fdefc0', {'xmm0'}), ('c5fd6fca', {'xmm1'}), ('c5fc77', {f'xmm{i}' for i in range(16)}), ('c5f877', set())],
+                         ids=['vpxor', 'vmovdqa', 'vzeroall', 'vzeroupper'])
+def test_wide_x86_registers_are_not_stale(code, changed):
+    """A 256-bit register and the 128-bit one are the same place."""
+    import capstone
+    from binqlib.lifters import lifter
+    from binqlib.state import CONVENTIONS, State
+    from binqlib.values import const
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    md.detail = True
+    s = State(CONVENTIONS['x86_64'])
+    for i in range(16): s.set(f'xmm{i}', const(i + 1, 128))
+    (insn,) = md.disasm(bytes.fromhex(code), 0x1000)
+    lifter('x86_64').step(insn, s)
+    stale = {f'xmm{i}' for i in range(16) if s.get(f'xmm{i}', 128) == const(i + 1, 128)}
+    assert not stale & changed
+    if not changed: assert len(stale) == 16

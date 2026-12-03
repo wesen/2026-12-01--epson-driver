@@ -41,7 +41,7 @@ class Explorer:
         self.calls, self.named, self.matcher = {}, {}, Matcher(self)
         self.used_inputs, self.later_inputs = set(), False
         self.input_bits = {}
-        self.outcomes, self.cut = [], []
+        self.outcomes, self.cut, self.timed_out = [], [], False
 
     # --- context used by patterns and text -------------------------------------------
     def phi_options(self, e): return None
@@ -106,6 +106,10 @@ class Explorer:
         """Inputs that appear in any condition or result."""
         return {x.args[0] for facts, _, value, _ in self.outcomes for e in [*facts, *([value] if value is not None and isinstance(value, E) else [])]
                 for x in walk(e) if x.op == 'input'}
+
+    def used(self):
+        """Unchecked calls that any outcome relies on."""
+        return frozenset().union(*(path.state.used for *_, path in self.outcomes))
 
     def finish(self, path, kind, value=None):
         if isinstance(value, E): value = rewrite(value, lambda e: path.subst.get(e))
@@ -217,7 +221,9 @@ class Explorer:
         related = [f for f in path.facts[:-1] if any(x in leaves for x in walk(f))]
         if not related: return True
         from .prove import satisfiable
-        return satisfiable(related + [last]) is not False
+        answer = satisfiable(related + [last])
+        if answer is None: self.timed_out = True
+        return answer is not False
 
     # --- calls and effects ----------------------------------------------------------------------
     def _call(self, path, insn, where, tail=False):
@@ -237,7 +243,7 @@ class Explorer:
             self.finish(path, 'throws')
             return True
         ev.state = None
-        s.after_call(key, name)
+        s.after_call(key, name, where)
         path.called = True
         return False
 
