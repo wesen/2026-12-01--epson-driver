@@ -1616,3 +1616,77 @@ Nothing.
 ### Technical details
 
 - 196 files, 24,760 lines added, none removed, before this step.
+
+## Step 22: GitHub builds the packages, and publishes them for a version tag
+
+A new workflow tests the code and builds the Mac and Linux packages. A change on `main` only builds them. A tag like
+`v1.2.3` also publishes them as a release. It has not run on GitHub yet: it was only rehearsed on this Mac.
+
+### Prompt Context
+
+**User prompt (verbatim):** "can we set up CICD so that merging on main builds an image (not publishing it), and tgging with vx.y.z builds the images (linux, mac) and publishes them?"
+
+**Assistant interpretation:** "Image" means the DMG and the Linux package. Publish means a GitHub release.
+
+**Inferred user intent:** Hand out new versions by setting a tag, without building by hand.
+
+**Commit (code):** 515e558 — "Build the packages on GitHub, and publish them for a version tag"
+
+### What I did
+
+- Wrote `.github/workflows/proofsheet.yml`. It also runs for pull requests, so that it can be tried before a merge.
+- Fixed `make-linux.sh` for Linux's own `tar`, and `make-dmg.sh` for a missing Electron folder and a busy Mac.
+- Added a section to the README and a task to the ticket.
+
+### Why
+
+The two scripts had only ever run on this Mac.
+
+### What worked
+
+Rehearsal with the tag `v9.8.7`, in a scratch copy:
+
+| Part | Result |
+|---|---|
+| Version from the tag | 9.8.7 in the app and in the file names |
+| Type check, tests | no errors; 75 unit tests pass, 4 skipped; all Go tests pass |
+| Mac package, built like in a pull request | built, signature in order, package test passes |
+| Linux package, built on this Mac | built |
+| Packing with Linux's `tar`, in a container | same list of files, all owned by root |
+| Go tests on Linux, in a container (arm64) | all pass |
+| Publish step with a stand-in for `gh` | right files and title; stops if the files have another version |
+
+### What didn't work
+
+- `make-linux.sh` used options that only a Mac's `tar` has. Found by reading it.
+- `npm ci` does not fetch all of Electron 45, which `make-dmg.sh` needed. Found by reading the package.
+- electron-builder leaves the app unsigned in pull requests, unless `CSC_FOR_PULL_REQUEST` is set.
+
+### What I learned
+
+- 35 fewer unit tests than in the usual run: the ones that compare with LittleCMS need the repository's Python, which
+  the copy does not have. GitHub will not have it either.
+
+### What was tricky to build
+
+- Only the publish part may write to the repository. The build part gets reading rights only.
+- The actions are fixed to exact commits, since the publish part can write.
+
+### What warrants a second pair of eyes
+
+- Not tried: the workflow on GitHub itself, the download of Electron there, the package test on Linux, and a real release.
+- The app tests (`npm run e2e`) are not part of the workflow, except the package test.
+
+### What should be done in the future
+
+- Push, and look at the first run in pull request 1.
+- Set the first tag after the merge, when the user wants a release.
+
+### Code review instructions
+
+- `git show 515e558`; start with `.github/workflows/proofsheet.yml`.
+
+### Technical details
+
+- `actionlint` is not installed. The file was read with `js-yaml` only, which does not know GitHub's rules.
+- Tags that match: `v[0-9]+.[0-9]+.[0-9]+`. Something like `v1.2.3-beta` does not publish.

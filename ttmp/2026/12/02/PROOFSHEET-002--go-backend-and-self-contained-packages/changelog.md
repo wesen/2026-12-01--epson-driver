@@ -64,3 +64,8 @@ Step 17: saving files is 2-3 times as fast (9844bc0), at most three helpers.
 
 Step 18: the memory left after saving is garbage in the Go program, not a leak.
 
+
+## 2026-12-03
+
+GitHub workflow: build the packages on main, publish them for a tag vX.Y.Z. Not run on GitHub yet
+
