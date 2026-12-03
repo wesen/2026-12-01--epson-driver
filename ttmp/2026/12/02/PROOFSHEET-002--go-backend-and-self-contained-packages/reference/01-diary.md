@@ -848,3 +848,81 @@ The user asked for it. The size that the patches have is the main thing a strip 
 
 - Answer of `POST /api/print`: one JSON value per line, `{"progress":{"step":"check|send|print","sent":…,
   "total":…,"job":…,"state":…,"pages":…,"reasons":[…]}}`, then `{"result":{…}}`. No result line means unclear.
+
+## Step 12: A preview of only the page, and the math of Epson's B&W preview
+
+The app has a Preview without anything around the page, and the blue border can be taken away. I also answered
+whether the math of Epson Print Layout's Advanced B&W preview can be found out: yes, and most of it is known now.
+Nothing was printed, and the app does not use the math yet.
+
+### Prompt Context
+
+**User prompts (verbatim):** "is there a way to hide the blue border for the "selected image" ? or have a pure
+preview view with no chrome / UI around it?", then "there's no preview of the AB&W settings, right? is it possible
+to reverse engineer the maths from the EPL preview?", then "any other things we worked out that might be relevant?"
+
+**Assistant interpretation:** Build both ways to look at the page alone. Check if the math can be found, and say
+what earlier work could help the app.
+
+**Inferred user intent:** Judge a picture on the screen before it is printed, also in Advanced B&W.
+
+**Commit (code):** cb91085 — "Add a preview of only the page, and let the blue border go away"
+
+### What I did
+
+- Preview: button, key F, or Cmd-Y. Esc, F or a click leaves it. Left and right arrows change the sheet.
+- The blue border goes away with a click beside the sheet, or Esc. Delete does nothing without a selection.
+- Asked Epson Print Layout's own program on this Mac for 256 grays at 22 settings, for random colors at 2 settings,
+  and for 15 pairs of settings (`scripts/03-probe-abw-preview.py`).
+- Read the older steps of EPSON-001 for things that the app could use.
+
+### Why
+
+The user asked. The preview of the app only turns the photo gray for Advanced B&W.
+
+### What worked
+
+- 81 unit tests, 38 app tests (6 skipped), and the packaged app alone with the fake printer.
+- Epson's preview, measured:
+
+| Question | Answer |
+|---|---|
+| Does only the gray of a pixel matter? | Yes: 0 of 3,000 random colors differ, at two settings |
+| Tone (gamma) | A power curve, gamma / 220: off by at most 1.5 of 255 |
+| Order of the sliders | Brightness, contrast, shadow and highlight, maximum density, gamma last: pairs are off by at most 4 of 255 |
+| Allowed gammas | 160, 180, 200, 220 and 240. Others end the program with an error |
+
+### What didn't work
+
+- The first version of the second script stopped with `CalledProcessError … returned non-zero exit s…`, because
+  Epson's program does not accept gamma 190. The script now skips such values.
+- My new app test opened the demo data twice, which closes it again: `waiting for locator('#page .pl').first()`.
+- In the first version messages could still appear over the page in the preview. Hidden now.
+
+### What I learned
+
+- The exact table for neutral settings, and the gray formula, were already known (EPSON-001, Steps 145 and 148).
+- The preview is not the paper. The printed density of 18 grays on Premium Glossy is known (EPSON-001, Step 169).
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+- The curves of brightness, contrast, shadow, highlight and density are measured, but not yet a formula.
+- Not checked: whether Epson's preview depends on the paper, and negative values of several sliders together.
+
+### What should be done in the future
+
+- If the user wants it: an Advanced B&W preview in the app, checked against Epson's program.
+
+### Code review instructions
+
+- `git show cb91085`.
+- `.venv/bin/python -I <script> <repository> out.json` on a Mac with Epson Print Layout.
+
+### Technical details
+
+- Pairs, worst difference in the order given above: 4 (contrast then shadow). In the wrong order: up to 51.
+- Gamma with each of the others: at most 2 when gamma comes last, up to 9 when it comes first.

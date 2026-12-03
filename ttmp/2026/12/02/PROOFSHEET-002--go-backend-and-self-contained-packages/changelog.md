@@ -39,3 +39,8 @@ First sheet printed by the Go program (job 16, Matte 4x6, B&W); Linux package
 
 Step 11: test strips fill the paper, text sizes, print progress (5cbe53b). First color sheet printed by the user from the app: fine.
 
+
+## 2026-12-03
+
+Step 12: page-only preview (cb91085); Epson's Advanced B&W preview math probed.
+
