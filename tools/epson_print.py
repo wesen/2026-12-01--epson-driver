@@ -38,7 +38,7 @@ PAPERS = {'premium-glossy': 'PMPHOTO_HIGH', 'premium-semigloss': 'PSGLOS_HIGH', 
 MAC_NUMBERS = {'velvet-fine-art': 25, 'photo-quality-ink-jet': 29}
 NO_BW = {'photo-quality-ink-jet'}         # Epson does not allow Advanced B&W on it
 SIZES = {'4x6': '4X6FULL', '5x7': '2L', '8x10': '8x10', 'letter': 'Letter', 'a4': 'A4'}
-TESTED = {('premium-glossy', '4x6')}      # printed, and compared with Epson Print Layout
+TESTED = {('premium-glossy', '4x6'), ('premium-semigloss', '4x6'), ('photo-paper-glossy', '4x6'), ('matte', '4x6')}      # B&W, printed and compared with Epson Print Layout by eye
 SLOT = 'RearPaperFeed'
 PAPER_PROBLEMS = ('media-empty', 'media-needed', 'media-jam')      # these stop a job, even when reported as warnings
 TONES = {'darkest': 240, 'darker': 220, 'dark': 200, 'normal': 180, 'light': 160}
@@ -207,8 +207,8 @@ def main() -> int:
     if not work.resolve().is_relative_to(ROOT):
         p.error(f'--work must be inside {ROOT}, because the Epson filter only reads files there')
     work.mkdir(parents=True)
-    if (args.paper, args.size) not in TESTED:
-        print(f'Note: {args.paper} at {args.size} has not been compared with Epson Print Layout yet.', flush=True)
+    if not args.bw or (args.paper, args.size) not in TESTED:
+        print(f'Note: {args.paper} at {args.size} in {"B&W" if args.bw else "color"} has not been compared with Epson Print Layout yet.', flush=True)
     print('Building the job...', flush=True)
     try:
         with quiet(work / 'build.log'):

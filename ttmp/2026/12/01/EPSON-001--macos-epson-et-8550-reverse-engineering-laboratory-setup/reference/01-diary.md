@@ -12672,3 +12672,56 @@ Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
 ### Technical details
 
 Only the first byte of q-setq is changed.
+
+## Step 182: Matte matches, and the banding question
+
+### Prompt Context
+
+**User prompt (verbatim):** "it does match. i see on both horizontal banding (subtle), is that something that is just common to inkjet printers? i think it disappears when using velvet fine art or so, but overall, is this common?"
+
+**Assistant interpretation:** Record the match. Say if banding is normal and what may change it.
+
+**Inferred user intent:** Know if the banding is our fault.
+
+### What I did
+
+- Marked the four 4x6 papers as compared, for B&W only. Color still shows the note.
+- Looked up the print direction in our job and in Epson's Linux header.
+
+**Commit:** the commit that adds this entry
+
+### Why
+
+Print direction is a common cause of banding.
+
+### What worked
+
+The user says Matte matches. It is by eye. Both prints show the same subtle banding.
+
+### What didn't work
+
+Nothing failed.
+
+### What I learned
+
+Our j-setj ends in direction 0. Epson's Linux header calls 0 "Bi-direction", 1 "Uni-direction".
+
+### What was tricky to build
+
+Nothing.
+
+### What warrants a second pair of eyes
+
+What a Mac job sends for this byte was not captured.
+
+### What should be done in the future
+
+Print one sheet with direction 1, if the user wants.
+
+### Code review instructions
+
+Run `.venv/bin/python -m pytest -q tests/test_epson_print.py`.
+
+### Technical details
+
+The Linux filter sets `printDirection = 0` (`src/filter.c:953`).
