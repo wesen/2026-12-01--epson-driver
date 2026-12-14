@@ -1,5 +1,5 @@
 /** Checks before printing. */
-import { EPSON_FEEDERS, EPSON_NO_BW, EPSON_PIXELS } from './catalog';
+import { EPSON_FEEDERS, EPSON_NO_BW, EPSON_PIXELS, PYTHON_PAPERS } from './catalog';
 import { borderlessState, feederMargin, feederTakes, layoutOf, ppiOf, profileFor, type Ctx } from './geometry';
 import { loadedProblem, type LoadedPaper } from './loaded';
 import type { Lot, Sheet } from './types';
@@ -32,6 +32,7 @@ export function checkSheet(cx: Ctx, sh: Sheet, lots: Record<string, Lot>, loaded
     if (!E) err(`The direct ET-8550 route can’t use the ${feederName(sh.source)}. Choose its feeders in the printer settings.`);
     else if (P.driverName && E.not?.includes(P.driverName)) err(`Epson does not allow ${P.short} in ${F.name}`);
     if (route.python && sh.source !== 'et-rear') err('The older Python tools print only from the rear feeder');
+    if (route.python && P.driverName && !(PYTHON_PAPERS as readonly string[]).includes(P.driverName)) err(`The older Python tools can’t print on ${P.short}`);
     const other = loadedProblem(catalog, sh, loaded, units); if (other) warn(other);
     if (!P.driverName) err(`The direct ET-8550 route doesn’t know ${P.short}. Choose its matching Epson paper in the paper editor.`);
   }

@@ -59,7 +59,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:14px;height:
 .ck{display:flex;align-items:center;gap:8px;cursor:pointer}
 .ck.off{color:var(--tx3);cursor:default}
 .seg{display:flex;border:1px solid var(--ed);border-radius:3px;overflow:hidden}
-.seg button{flex:1;min-height:26px;padding:3px 6px;background:var(--b2);border:0;border-left:1px solid var(--ed);color:var(--tx2);cursor:pointer;white-space:nowrap}
+.seg button{flex:1 1 auto;min-height:26px;padding:3px 4px;background:var(--b2);border:0;border-left:1px solid var(--ed);color:var(--tx2);cursor:pointer;white-space:nowrap}
 .seg button:first-child{border-left:0}
 .seg button[aria-pressed=true]{background:#4c4c4c;color:var(--hi)}
 .btn{min-height:28px;padding:0 12px;background:var(--b3);border:1px solid #474747;border-radius:3px;cursor:pointer;white-space:nowrap}

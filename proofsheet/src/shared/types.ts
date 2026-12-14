@@ -39,7 +39,7 @@ export interface Paper {
   /** Seconds between sheets. 0 means not set. */
   dry: number;
   borderless: boolean; feeds: string[]; sizes: string[];
-  /** Name in tools/epson_print.py, if the direct ET-8550 route knows this paper. */
+  /** One of PAPER_NAMES, if the direct ET-8550 route knows this paper. */
   driverName?: string;
   profiles: Record<string, PaperProfile>;
   demo?: boolean;
@@ -82,7 +82,10 @@ export interface BwSettings {
   horizontal: number; vertical: number; highlightPoint: 'off' | 'on' | 'full-page';
 }
 export interface ColorSettings { mode: ColorMode; intent: Intent; bpc: boolean; bw: BwSettings }
-export interface OutputSettings { quality: 'high' | 'max'; ppi: 360 | 720; sharpen: 'off' | 'low' | 'standard' | 'high' }
+/** Quality of the direct ET-8550 route. See EPSON_LEVELS. */
+export type EpsonLevel = 'standard' | 'high' | 'best';
+/** quality: for system print queues. level: for the direct ET-8550 route. Data from before there were levels has none, and means High. */
+export interface OutputSettings { quality: 'high' | 'max'; level?: EpsonLevel; ppi: 360 | 720; sharpen: 'off' | 'low' | 'standard' | 'high' }
 
 /** What a sheet needs to know about its ICC profile. */
 export type SheetProfile = Pick<PaperProfile, 'fileId' | 'description' | 'standIn'>;

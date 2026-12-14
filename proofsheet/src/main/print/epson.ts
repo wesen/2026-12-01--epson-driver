@@ -2,7 +2,7 @@
 import { access } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { EpsonBw, PrintResult, ToolsInfo } from '@shared/ipc';
-import { BW_RANGES, EPSON_PIXELS, PAPER_NAMES } from '@shared/catalog';
+import { BW_RANGES, EPSON_PIXELS, PYTHON_PAPERS } from '@shared/catalog';
 import { BadRequest, int, oneOf, str } from '../check';
 import { isPrinterUri } from '../ink';
 import { run } from '../run';
@@ -35,9 +35,10 @@ export function bwArgs(bw: EpsonBw): string[] {
   return out;
 }
 
-export function epsonArgs(page: string, work: string, t: { uri: string; paper: string; size: string; feeder: string; bw: EpsonBw | null; dryRun: boolean }): string[] {
+export function epsonArgs(page: string, work: string, t: { uri: string; paper: string; size: string; feeder: string; level: string; copies: number; bw: EpsonBw | null; dryRun: boolean }): string[] {
   if (t.feeder !== 'rear') throw new BadRequest('The older Python tools print only from the rear feeder.');
-  const paper = oneOf(t.paper, PAPER_NAMES), size = oneOf(t.size, Object.keys(EPSON_PIXELS)), uri = str(t.uri);
+  if (t.level !== 'high' || t.copies !== 1) throw new BadRequest('The older Python tools print one copy, with quality High.');
+  const paper = oneOf(t.paper, PYTHON_PAPERS), size = oneOf(t.size, Object.keys(EPSON_PIXELS)), uri = str(t.uri);
   if (!t.dryRun && !isPrinterUri(uri)) throw new BadRequest('Set the printer’s address first (Settings → Printers).');
   return ['tools/epson_print.py', page, '--paper', paper, '--size', size, '--work', work, ...(t.bw ? bwArgs(t.bw) : []), ...(t.dryRun ? ['--dry-run'] : ['--printer', uri])];
 }

@@ -1,4 +1,4 @@
-import type { AppSettings, ArrangeSettings, BwSettings, Catalog, ColorSettings, Feeder, GridLayout, Media, Op, OutputSettings, Paper, PrintSizeId, Printer, Sheet, StripSettings } from './types';
+import type { AppSettings, ArrangeSettings, BwSettings, Catalog, ColorSettings, EpsonLevel, Feeder, GridLayout, Media, Op, OutputSettings, Paper, PrintSizeId, Printer, Sheet, StripSettings } from './types';
 import { inch, type Um } from './units';
 
 const even = (v: number) => ({ t: inch(v), b: inch(v), l: inch(v), r: inch(v) });
@@ -36,8 +36,21 @@ export const EPSON_MARGIN: Um = Math.round((8.4 / 72) * 25400);
 /** Papers where a 4×6 Advanced B&W print was compared with Epson's, by eye. */
 export const EPSON_COMPARED = new Set(['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'matte']);
 /** Paper names that tools/epson_print.py knows. */
-export const PAPER_NAMES = ['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'ultra-glossy', 'matte', 'velvet-fine-art', 'photo-quality-ink-jet'] as const;
-export const EPSON_NO_BW = new Set(['photo-quality-ink-jet']);
+export const PYTHON_PAPERS = ['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'ultra-glossy', 'matte', 'velvet-fine-art', 'photo-quality-ink-jet'] as const;
+/** The papers of the direct route (backend/escpr/settings.go). */
+export const PAPER_NAMES = [...PYTHON_PAPERS, 'plain'] as const;
+export const EPSON_NO_BW = new Set(['photo-quality-ink-jet', 'plain']);
+/** The quality levels that Epson's driver has for each paper. Every paper has High, and the older Python tools know only that. */
+export const EPSON_LEVELS: Record<(typeof PAPER_NAMES)[number], EpsonLevel[]> = {
+  'premium-glossy': ['standard', 'high'], 'premium-semigloss': ['standard', 'high'], 'photo-paper-glossy': ['standard', 'high'], 'ultra-glossy': ['standard', 'high', 'best'],
+  matte: ['standard', 'high'], 'velvet-fine-art': ['high'], 'photo-quality-ink-jet': ['standard', 'high'], plain: ['standard', 'high', 'best']
+};
+export const LEVEL_NAMES: Record<EpsonLevel, string> = { standard: 'Standard', high: 'High', best: 'Best' };
+export const levelsOf = (paper: Paper | undefined, printer: Printer): EpsonLevel[] => (printer.route.kind === 'epson' && !printer.route.python && EPSON_LEVELS[paper?.driverName as keyof typeof EPSON_LEVELS]) || ['high'];
+/** The level that a sheet prints with: the chosen one, or High if the paper does not have it. */
+export const levelOf = (paper: Paper | undefined, printer: Printer, out: OutputSettings): EpsonLevel => (out.level && levelsOf(paper, printer).includes(out.level) ? out.level : 'high');
+/** Copies in one job. */
+export const MAX_COPIES = 99;
 export const BW_RANGES = {
   brightness: [-25, 25], contrast: [-25, 25], shadow: [-25, 25], highlight: [-25, 25], maxDensity: [-50, 0], horizontal: [-75, 75], vertical: [-75, 75]
 } as const;

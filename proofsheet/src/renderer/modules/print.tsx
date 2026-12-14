@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react';
-import { BW_RANGES, CAPTION_PT, GROUPS_TEXT, opLabel } from '@shared/catalog';
+import { BW_RANGES, CAPTION_PT, GROUPS_TEXT, LEVEL_NAMES, levelOf, levelsOf, opLabel } from '@shared/catalog';
 import { hasErrors } from '@shared/checks';
 import { loadedIn, loadedText } from '@shared/loaded';
 import { adjustmentsFor, borderlessState, feederTakes, ppiOf, sheetSize } from '@shared/geometry';
@@ -160,10 +160,12 @@ function ColorPanel() {
 }
 
 function JobPanel() {
-  const act = useAct(), sheet = useApp(selectSheet), printer = useApp(selectPrinter), o = sheet.out, direct = printer.route.kind === 'epson', set = (c: Parameters<typeof sh$.outChanged>[0]) => act(sh$.outChanged(c));
+  const act = useAct(), sheet = useApp(selectSheet), printer = useApp(selectPrinter), P = useApp(s => s.catalog.papers[sheet.paper]), o = sheet.out, direct = printer.route.kind === 'epson', levels = levelsOf(P, printer), set = (c: Parameters<typeof sh$.outChanged>[0]) => act(sh$.outChanged(c));
   return <Panel id="job" title="Print job">
-    {direct ? <Mut>The direct ET-8550 route always prints at 360 ppi with its highest tested quality. The choices below apply to saved files.</Mut> : null}
-    {direct ? null : <Seg label="Quality" value={o.quality} options={[['high', 'High'], ['max', 'Max']]} onChange={v => set({ quality: v })} />}
+    {direct ? <>
+      <Seg label="Quality" value={levelOf(P, printer, o)} options={levels.map(l => [l, LEVEL_NAMES[l]] as const)} onChange={v => set({ level: v })} />
+      <Mut>{levels.length > 1 ? '' : `There is only one quality for ${printer.route.kind === 'epson' && printer.route.python ? 'the older Python tools' : P?.short ?? 'this paper'}. `}The direct ET-8550 route always prints at 360 ppi. The resolution below is for saved files.</Mut>
+    </> : <Seg label="Quality" value={o.quality} options={[['high', 'High'], ['max', 'Max']]} onChange={v => set({ quality: v })} />}
     <Seg label="Resolution" value={o.ppi} options={[[360, '360 ppi'], [720, '720 ppi']]} onChange={v => set({ ppi: v })} />
     <Select id="jSharp" label="Sharpening" value={o.sharpen} options={[['off', 'Off'], ['low', 'Low'], ['standard', 'Standard'], ['high', 'High']]} onChange={v => set({ sharpen: v as typeof o.sharpen })} />
   </Panel>;

@@ -88,6 +88,32 @@ test('a sheet goes to the feeder that it shows, and only feeders that take it ca
   await page.keyboard.press('Escape'); await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
 });
 
+/** What a job says about its feeder, paper, quality and pages. */
+const says = (file: string) => {
+  const b = readFileSync(file), after = (m: string, from = 0) => { const i = b.indexOf(m, from, 'latin1'); return i < 0 ? -1 : i + m.length; }, at = after('PP\x03\x00'), q = after('\x1bq\x09\x00\x00\x00setq'), pages: number[] = [];
+  for (let i = 0; (i = after('\x1bp\x01\x00\x00\x00setn', i)) > 0;) pages.push(b[i]);
+  return { feeder: b[at + 2], paper: b[q], quality: b[q + 1], pages, extra: after('\x1bu\x02\x00\x00\x00chku') > 0 };
+};
+
+test('plain paper, quality and copies: what is chosen is in the job and in the history', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, job = page.locator('[data-panel=job]'), levels = job.getByRole('group', { name: 'Quality' }).getByRole('button'), dlg = page.locator('#dlg'), shut = () => page.keyboard.press('Escape');
+  await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  // Without a choice everything is as it was: High, one copy, and the extra commands for photo paper.
+  await print(r, 'done'); expect(says(join(f.dir, 'job-1.escpr'))).toEqual({ feeder: 0, paper: 11, quality: 2, pages: [0], extra: true }); await page.locator('.job [aria-label=Close]').click();
+  await page.selectOption('#pPaper', { label: 'Plain paper' }); await page.selectOption('#pMedia', 'letter'); await page.selectOption('#pSrc', 'et-cassette2'); await expect(levels).toHaveText(['Standard', 'High', 'Best']); await expect(levels.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await levels.nth(0).click(); await page.click('#printBtn'); await expect(dlg).toContainText('Letter 8.5 × 11 in, plain paper'); await expect(dlg).toContainText('QualityStandard'); await expect(dlg).not.toContainText('wait for someone');
+  await page.fill('#pdN', '3'); if (shot) await page.screenshot({ path: join(shot, 'plain.png') }); await page.click('#doPrint'); await expect(page.locator('.job').last()).toHaveAttribute('data-phase', 'done', { timeout: 30_000 }); await expect(page.locator('.job').last()).toContainText('the printer reports 3 pages');
+  expect(says(join(f.dir, 'job-2.escpr'))).toEqual({ feeder: 2, paper: 0, quality: 0, pages: [2, 1, 0], extra: false });
+  await levels.nth(2).click(); await print(r, 'done'); expect(says(join(f.dir, 'job-3.escpr'))).toEqual({ feeder: 2, paper: 0, quality: 2, pages: [0], extra: false });
+  // Matte has no Best. High is shown, and High is printed and written down.
+  await page.selectOption('#pPaper', { label: 'Epson Matte' }); await expect(levels).toHaveText(['Standard', 'High']); await expect(levels.nth(1)).toHaveAttribute('aria-pressed', 'true'); await print(r, 'done'); expect(says(join(f.dir, 'job-4.escpr'))).toEqual({ feeder: 2, paper: 5, quality: 2, pages: [0], extra: true });
+  await page.selectOption('#pPaper', { label: 'Epson Velvet Fine Art' }); await expect(levels).toHaveText(['High']); await expect(job).toContainText('There is only one quality for Velvet Fine Art.');
+  await page.selectOption('#pPaper', { label: 'Plain paper' }); await page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click(); await page.click('#printBtn'); await expect(dlg).toContainText('Epson does not allow Advanced B&W on Plain paper'); await expect(page.locator('#doPrint')).toBeDisabled(); await shut();
+  await page.click('[data-m=history]'); const body = page.locator('body'), rows = page.locator('[data-record]'); await expect(rows).toHaveCount(4);
+  await rows.nth(2).click(); await expect(body).toContainText('ET-8550, direct · 3 copies'); await expect(body).toContainText('Standard · 360 ppi'); await rows.nth(1).click(); await expect(body).toContainText('Best · 360 ppi'); await rows.nth(0).click(); await expect(body).toContainText('High · 360 ppi');
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
 test('the paper that is set on the printer is shown, and a sheet that differs gets a warning before it prints', async () => {
   const f = await fake(), r = await ready(f), { page } = r, dlg = page.locator('#dlg'), go = page.locator('#doPrint'), says = page.locator('#pdLoaded'), open = () => page.click('#printBtn'), shut = () => page.keyboard.press('Escape');
   await page.click('#findPrinter'); const list = page.locator('[data-panel=printer] [data-loaded] dd'); await expect(list).toHaveText(['Letter 8.5 × 11 in, luster', '4 × 6 in, photo paper', 'Letter 8.5 × 11 in, plain paper']);

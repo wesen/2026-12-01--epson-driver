@@ -9,12 +9,12 @@ export interface LoadedPaper { source: string; type: string; w: Um; h: Um }
 type Kind = 'plain' | 'coated' | 'glossy' | 'semigloss' | 'luster' | 'matte' | 'fine art' | 'other';
 /** The printer has three names for glossy paper. Which one belongs to which Epson paper is not known, so only kinds are compared. */
 const TYPES: Record<string, [Kind, string]> = {
-  stationery: ['plain', 'plain paper'], 'stationery-letterhead': ['plain', 'letterhead'], 'stationery-lightweight': ['plain', 'thin paper'], 'stationery-coated': ['coated', 'coated paper'],
+  stationery: ['plain', 'plain paper'], 'stationery-letterhead': ['other', 'letterhead'], 'stationery-lightweight': ['other', 'thin paper'], 'stationery-coated': ['coated', 'coated paper'],
   photographic: ['glossy', 'photo paper'], 'photographic-glossy': ['glossy', 'glossy photo paper'], 'photographic-high-gloss': ['glossy', 'high gloss photo paper'], 'photographic-semi-gloss': ['semigloss', 'semigloss'],
   'photographic-matte': ['matte', 'matte'], 'com.epson-luster': ['luster', 'luster'], 'com.epson-velvet-fine-art': ['fine art', 'Velvet Fine Art'], envelope: ['other', 'envelope']
 };
 const KINDS: Record<string, Kind[]> = {
-  'premium-glossy': ['glossy'], 'photo-paper-glossy': ['glossy'], 'ultra-glossy': ['glossy'], 'premium-semigloss': ['semigloss'], matte: ['matte'], 'velvet-fine-art': ['fine art'], 'photo-quality-ink-jet': ['coated', 'matte']
+  'premium-glossy': ['glossy'], 'photo-paper-glossy': ['glossy'], 'ultra-glossy': ['glossy'], 'premium-semigloss': ['semigloss'], matte: ['matte'], 'velvet-fine-art': ['fine art'], 'photo-quality-ink-jet': ['coated', 'matte'], plain: ['plain']
 };
 /** Luster has no setting of its own in the print job, but it has one on the printer. */
 const kinds = (P: Paper) => (P.driverName ? [...KINDS[P.driverName] ?? [], ...(/lust/i.test(P.surface) ? ['luster'] : [])] : []);

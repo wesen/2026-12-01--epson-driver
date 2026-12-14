@@ -76,13 +76,13 @@ describe('the paper that is set on the printer', () => {
 describe('data saved by version 1', () => {
   /** As the app before this change saved it. */
   const old = () => {
-    const w = JSON.parse(JSON.stringify(emptyWorkspace())) as SavedWorkspace; w.version = 1;
+    const w = JSON.parse(JSON.stringify(emptyWorkspace())) as SavedWorkspace; w.version = 1; delete w.catalog.papers['et-plain'];
     delete w.catalog.feeders['et-cassette1']; delete w.catalog.feeders['et-cassette2']; w.catalog.printers.et8550.feeders = ['et-rear'];
     for (const p of Object.values(w.catalog.papers)) if (p.id.startsWith('et-')) p.feeds = ['et-rear'];
     return w;
   };
   it('gets the cassettes', () => {
-    const got = readWorkspace(JSON.stringify(old()), 'main'), now = emptyWorkspace(); expect(got.version).toBe(2); expect(got.catalog).toEqual(now.catalog); expect(Object.keys(got.catalog.feeders)).toEqual(Object.keys(now.catalog.feeders)); expect(got.sheets.list[0].source).toBe('et-rear');
+    const got = readWorkspace(JSON.stringify(old()), 'main'), now = emptyWorkspace(); expect(got.version).toBe(VERSION); expect(got.catalog).toEqual(now.catalog); expect(Object.keys(got.catalog.feeders)).toEqual(Object.keys(now.catalog.feeders)); expect(got.sheets.list[0].source).toBe('et-rear');
   });
   it('keeps what the user chose, and other printers', () => {
     const w = old(), cups: Printer = { ...w.catalog.printers.et8550, id: 'c', name: 'Other', route: { kind: 'cups', queue: 'q', options: '', noColorOptions: '' }, feeders: ['auto'] };

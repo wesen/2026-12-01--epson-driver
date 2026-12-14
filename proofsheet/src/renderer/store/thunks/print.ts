@@ -1,6 +1,6 @@
 /** Printing, saving to files, and recording. */
 import { nanoid } from '@reduxjs/toolkit';
-import { EPSON_FEEDERS, EPSON_PIXELS, newSheet, OPS } from '@shared/catalog';
+import { EPSON_FEEDERS, EPSON_PIXELS, levelOf, newSheet, OPS } from '@shared/catalog';
 import { checkSheet, hasErrors } from '@shared/checks';
 import { adjustmentsFor, type Ctx } from '@shared/geometry';
 import type { PageSpec, PrintProgress, PrintResult } from '@shared/ipc';
@@ -50,7 +50,7 @@ async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, t
     // Paper numbers go out untagged, so that nothing converts them again.
     spec = { kind: 'cups', queue: route.queue, options: [route.options, color.mode === 'paper' ? route.noColorOptions : ''].join(' ').trim(), copies: target.copies, media: { w: page.W, h: page.H } };
     embed = color.mode === 'paper' ? null : 'sRGB';
-  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, feeder: EPSON_FEEDERS[sh.source]?.job ?? '', bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun, python: !!route.python };
+  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, feeder: EPSON_FEEDERS[sh.source]?.job ?? '', level: levelOf(s.catalog.papers[sh.paper], cx.printer, sh.out), copies: target.copies, bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun, python: !!route.python };
   else throw new Error('This printer has no connection. Save a file, or record the print only.');
 
   // Load only as much of each photo as the page needs.
@@ -95,10 +95,10 @@ function makeRecord(s: RootState, sh: Sheet, page: Page, o: Partial<HistoryRecor
 }
 const routeName = (s: RootState, t: Target): JobInfo['route'] => (t.kind === 'record' ? 'record' : t.kind === 'file' ? 'file' : s.catalog.printers[s.catalog.printer].route.kind === 'epson' ? 'epson' : 'cups');
 
-/** How long the last sheet of this size, paper and quality took on this printer. */
-export function lastTime(s: RootState, sh: Sheet): number | null {
-  const bw = (x: Sheet) => x.color.mode === 'bw';
-  return s.history.records.find(r => r.job.seconds && r.job.state === 'done' && r.job.copies === 1 && r.printer === s.catalog.printer && r.sheet.media === sh.media && r.sheet.paper === sh.paper && r.sheet.out.quality === sh.out.quality && bw(r.sheet) === bw(sh))?.job.seconds ?? null;
+/** How long the last job with this size, paper, quality and number of copies took on this printer. */
+export function lastTime(s: RootState, sh: Sheet, copies: number): number | null {
+  const bw = (x: Sheet) => x.color.mode === 'bw', P = s.catalog.papers[sh.paper], level = (x: Sheet) => levelOf(P, s.catalog.printers[s.catalog.printer], x.out);
+  return s.history.records.find(r => r.job.seconds && r.job.state === 'done' && r.job.copies === copies && r.printer === s.catalog.printer && r.sheet.media === sh.media && r.sheet.paper === sh.paper && r.sheet.out.quality === sh.out.quality && level(r.sheet) === level(sh) && bw(r.sheet) === bw(sh))?.job.seconds ?? null;
 }
 
 /**
@@ -106,10 +106,12 @@ export function lastTime(s: RootState, sh: Sheet): number | null {
  * s: everything as it was at the start. The user may change it while the job runs, but the record says what was printed.
  */
 async function output(d: Parameters<Thunk>[0], get: () => RootState, s: RootState, sh: Sheet, page: Page, target: Target, title: string, kind: 'print' | 'strip', more: () => Partial<HistoryRecord>): Promise<HistoryRecord | null> {
+  // What is written down is what was printed, also when the paper does not have the chosen level.
+  if (routeName(s, target) === 'epson') sh = { ...sh, out: { ...sh.out, level: levelOf(s.catalog.papers[sh.paper], s.catalog.printers[s.catalog.printer], sh.out) } };
   let job: JobInfo = { route: routeName(s, target), state: 'done', message: 'Recorded only. Proofsheet did not print it.', copies: target.kind === 'print' ? target.copies : 1 };
   if (target.kind !== 'record') {
     const id = nanoid(), from = Date.now(), route = s.catalog.printers[s.catalog.printer].route.kind;
-    d(jobsActions.started({ id, title, from, to: target.kind === 'file' ? 'file' : target.dryRun ? 'test' : route === 'cups' ? 'queue' : 'printer', last: target.kind === 'print' && !target.dryRun ? lastTime(s, sh) : null }));
+    d(jobsActions.started({ id, title, from, to: target.kind === 'file' ? 'file' : target.dryRun ? 'test' : route === 'cups' ? 'queue' : 'printer', last: target.kind === 'print' && !target.dryRun ? lastTime(s, sh, target.copies) : null }));
     let last = 0;
     try {
       const r = await renderPage(s, sh, page, target, title, (part, sending) => { if (sending || part - last > 0.02) { last = part; d(jobsActions.progressed({ id, part, phase: sending ? 'sending' : undefined })); } }, p => d(jobsActions.reported({ id, progress: p, at: Date.now() })));

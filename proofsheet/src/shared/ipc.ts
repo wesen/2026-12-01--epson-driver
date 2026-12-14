@@ -1,6 +1,6 @@
 /** Every call the window may make. Main checks all arguments again. */
 import type { LoadedPaper } from './loaded';
-import type { Ink, PrintRoute } from './types';
+import type { EpsonLevel, Ink, PrintRoute } from './types';
 
 export type WorkspaceName = 'main' | 'demo';
 export interface FileInfo { path: string; name: string; size: number }
@@ -18,7 +18,7 @@ export interface PageSpec {
   target:
     | { kind: 'file'; path: string; format: 'tiff' | 'pdf' }
     | { kind: 'cups'; queue: string; options: string; copies: number; media: { w: number; h: number } }
-    | { kind: 'epson'; uri: string; paper: string; size: string; /** See EPSON_FEEDERS. */ feeder: string; bw: EpsonBw | null; dryRun: boolean; python: boolean };
+    | { kind: 'epson'; uri: string; paper: string; size: string; /** See EPSON_FEEDERS. */ feeder: string; level: EpsonLevel; copies: number; bw: EpsonBw | null; dryRun: boolean; python: boolean };
 }
 export interface EpsonBw { tone: string; brightness: number; contrast: number; shadow: number; highlight: number; maxDensity: number; horizontal: number; vertical: number; highlightPoint: string }
 /** 'unclear': something may have printed. Never retried automatically. */

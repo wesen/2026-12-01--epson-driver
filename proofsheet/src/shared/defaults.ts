@@ -18,9 +18,10 @@ export const EPSON_PAPERS = [
   // The direct route's tool has no setting for Luster yet.
   epsonPaper('premium-luster', 'Premium Luster', 'Luster', 'PK', false), epsonPaper('photo-paper-glossy', 'Photo Paper Glossy', 'Glossy', 'PK'),
   epsonPaper('ultra-glossy', 'Ultra Glossy', 'Glossy', 'PK'), epsonPaper('matte', 'Matte', 'Matte', 'MK'),
-  epsonPaper('velvet-fine-art', 'Velvet Fine Art', 'Matte', 'MK'), epsonPaper('photo-quality-ink-jet', 'Photo Quality Ink Jet', 'Matte', 'MK')
+  epsonPaper('velvet-fine-art', 'Velvet Fine Art', 'Matte', 'MK'), epsonPaper('photo-quality-ink-jet', 'Photo Quality Ink Jet', 'Matte', 'MK'),
+  { ...epsonPaper('plain', '', 'Plain', ''), name: 'Plain paper', short: 'Plain paper' }
 ];
-/** The end of Epson's profile names. */
+/** The end of Epson's profile names. Plain paper has no profile that we know of. */
 const EPSON_LABELS: Record<string, string> = {
   'et-premium-glossy': 'Premium Glossy', 'et-premium-semigloss': 'Premium Semigloss', 'et-premium-luster': 'Premium Luster', 'et-photo-paper-glossy': 'Photo Glossy',
   'et-ultra-glossy': 'Ultra Glossy', 'et-matte': 'Matte', 'et-velvet-fine-art': 'Velvet Fine Art', 'et-photo-quality-ink-jet': 'Photo Quality Ink Jet'
@@ -73,7 +74,7 @@ export function planDefaults(cat: Catalog, installed: InstalledProfile[], queues
   const epson = new Map<string, InstalledProfile>();
   for (const p of EPSON_PAPERS) {
     paper(p);
-    const got = installed.find(x => new RegExp(`^EPSON ET-8550\\b.* ${EPSON_LABELS[p.id]}$`, 'i').test(x.description.trim()));
+    const label = EPSON_LABELS[p.id], got = label && installed.find(x => new RegExp(`^EPSON ET-8550\\b.* ${label}$`, 'i').test(x.description.trim()));
     if (got) { epson.set(p.id, got); if (cat.printers.et8550) add({ paper: p.id, printer: 'et8550', path: got.path }); }
   }
   for (const c of CANON_PAPERS) {

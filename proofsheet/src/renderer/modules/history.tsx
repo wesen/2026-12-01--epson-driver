@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { REASONS } from '@shared/catalog';
+import { LEVEL_NAMES, REASONS } from '@shared/catalog';
 import { layoutOf } from '@shared/geometry';
 import { toCsv } from '@shared/csv';
 import type { HistoryRecord, Status } from '@shared/types';
@@ -52,7 +52,7 @@ export function HistoryRight() {
           ['Paper', `${r.paperName}${r.lot ? ' · lot ' + r.lot : ''}`], ['Size', `${M?.label ?? sh.media}${M?.roll ? ` · ${len(sh.rollLen, units)} long` : ''} · ${cx.catalog.feeders[sh.source]?.name ?? sh.source}`],
           ['Layout', `${sh.layout.kind === 'grid' ? `${sh.layout.rows} × ${sh.layout.cols}, ${sh.layout.fit}, ${len(sh.layout.mt, units)} margins` : 'Packed'}${lo?.items.length ? ' · ' + size(lo.items[0].w, lo.items[0].h, units) : ''}`],
           ['Color', `${r.profile}${c.mode === 'app' ? ` · ${c.intent === 'rel' ? 'Relative' : 'Perceptual'}${c.bpc ? ' · BPC' : ''}` : c.mode === 'bw' ? ` · ${c.bw.tone}` : ''}`],
-          ['Output', `${sh.out.quality === 'max' ? 'Max' : 'High'} · ${sh.out.ppi} ppi · ${sh.out.sharpen} sharpening`], ['Preset', r.preset ? `${r.preset.name} v${r.preset.v}` : 'None'],
+          ['Output', `${r.job.route === 'epson' ? `${LEVEL_NAMES[sh.out.level ?? 'high']} · 360 ppi` : `${sh.out.quality === 'max' ? 'Max' : 'High'} · ${sh.out.ppi} ppi`} · ${sh.out.sharpen} sharpening`], ['Preset', r.preset ? `${r.preset.name} v${r.preset.v}` : 'None'],
           !!r.strip && ['Strip', `${r.strip.op} steps of ${r.strip.step}, ${r.strip.count} patches, ${r.strip.region}; picked ${r.strip.pick ?? 'not yet'}`],
           ['Edition', r.edition ? r.edition.map(e => <div key={`${e.img} ${e.n}`}>{r.imgs.find(i => i.id === e.img)?.name} {e.n} of {e.of}</div>) : 'Not numbered']
         ]} />

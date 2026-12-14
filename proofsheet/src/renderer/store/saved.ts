@@ -7,8 +7,11 @@ import type { Adjustment, AppSettings, ArrangeSettings, Catalog, Edition, Histor
 import type { CatalogState, PhotosState } from './slices/data';
 import type { UiState } from './slices/ui';
 
-/** 2: the cassettes of the ET-8550. An app that only knows 1 would print their sheets from the rear feeder, so it must refuse them. */
-export const VERSION = 2;
+/**
+ * 2: the cassettes of the ET-8550. An app that only knows 1 would print their sheets from the rear feeder, so it must refuse them.
+ * 3: plain paper, and the quality of the direct route. An older app would print everything with High.
+ */
+export const VERSION = 3;
 export interface SavedWorkspace {
   version: number; settings: AppSettings; catalog: CatalogState; photos: PhotosState; sheets: { list: Sheet[]; cur: number }; presets: Preset[];
   adjustments: Record<string, Adjustment[]>; lots: Record<string, Lot>; editions: Record<string, Edition>; arrange: ArrangeSettings; strip: StripSettings;
@@ -47,12 +50,20 @@ function withCassettes(c: CatalogState): CatalogState {
   };
 }
 
+/** From version 2: the direct route had no plain paper. It is added once, after the other Epson papers, so that it can be deleted. */
+function withPlain(c: CatalogState): CatalogState {
+  const plain = EPSON_PAPERS.find(p => p.driverName === 'plain')!; if (c.papers[plain.id] || !Object.values(c.printers).some(p => p.route.kind === 'epson')) return c;
+  const list = Object.values(c.papers), at = list.findLastIndex(p => p.id.startsWith('et-')) + 1 || list.length;
+  return { ...c, papers: Object.fromEntries([...list.slice(0, at), plain, ...list.slice(at)].map(p => [p.id, p])) };
+}
+
 /** Read a saved file. Missing parts get their starting values. Throws when it comes from a newer version of the app. */
 export function readWorkspace(json: string, name: WorkspaceName): SavedWorkspace {
   const d = JSON.parse(json) as Partial<SavedWorkspace>, base = newWorkspace(name);
   if (typeof d.version === 'number' && d.version > VERSION) throw new Error('The saved data was made by a newer version of Proofsheet.');
   const w: SavedWorkspace = { ...base, ...d, version: VERSION, settings: { ...base.settings, ...d.settings }, arrange: { ...base.arrange, ...d.arrange }, strip: { ...base.strip, ...d.strip } };
   if ((d.version ?? 1) < 2) w.catalog = withCassettes(w.catalog);
+  if ((d.version ?? 1) < 3) w.catalog = withPlain(w.catalog);
   if (!w.sheets.list.length) w.sheets = base.sheets;
   w.sheets = { list: w.sheets.list.map(s => ({ ...s, color: { ...COLOR_DEFAULT, ...s.color, bw: { ...COLOR_DEFAULT.bw, ...s.color?.bw } }, out: { ...OUT_DEFAULT, ...s.out } })), cur: Math.min(Math.max(0, w.sheets.cur), w.sheets.list.length - 1) };
   if (!w.catalog.printers[w.catalog.printer]) w.catalog = { ...w.catalog, printer: Object.keys(w.catalog.printers)[0] };
