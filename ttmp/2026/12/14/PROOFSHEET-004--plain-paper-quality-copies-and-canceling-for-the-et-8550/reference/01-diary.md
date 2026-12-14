@@ -107,3 +107,83 @@ The four things all change what is sent to the printer, and a wrong job costs pa
 
 - `q-setq` starts with the number of the paper, then the quality: `00 01 …` is plain paper, High.
 - `p-setn` in Epson's driver: 0 for the last page, 1 for the one before, 2 for all others.
+
+## Step 2: The Go program builds plain paper jobs, levels and copies
+
+The Go program now builds jobs for plain paper, for every quality level that Epson has, and for 1 to 99 copies. 41 complete
+jobs are equal to what Epson's whole Linux driver makes, byte for byte. This time the whole driver ran in the container,
+from a CUPS page to the finished job, and not only its last part.
+
+Jobs without a new choice did not change. I built all 207 combinations of paper, size, feeder and color or B&W that were
+possible before, with the old and the new code, and the checksums are the same.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 1 of the tasks.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** 53b64ea — "Build jobs for plain paper, with a quality level and copies, checked against Epson's whole driver"
+
+### What I did
+
+- `scripts/01-make-job-hashes.py`: a small C program writes CUPS pages, Epson's wrapper and filter turn them into jobs. Only
+  checksums are kept, in `backend/escpr/testdata/choices.json`.
+- `escpr/settings.go`: each paper has its levels. `plain` has the mark `asFilter`: none of our extra commands.
+- `escpr/job.go`: a job comes in parts. Copies use the same picture in memory.
+- `printing.go`: compares the printed pages with the copies. More pages get more time.
+
+### Why
+
+Copies are decided in Epson's wrapper, not in its filter. I had read that code, but reading is not running.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| New jobs against Epson's driver | 41 of 41 equal |
+| Marks of 5 copies from Epson's driver | 2, 2, 2, 1, 0, as read in the source |
+| Old combinations, old code against new code | 207 of 207 equal |
+| All Go tests | pass |
+
+### What didn't work
+
+- The first run of Epson's whole driver gave 410,801 bytes for a job that its filter alone makes with 408,753. Cause: the
+  driver file says `ESCPRCompression: 3, 16`, which is Epson's closed packing. The script now changes this line in its
+  copy to the packing of the app (RLE).
+- That showed a gap in my design. The two plain sheets of EPSON-001 used Epson's packing, because script 22 has 3 as its
+  normal value. I had written "known to come out" for our form. The design now says what was printed and what was not.
+- `TestLevelAndCopiesMustBeSet` failed once: `plain: Epson does not allow Advanced B&W on this paper`. The code was right,
+  my test looked for the word "plain".
+
+### What I learned
+
+- RLE was printed on this printer, on Matte (PROOFSHEET-002, Step 8). Plain paper without extra commands was printed with the
+  other packing. Both together were not.
+- The printer takes the data about as fast as it prints. So the time limit for sending must grow with the copies.
+
+### What was tricky to build
+
+- Epson's wrapper asks CUPS for the driver file of a queue. There is no CUPS in the container. It also looks in the folder
+  `CUPS_SERVERROOT/ppd`, and the name of the queue is the name by which the program was started (`exec -a`).
+
+### What warrants a second pair of eyes
+
+- `Job.parts`: the end of a page and the start of the next one are in one part.
+- Plain paper uses the number of the Linux driver. The number of Epson's Mac driver is not known.
+
+### What should be done in the future
+
+- Phase 2: canceling.
+
+### Code review instructions
+
+- `escpr/job.go` from `Build` to `startPage`, then `escpr/choices_test.go`.
+- `cd proofsheet/backend && go test ./escpr ./printing`
+
+### Technical details
+
+- Levels: `standard`, `high`, `best`. Bytes 1, 2 for most papers; 0, 1, 2 for plain and Ultra Glossy; only 2 for Velvet.
+- Time limits for each page: 15 minutes for sending, 5 minutes for watching afterwards.
