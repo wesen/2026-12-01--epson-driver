@@ -278,3 +278,87 @@ after the printer has taken the cancel. What it does with half a job is not know
 - A print that is canceled after k pages has the state `canceled` and `pages: k`.
 - When the number of pages is not told, the state is `unclear`.
 - After a cancel the job is watched for 5 more minutes.
+
+## Step 4: The app offers plain paper, quality and copies
+
+In the app there is now a paper "Plain paper", a choice of quality in the panel "Print job", and a field for copies in the
+print dialog. What is chosen is in the job and in the history. Data that was saved before gets plain paper once.
+
+Without a new choice everything is as before: quality High and one copy. If a paper does not have the chosen level, High
+is shown, printed and written down.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 3 of the tasks.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** da6f518 — "Offer plain paper, quality levels and copies for the direct ET-8550 connection"
+
+### What I did
+
+- `shared/catalog.ts`: `EPSON_LEVELS`, `levelOf`, `PAPER_NAMES` with plain, `PYTHON_PAPERS` without it.
+- `shared/defaults.ts`, `shared/loaded.ts`: the paper, and that it fits what the printer calls "stationery".
+- `store/saved.ts`: version 3 of the saved data.
+- `modules/print.tsx`, `dialogs/print.tsx`, `modules/history.tsx`, `store/thunks/print.ts`: the choices and the record.
+- `main/print/epson.ts`: the older Python tools refuse plain paper, other levels and copies.
+- `styles.css`: buttons in a group are now as wide as their text.
+
+### Why
+
+The level is a new setting and not the old "Quality" (High, Max). The old one belongs to system print queues, and it is in
+every saved sheet with the value Max. Reading Max as "Best" would have changed what existing sheets print.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Typecheck | pass |
+| Unit tests | 106 pass, 4 skipped |
+| Printing tests with the fake printer | 10 of 12 pass |
+
+- The app and the Go program allow the same combinations. Both tests read the file that was made with Epson's driver.
+- In the job for 3 copies of plain Letter from cassette 2 with Standard: feeder 2, paper 0, quality 0, pages 2, 1, 0.
+
+### What didn't work
+
+- The 2 tests that fail are the same ones that failed on this computer before this ticket: "the card shows each step while
+  a page is printed" (`Expected: > 5, Received: 1`) and "without the Go program the app says so and ends"
+  (`Expected: 1, Received: null`). See PROOFSHEET-003.
+- I first put `level: 'high'` into the starting values of every sheet. Then `a saved workspace reads back the same` failed,
+  because reading added the level to older sheets. Now a missing level simply means High, and nothing is added.
+- `expected 3 to be 2`: a test had the number of the saved version written in. It now uses the constant.
+- On a screenshot the button "Standard" was cut off ("Standar"). "Proofsheet" had the same problem before ("Proofsh").
+
+### What I learned
+
+- The text in the panel was wrong before: it said that all choices below apply only to saved files. Sharpening is also used
+  for the direct route. Only the resolution is not.
+- The setting High or Max of system print queues changes nothing but the history. It is in the roadmap now.
+
+### What was tricky to build
+
+- Saved data: plain paper must be added once, after the other Epson papers, and never again when the user deletes it. The
+  version number decides, not if the paper is missing.
+
+### What warrants a second pair of eyes
+
+- `withPlain` in `store/saved.ts`. An app from before this change refuses the new data. That is on purpose: it would print
+  everything with High and one copy.
+- Letterhead and thin paper no longer count as plain paper when the app compares with what is set on the printer.
+
+### What should be done in the future
+
+- Phase 4: the Cancel button.
+- Find out why the two old tests fail on Linux.
+
+### Code review instructions
+
+- `tests/unit/choices.test.ts`, then `levelOf` in `shared/catalog.ts` and where it is used.
+- `npx playwright test tests/e2e/builtin.spec.ts -g "plain paper"`
+
+### Technical details
+
+- The time that a sheet will take is now taken from the last job with the same quality and number of copies.

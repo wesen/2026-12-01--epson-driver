@@ -15,3 +15,7 @@ Phase 1: plain paper, levels and copies in the Go program; 41 jobs equal Epson's
 ## 2026-12-14
 
 Phase 2: canceling and the list of waiting jobs in the Go program (2be39f6)
+
+## 2026-12-14
+
+Phase 3: plain paper, quality and copies in the app; saved data version 3 (da6f518)
