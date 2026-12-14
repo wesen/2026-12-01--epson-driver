@@ -2246,3 +2246,88 @@ The answers name a commit, so the push had to come first.
 
 - Build: run 47226664329.
 - Answers: 4792987494, 4792987717, 4792988016.
+
+## Step 31: The app runs on a Linux computer, and finds the real ET-8550
+
+The app was built from `main` (6574f0a) and started on a Linux computer with a real screen, for the first time.
+It finds the ET-8550 on the network in 3 seconds and reads its ink levels. Nothing was printed, and no code changed.
+
+Two things stood in the way of the start: the Electron program was not there after `npm ci`, and Chromium's sandbox
+helper is not set up on this computer. The app now runs without the Chromium sandbox, until the user sets the helper up.
+
+### Prompt Context
+
+**User prompt (verbatim):** "build and start and see if you can find our ET8550"
+
+**Assistant interpretation:** Build the app here, start it, and check that it finds the printer on the network. Do not print.
+
+**Inferred user intent:** Know if the app can be used from this Linux computer with the real printer.
+
+**Commit (code):** N/A — no code changed. Built from 6574f0a.
+
+### What I did
+
+- `npm ci`, `npm run build`, then `npx --no-install install-electron` in `proofsheet/`.
+- Asked the Go program alone: `GET /api/printer/discover`, then `POST /api/printer/state`.
+- Clicked through the built app with Playwright and an empty, temporary data folder: "Find the printer…", "Read ink levels".
+- Started the app for the user with the normal data folder: `npm start -- --noSandbox`.
+
+### Why
+
+The Go program was asked first, so that a network problem and a problem of the window can be told apart.
+The temporary data folder keeps test clicks out of the user's data.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Build, Go and app | passed |
+| `avahi-browse` (the system's own search) | one ET-8550 |
+| Go program: discover | the same ET-8550, as `ipps`, in 3.0 s |
+| Go program: state | idle, no warnings |
+| App: "Find the printer…" | "Found EPSON ET-8550 Series" after 3069 ms. The address is saved |
+| App: "Read ink levels" | MB 83, PB 60, C 67, Y 62, M 63, GY 35 |
+| Errors in the console of the window | none |
+
+### What didn't work
+
+- After `npm ci`, `node_modules/electron/dist` did not exist. `install-electron` made it.
+- `npm start` stopped with exit code 1:
+
+```
+FATAL:sandbox/linux/suid/client/setuid_sandbox_host.cc:172] The SUID sandbox helper binary was found, but is not
+configured correctly. Rather than run without sandboxing I'm aborting now. You need to make sure that
+…/proofsheet/node_modules/electron/dist/chrome-sandbox is owned by root and has mode 4755.
+```
+
+- The first test script waited 30 s for a disabled button: `getByRole('button', { name: 'Edit…' }).first()` is the one
+  for presets, behind the dialog. This was a mistake in the script, not in the app.
+
+### What I learned
+
+- The sandbox problem in the README (Ubuntu 24.04 and others) also comes up when running from the repository.
+  Here `kernel.apparmor_restrict_unprivileged_userns` is 1.
+- Finding always takes the full 3 seconds, because the Go program waits for more printers to answer.
+
+### What was tricky to build
+
+- Nothing was built. The tests in `tests/e2e` could not be used as they are: they use a fake network on purpose.
+
+### What warrants a second pair of eyes
+
+- `--noSandbox` turns off a protection of Chromium. It was used for this start only. It is in no file.
+
+### What should be done in the future
+
+- The user may set up the helper once (needs `sudo`). Then `npm start` works without the flag. Installing Electron again undoes it.
+- Say in the README, under "Work on it", what Linux needs: `install-electron`, and the sandbox helper.
+- The Linux package from GitHub was not tried here. Only the app built from the repository was.
+
+### Code review instructions
+
+- Nothing to review. To see it again: `npm start -- --noSandbox` in `proofsheet/`, then "Find the printer…".
+
+### Technical details
+
+- Linux 6.8, X11, Node 24.18.0, Go 1.25.5, Electron 45.3.4.
+- The address and the network name of the printer are left out, because the repository is public.
