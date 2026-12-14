@@ -260,3 +260,87 @@ The app does not show this yet.
 
 - IPP value types: `0x34` begins a set, `0x4a` is a name inside it, `0x37` ends it.
 - Sizes are in 1/100 mm: Letter is 21590 × 27940.
+
+## Step 4: The app offers the feeders and sends the chosen one
+
+In the Paper panel, "Feed" now has the rear feeder, cassette 1, cassette 2, and the printer's choice. The chosen one is in
+the print job. A click test proves the whole way: it chooses each feeder, prints to the fake printer, and looks at the bytes.
+
+Old saved data gets the new feeders when it is opened. What is loaded is still not shown; that is the next step.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 3 of the tasks.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** 1195637 — "Choose the feeder of the ET-8550 in the app, and send it with the job"
+
+### What I did
+
+| Where | What |
+|---|---|
+| `shared/catalog.ts` | `EPSON_FEEDERS` (names in the job and at the printer), `EPSON_FEEDER_LIST`. A feeder may have a list of sizes |
+| `shared/defaults.ts` | Epson's papers may use all four. Velvet Fine Art: rear and printer's choice |
+| `shared/geometry.ts`, `strip.ts`, `pack.ts` | Sheets, test strips and Arrange only use a feeder that takes the size |
+| `shared/checks.ts` | Errors for a wrong size, a paper that Epson does not allow, a feeder of another printer, and the older Python tools |
+| `store/saved.ts` | Version 2. `withCassettes` changes data of version 1 |
+| `modules/print.tsx`, `dialogs/printer.tsx` | Feeders that don't fit are gray and say why. The printer dialog shows only the feeders of the direct route |
+| `main/print/jobs.ts`, `epson.ts` | Pass the feeder on. The older Python tools refuse all but the rear one |
+
+### Why
+
+- The app and the Go program must allow the same things. A unit test compares the app with `feeders.json`, the file that
+  the Go test uses too.
+- Canon's papers stay at "rear" and "printer's choice". Nobody told us if they fit into a cassette.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Unit tests | 91 passed, 4 skipped (10 of them new) |
+| Click tests | 41 passed, 3 failed, 6 skipped |
+| New click test: each feeder, bytes at the fake printer | `00 01 01`, `00 01 02`, `00 01 ff`, `00 01 00` |
+
+### What didn't work
+
+- Two of the three click tests failed before this work too (Step 1).
+- The third was new: "Preview shows only the page, and the blue border can go away":
+  `Expected: > 0.9  Received: 0.6622222222222223`. It had passed in the first run. Alone it passed 12 of 12 times with this
+  change, and 12 of 12 without. So it probably measures the page too early when the computer is busy. Not proven.
+- One unit test ran into its limit of 5 seconds once (`never crashes in a strange way on damaged files`, 5080 ms). Alone it
+  needs about 2.7 seconds, with and without this change. The computer was busy. Three more full runs passed.
+
+### What I learned
+
+- "Printer's choice" existed before, and could be ticked for the ET-8550. Now it really is sent.
+- A direct ET-8550 could be added in the demo data, where its feeders did not exist. Now they come along with the printer.
+
+### What was tricky to build
+
+- When the size changes, the sheet may have to leave its feeder: cassette 1 does not take Letter. It then goes to the rear
+  feeder, and "Feed" shows it. The rule for this existed (`fixSheet`), but knew no sizes.
+- Old data: only Epson papers that still had exactly "rear feeder" get the new ones. Everything that the user chose stays.
+
+### What warrants a second pair of eyes
+
+- `withCassettes` in `store/saved.ts`. It changes the user's data, once. The file from before stays as `.bak` until the next
+  save replaces it.
+- After going from Letter back to 4×6, the sheet stays in the rear feeder. It does not go back to cassette 1 by itself.
+- Arrange always takes the first feeder that fits, which is the rear one.
+
+### What should be done in the future
+
+- Phase 4: show what is loaded, and warn.
+
+### Code review instructions
+
+- `shared/catalog.ts`, then `tests/unit/feeders.test.ts`, then `store/saved.ts`.
+- `npm test`, and `npx playwright test tests/e2e/builtin.spec.ts -g "goes to the feeder"`.
+
+### Technical details
+
+- Name in the app, in the job, at the printer: `et-rear` / `rear` / `rear`, `et-cassette1` / `cassette1` / `photo`,
+  `et-cassette2` / `cassette2` / `main`, `auto` / `auto` / `auto`.
