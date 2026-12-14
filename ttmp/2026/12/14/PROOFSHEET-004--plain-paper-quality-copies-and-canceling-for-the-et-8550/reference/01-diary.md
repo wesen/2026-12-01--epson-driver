@@ -362,3 +362,157 @@ every saved sheet with the value Max. Reading Max as "Best" would have changed w
 ### Technical details
 
 - The time that a sheet will take is now taken from the last job with the same quality and number of copies.
+
+## Step 5: A Cancel button, and the list of waiting jobs
+
+The card of a print has a Cancel button, while the page is made, sent and printed. The printer dialog has "Waiting jobs…",
+a list of everything that the printer has not finished. A card of a print that failed or is unclear leads there too.
+
+Only printed pages are written down. When a job for three copies is canceled after the first, History says one copy, one
+sheet is taken from the box, and one number of an edition is used.
+
+### Prompt Context
+
+**User prompts (verbatim):** "continue", and while the tests were running: "do you think you ar overtesting running the
+full suite all the time?"
+
+**Assistant interpretation:** Phase 4 of the tasks. And: test less broadly.
+
+**Inferred user intent:** Same as Step 1. Faster progress, without long test runs after each small change.
+
+**Commit (code):** a5b0dd0 — "Cancel a print from its card, and list the jobs that wait at the printer"
+
+### What I did
+
+- `store/thunks/print.ts`: `cancelJob`, `numbersOf` for editions, the new result `canceled`.
+- `components/Jobs.tsx`: the button, printed pages of several copies, the way to the list.
+- `dialogs/printer.tsx`: `PrinterJobsDialog`. `main/index.ts`, `main/print/jobs.ts`: the calls.
+- `ipp/client.go`: the system may take only 128 KB of a job at once.
+- The fake printer takes only a little data at a time, too.
+- Answered the question about testing: partly yes. Repeating the cancel tests was worth it. Running all Go tests and the
+  whole printing suite after small edits was not. The complete suite ran once for this ticket, at the end.
+
+### Why
+
+The printer's screen is broken. After the app stops watching a job, or after it was closed, a stuck job could only be
+removed with a Python script.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Unit tests | 108 pass, 3 skipped |
+| Go tests for sending, with the race detector | pass |
+| All end-to-end tests | 47 pass, 1 fails, 6 skipped |
+
+- "The card shows each step while a page is printed" passes now. It had failed on Linux since PROOFSHEET-003.
+
+### What didn't work
+
+- The first run of the new cancel test failed: `Not printed: the printer reports media-needed-error.` The fake printer
+  still wanted paper for the job before, which was canceled. It now complains only while it has a job.
+- My new fake printer read a job four times faster than the old one. It now reads 16 KB at a time.
+- A smaller receive buffer in the fake printer alone did not help the old test. The card still went from nothing to
+  `Sending · 3.2 MB of 3.2 MB`. The reason was on the sending side, see below.
+- "Without the Go program the app says so and ends" still fails here (`Expected: 1, Received: null`). It starts Electron without
+  `--no-sandbox`, and the sandbox helper is not set up on this computer.
+
+### What I learned
+
+- The old failing test had found a real fault. Linux takes up to 4 MB from a program at once. The app counted this as
+  sent. So with a small job, the card said "sent" while the printer had almost nothing.
+
+### What was tricky to build
+
+- The moment between "the page is made" and "the page is handed over". Before it, the window stops by itself. After it,
+  the Go program must be asked. Both look at one object, and nothing waits between the last look and the handing over.
+
+### What warrants a second pair of eyes
+
+- `renderPage` and `output` in `store/thunks/print.ts`.
+- The limit of 128 KB could slow down sending in a slow network. With the real printer it was not measured.
+
+### What should be done in the future
+
+- Cancel buttons for system print queues, if someone needs them. They are in the roadmap.
+
+### Code review instructions
+
+- The test "a print can be canceled while it is made, sent and printed" in `tests/e2e/builtin.spec.ts` tells the story.
+- `npx playwright test tests/e2e/builtin.spec.ts -g "canceled"`
+
+### Technical details
+
+- `pageCancel` now answers if the cancel is under way. The result comes from `pageFinish`.
+- For print queues and the older Python tools, Cancel is offered only while the page is made.
+
+## Step 6: Tried with the real printer, without printing
+
+The new app was opened with a copy of the user's data and asked the real ET-8550. Plain Letter in cassette 2 fits what is
+set there, so there is no warning about paper. The same sheet in the rear feeder gets one. Nothing was printed.
+
+README and roadmap are updated. What is open needs paper: one plain sheet, one job with two copies, and one cancel.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 5 of the tasks. Stop before phase 6.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** 0ff2636 — "Describe plain paper, quality, copies and canceling in the README, and update the roadmap"
+
+### What I did
+
+- Asked the real printer for its waiting jobs with the new Go program, and tried to cancel job 17, which ended long ago.
+- Built a job for two copies of a white Letter page, with "only build".
+- Opened the app with a copy of the user's data. "Print" inside the dialog was never clicked.
+- README, roadmap, and part 8 of the design: what turned out differently.
+
+### Why
+
+The fake printer says what I told it to say.
+
+### What worked
+
+| Question | Answer |
+|---|---|
+| Waiting jobs | none |
+| Cancel job 17, "untitled" | `Job 17 is no longer in the list.` Nothing was sent to the printer for it |
+| Plain Letter, cassette 2 | "Letter 8.5 × 11 in, plain paper", no warning about paper |
+| Plain Letter, rear feeder | "Letter 8.5 × 11 in, luster", with a warning |
+
+- The copy was saved as version 3 with plain paper after the other Epson papers. The checksums of the user's own files were
+  the same before and after.
+
+### What didn't work
+
+- The first run of the script stopped: `page.click: Timeout 15000ms exceeded … waiting for locator('#findPrinter')`. The user
+  has set the address meanwhile, so the button is not there. The second run used "Read ink and paper".
+
+### What I learned
+
+- Nothing.
+
+### What was tricky to build
+
+- Nothing.
+
+### What warrants a second pair of eyes
+
+- Not known until a sheet is printed: if plain paper comes out with RLE and without our extra commands, if the printer
+  counts the pages of several copies, and what it reports after a cancel.
+
+### What should be done in the future
+
+- Phase 6, when the user agrees: one plain Letter sheet from cassette 2. Then two copies. Then a cancel while it prints.
+
+### Code review instructions
+
+- All changes of this ticket: `git diff feeders..print-choices -- proofsheet`.
+
+### Technical details
+
+- Branch `print-choices`, from `feeders`. Not pushed.
+- To use it: close the app, then `npm run build` and start it. `npm start` alone does not build the Go program.
