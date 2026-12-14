@@ -95,16 +95,22 @@ func (c *counter) Read(b []byte) (int, error) {
 	return n, err
 }
 
-func (p *Printer) do(ctx context.Context, r *Request, document []byte, sent func(int64)) (Response, error) {
+// do sends a request, and after it the parts of a document.
+func (p *Printer) do(ctx context.Context, r *Request, document [][]byte, sent func(int64)) (Response, error) {
 	head := r.bytes()
-	body := io.MultiReader(bytes.NewReader(head), &counter{Reader: bytes.NewReader(document), tell: sent})
+	parts, size := make([]io.Reader, len(document)), int64(len(head))
+	for i, d := range document {
+		parts[i] = bytes.NewReader(d)
+		size += int64(len(d))
+	}
+	body := io.MultiReader(bytes.NewReader(head), &counter{Reader: io.MultiReader(parts...), tell: sent})
 	connected := false
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected = true }})
 	q, err := http.NewRequestWithContext(ctx, http.MethodPost, p.post, io.NopCloser(body))
 	if err != nil {
 		return Response{}, NotSent{err}
 	}
-	q.ContentLength = int64(len(head) + len(document))
+	q.ContentLength = size
 	q.Header.Set("Content-Type", "application/ipp")
 	q.Header.Set("User-Agent", "Proofsheet")
 	a, err := p.http.Do(q)
@@ -159,8 +165,8 @@ func (p *Printer) Validate(ctx context.Context, media string) error {
 	return err
 }
 
-// Print sends a job and returns its number. It is never repeated. sent hears how many bytes of it went out.
-func (p *Printer) Print(ctx context.Context, media string, job []byte, sent func(int64)) (int, error) {
+// Print sends a job, part by part, and returns its number. It is never repeated. sent hears how many bytes of it went out.
+func (p *Printer) Print(ctx context.Context, media string, job [][]byte, sent func(int64)) (int, error) {
 	r, err := check(p.do(ctx, p.ticket(PrintJob, media), job, sent))
 	if err != nil {
 		return 0, err

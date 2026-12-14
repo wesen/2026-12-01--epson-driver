@@ -28,7 +28,7 @@ func page(w, h int) []byte {
 	return p
 }
 func spec(uri string) Spec {
-	return Spec{Job: escpr.Job{Paper: "matte", Size: "4x6", Feeder: "cassette2"}, URI: uri, Width: 1356, Height: 2076}
+	return Spec{Job: escpr.Job{Paper: "matte", Size: "4x6", Feeder: "cassette2", Quality: "high", Copies: 1}, URI: uri, Width: 1356, Height: 2076}
 }
 
 const printJob = 2
@@ -80,7 +80,7 @@ func TestTheJobArrivesUnchanged(t *testing.T) {
 	s := spec(p.URI())
 	service().Print(s, page(1356, 2076), nil)
 	want, _ := s.Job.Build(page(1356, 2076))
-	if !bytes.Equal(p.Document, want) || p.Media != "na_index-4x6_4x6in" {
+	if !bytes.Equal(p.Document, bytes.Join(want, nil)) || p.Media != "na_index-4x6_4x6in" {
 		t.Errorf("%d bytes, %s", len(p.Document), p.Media)
 	}
 	// Sideways pages are turned.
@@ -88,8 +88,27 @@ func TestTheJobArrivesUnchanged(t *testing.T) {
 	side := page(2076, 1356)
 	service().Print(s, side, nil)
 	want, _ = s.Job.Build(escpr.Rotate(side, 2076, 1356))
-	if !bytes.Equal(p.Document, want) {
+	if !bytes.Equal(p.Document, bytes.Join(want, nil)) {
 		t.Error("the sideways page differs")
+	}
+}
+
+func TestCopies(t *testing.T) {
+	for _, c := range []struct {
+		copies, printed int
+		state, says     string
+	}{{3, 3, "done", "3 pages"}, {3, 2, "unclear", "2 of 3 pages"}, {3, 0, "unclear", "no page"}, {2, 3, "unclear", "3 of 2 pages"}, {1, 2, "unclear", "2 of 1 pages"}} {
+		p := ipptest.New()
+		p.Pages = int32(c.printed)
+		s := spec(p.URI())
+		s.Copies = c.copies
+		if r := service().Print(s, page(1356, 2076), nil); r.State != c.state || !strings.Contains(r.Message, c.says) {
+			t.Errorf("%d of %d: %+v", c.printed, c.copies, r)
+		}
+		if want, _ := s.Job.Build(page(1356, 2076)); !bytes.Equal(p.Document, bytes.Join(want, nil)) || p.Count(printJob) != 1 {
+			t.Errorf("%d copies: %d bytes in %d jobs", c.copies, len(p.Document), p.Count(printJob))
+		}
+		p.Close()
 	}
 }
 
@@ -104,6 +123,8 @@ func TestNothingIsSent(t *testing.T) {
 		"wrong size":  func(s *Spec) []byte { s.Width++; return good },
 		"no feeder":   func(s *Spec) []byte { s.Feeder = ""; return good },
 		"wrong paper": func(s *Spec) []byte { s.Paper = "gold"; return good },
+		"no quality":  func(s *Spec) []byte { s.Quality = ""; return good },
+		"no copies":   func(s *Spec) []byte { s.Copies = 0; return good },
 		"bad address": func(s *Spec) []byte { s.URI = "http://x"; return good },
 	} {
 		s := spec(p.URI())

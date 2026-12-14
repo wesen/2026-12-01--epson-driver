@@ -40,7 +40,7 @@ type Listener func(Progress)
 type Service struct {
 	Dial       ipp.Dialer
 	Step       time.Duration // between questions about a job
-	Limit      time.Duration // how long to ask
+	Limit      time.Duration // how long to ask, for each page
 	Now        func() time.Time
 	busy       sync.Mutex
 	inProgress sync.WaitGroup
@@ -57,7 +57,7 @@ func failed(format string, a ...any) Result {
 	return Result{State: "failed", Message: fmt.Sprintf(format, a...)}
 }
 
-// Spec of one page.
+// Spec of one page, and how often it is printed.
 type Spec struct {
 	escpr.Job
 	URI    string `json:"uri"`
@@ -97,12 +97,16 @@ func (s *Service) Print(spec Spec, page []byte, tell Listener) Result {
 		return failed("Not printed: %v.", err)
 	}
 	if spec.DryRun {
-		return Result{"done", "The job was built. Nothing was printed.", fmt.Sprintf("%d bytes", len(job))}
+		return Result{"done", "The job was built. Nothing was printed.", fmt.Sprintf("%d bytes", size(job))}
 	}
-	return s.send(spec.URI, job, escpr.Media(spec.Size), tell, func(state string, pages int) Result {
+	return s.send(spec.URI, job, spec.Copies, escpr.Media(spec.Size), tell, func(state string, pages int) Result {
 		switch {
-		case state == "completed" && pages == 1:
+		case state == "completed" && pages == 1 && spec.Copies == 1:
 			return Result{State: "done", Message: "Printed: the printer reports 1 page. Please check the sheet."}
+		case state == "completed" && pages == spec.Copies:
+			return Result{State: "done", Message: fmt.Sprintf("Printed: the printer reports %d pages. Please check the sheets.", pages)}
+		case state == "completed" && pages > 0:
+			return Result{State: "unclear", Message: fmt.Sprintf("The printer says the job is complete, but it reports %d of %d pages. Count the sheets before trying again.", pages, spec.Copies)}
 		case state == "completed":
 			return Result{State: "unclear", Message: "The printer says the job is complete, but it reports no page. Check whether a sheet came out before trying again."}
 		}
@@ -110,10 +114,17 @@ func (s *Service) Print(spec Spec, page []byte, tell Listener) Result {
 	})
 }
 
+func size(job [][]byte) (n int64) {
+	for _, p := range job {
+		n += int64(len(p))
+	}
+	return
+}
+
 // NozzleCheck prints one pattern sheet from the rear feeder.
 func (s *Service) NozzleCheck(uri string) Result {
 	// The ET-8550 reports 0 pages for a nozzle check, even when the pattern prints.
-	return s.send(uri, escpr.NozzleCheck(s.Now()), escpr.Media("letter"), nil, func(state string, _ int) Result {
+	return s.send(uri, [][]byte{escpr.NozzleCheck(s.Now())}, 1, escpr.Media("letter"), nil, func(state string, _ int) Result {
 		if state == "completed" {
 			return Result{State: "done", Message: "The nozzle check was sent. Look at the pattern: gaps in the lines mean clogged nozzles."}
 		}
@@ -123,7 +134,7 @@ func (s *Service) NozzleCheck(uri string) Result {
 
 // CleanHead cleans the print head once. This uses ink.
 func (s *Service) CleanHead(uri string) Result {
-	return s.send(uri, escpr.CleanHead(s.Now()), escpr.Media("letter"), nil, func(state string, _ int) Result {
+	return s.send(uri, [][]byte{escpr.CleanHead(s.Now())}, 1, escpr.Media("letter"), nil, func(state string, _ int) Result {
 		if state == "completed" {
 			return Result{State: "done", Message: "The head was cleaned. The printer may still be busy."}
 		}
@@ -176,7 +187,8 @@ func told(reasons []string) []string {
 	return out
 }
 
-func (s *Service) send(uri string, job []byte, media string, tell Listener, verdict func(state string, pages int) Result) (result Result) {
+// send a job with a number of pages. The printer takes the data only as fast as it prints, so more pages get more time.
+func (s *Service) send(uri string, job [][]byte, sheets int, media string, tell Listener, verdict func(state string, pages int) Result) (result Result) {
 	if !s.busy.TryLock() {
 		return failed("Not printed: a job is already on its way to the printer.")
 	}
@@ -190,7 +202,7 @@ func (s *Service) send(uri string, job []byte, media string, tell Listener, verd
 	}
 	defer func() { result.Details = strings.Join(log, "\n") }()
 
-	now := Progress{Total: int64(len(job)), Pages: -1, Reasons: []string{}}
+	now := Progress{Total: size(job), Pages: -1, Reasons: []string{}}
 	show := func() {
 		if tell != nil {
 			tell(now)
@@ -222,13 +234,13 @@ func (s *Service) send(uri string, job []byte, media string, tell Listener, verd
 	if err != nil {
 		return failed("Not printed: %v.", err)
 	}
-	note("ticket accepted, sending %d bytes", len(job))
-	ctx, cancel = context.WithTimeout(context.Background(), 15*time.Minute)
+	note("ticket accepted, sending %d bytes", now.Total)
+	ctx, cancel = context.WithTimeout(context.Background(), time.Duration(sheets)*15*time.Minute)
 	now.Step = "send"
 	show()
 	n, err := p.Print(ctx, media, job, func(sent int64) {
 		if tell != nil {
-			tell(Progress{Step: "send", Sent: sent, Total: int64(len(job)), Pages: -1, Reasons: []string{}})
+			tell(Progress{Step: "send", Sent: sent, Total: now.Total, Pages: -1, Reasons: []string{}})
 		}
 	})
 	cancel()
@@ -246,7 +258,7 @@ func (s *Service) send(uri string, job []byte, media string, tell Listener, verd
 	now.Step, now.Sent, now.Job = "print", now.Total, n
 	show()
 
-	end, bad := s.Now().Add(s.Limit), 0
+	end, bad := s.Now().Add(time.Duration(sheets)*s.Limit), 0
 	for {
 		ctx, cancel = short()
 		state, reasons, pages, err := p.Job(ctx, n)

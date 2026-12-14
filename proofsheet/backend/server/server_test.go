@@ -73,13 +73,13 @@ func TestPrint(t *testing.T) {
 	spec := func(s string) func(*http.Request) {
 		return func(q *http.Request) { q.Header.Set(SpecHeader, base64.StdEncoding.EncodeToString([]byte(s))) }
 	}
-	good := fmt.Sprintf(`{"paper":"matte","size":"4x6","feeder":"cassette1","width":1356,"height":2076,"uri":%q}`, p.URI())
+	good := fmt.Sprintf(`{"paper":"matte","size":"4x6","feeder":"cassette1","quality":"high","copies":1,"width":1356,"height":2076,"uri":%q}`, p.URI())
 	page := bytes.Repeat([]byte{9}, 3*1356*2076)
 	for name, c := range map[string]struct {
 		spec string
 		page []byte
 	}{"short": {good, page[1:]}, "long": {good, append(bytes.Clone(page), 1)}, "empty": {good, nil}, "unknown setting": {strings.Replace(good, "{", `{"x":1,`, 1), page}, "no JSON": {"", page},
-		"no feeder": {strings.Replace(good, `"feeder":"cassette1",`, "", 1), page}, "wrong size": {strings.Replace(good, "1356", "1355", 1), page}, "highlight on": {strings.Replace(good, "{", `{"bw":{"tone":"darker","highlightPoint":"on"},`, 1), page}} {
+		"no feeder": {strings.Replace(good, `"feeder":"cassette1",`, "", 1), page}, "no quality": {strings.Replace(good, `"quality":"high",`, "", 1), page}, "no copies": {strings.Replace(good, `"copies":1,`, "", 1), page}, "wrong size": {strings.Replace(good, "1356", "1355", 1), page}, "highlight on": {strings.Replace(good, "{", `{"bw":{"tone":"darker","highlightPoint":"on"},`, 1), page}} {
 		if st, b := call(t, "POST", base+"/api/print", c.page, spec(c.spec)); st != 400 || len(p.Ops) != 0 {
 			t.Errorf("%s: %d %s %v", name, st, b, p.Ops)
 		}

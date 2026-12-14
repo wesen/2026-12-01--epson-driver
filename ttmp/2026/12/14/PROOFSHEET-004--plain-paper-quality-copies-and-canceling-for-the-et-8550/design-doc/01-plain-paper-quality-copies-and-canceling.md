@@ -58,6 +58,7 @@ queue. The system has its own list for that.
 | Its number in the job is 0 | Epson's Linux filter 1.2.24, run without a network |
 | A job for plain Letter from cassette 2, quality 1, came out of this printer, twice | EPSON-001, Steps 150 and 151 (jobs 4 and 5) |
 | Those two jobs were just what Epson's filter writes, without the extra commands that our other jobs have | the same steps |
+| They used Epson's closed way to pack the picture. The app packs with RLE, which this printer has printed on Matte | EPSON-001 script 22, PROOFSHEET-002, Step 8 |
 | A job for plain Letter **with** the extra commands and Advanced B&W: the printer said "completed", but **no sheet came out** | EPSON-001, Step 161 (job 6) |
 | Epson's own software does not allow Advanced B&W on plain paper | EPSON-001, Step 174, the table of papers |
 | Not known: which of the two was the cause in job 6 | |
@@ -105,7 +106,7 @@ A job with more than one page was never sent to this printer.
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | Plain paper goes out exactly as Epson's filter writes it, without our extra commands | Only this is known to come out. And it can be compared byte for byte |
+| D1 | Plain paper goes out exactly as Epson's filter writes it, without our extra commands | Its commands are known to come out, and it can be compared byte for byte. Together with RLE they were never printed |
 | D2 | No Advanced B&W on plain paper | Epson does not allow it, and our one try gave no sheet |
 | D3 | Three names for quality: `standard`, `high`, `best`. A paper offers only the ones it has. The normal one is `high` | `high` is what every job has today (R6). The names are Epson's |
 | D4 | When a paper does not have the chosen level, `high` is used, and shown | Every paper has it, and nothing is hidden |

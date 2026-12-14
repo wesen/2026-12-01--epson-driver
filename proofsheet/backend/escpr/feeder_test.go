@@ -30,7 +30,7 @@ func TestFeedersEqualEpsonsFilter(t *testing.T) {
 	for _, feeder := range []string{"rear", "cassette1", "cassette2", "auto"} {
 		for _, paper := range []string{"premium-glossy", "velvet-fine-art"} {
 			for size := range sizes {
-				key, j := strings.Join([]string{feeder, paper, size}, " "), Job{Paper: paper, Size: size, Feeder: feeder}
+				key, j := strings.Join([]string{feeder, paper, size}, " "), Job{Paper: paper, Size: size, Feeder: feeder, Quality: High, Copies: 1}
 				hash, allowed := want[key]
 				if err := j.Check(); (err == nil) != allowed {
 					t.Errorf("%s: allowed %v, but: %v", key, allowed, err)
@@ -52,11 +52,11 @@ func TestFeedersEqualEpsonsFilter(t *testing.T) {
 func TestOnlyTheFeederDiffers(t *testing.T) {
 	w, h, _ := PageSize("4x6")
 	build := func(feeder string) []byte {
-		b, err := Job{Paper: "matte", Size: "4x6", Feeder: feeder}.Build(feederPage(w, h))
+		b, err := Job{Paper: "matte", Size: "4x6", Feeder: feeder, Quality: High, Copies: 1}.Build(feederPage(w, h))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b
+		return bytes.Join(b, nil)
 	}
 	rear := build("rear")
 	at := bytes.Index(rear, []byte("PP\x03\x00")) + 6
@@ -72,7 +72,7 @@ func TestOnlyTheFeederDiffers(t *testing.T) {
 // A job without a feeder must not go to some feeder.
 func TestTheFeederMustBeSet(t *testing.T) {
 	for _, f := range []string{"", "Rear", "manual", "cassette3"} {
-		if err := (Job{Paper: "matte", Size: "4x6", Feeder: f}).Check(); err == nil || !strings.Contains(err.Error(), "feeder") {
+		if err := (Job{Paper: "matte", Size: "4x6", Feeder: f, Quality: High, Copies: 1}).Check(); err == nil || !strings.Contains(err.Error(), "feeder") {
 			t.Errorf("%q: %v", f, err)
 		}
 	}

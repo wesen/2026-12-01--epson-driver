@@ -41,7 +41,9 @@ var tail = reset + remote + remoteCmd("JE", 0) + leave
 type Job struct {
 	Paper        string `json:"paper"`
 	Size         string `json:"size"`
-	Feeder       string `json:"feeder"`       // where the paper comes from: rear, cassette1, cassette2, auto
+	Feeder       string `json:"feeder"`  // where the paper comes from: rear, cassette1, cassette2, auto
+	Quality      string `json:"quality"` // standard, high, best. Not every paper has every level
+	Copies       int    `json:"copies"`
 	BW           *BW    `json:"bw,omitempty"` // nil: color
 	OneDirection bool   `json:"oneDirection,omitempty"`
 }
@@ -52,8 +54,9 @@ type packing struct{ plane, imageProcessing byte }
 
 var rle, closed = packing{0, 0}, packing{3, 1}
 
-// Build makes a job from an upright page: width × height RGB pixels, see PageSize.
-func (j Job) Build(page []byte) ([]byte, error) {
+// Build makes a job from an upright page: width × height RGB pixels, see PageSize. The job comes in parts, which must be
+// sent one after the other. Copies repeat the page, as Epson's driver does it, but the picture is in memory only once.
+func (j Job) Build(page []byte) ([][]byte, error) {
 	s, err := j.check()
 	if err != nil {
 		return nil, err
@@ -61,13 +64,21 @@ func (j Job) Build(page []byte) ([]byte, error) {
 	if len(page) != 3*s.w*s.h {
 		return nil, fmt.Errorf("the page has %d bytes, but %s needs %d", len(page), j.Size, 3*s.w*s.h)
 	}
-	before, after := j.commands(rle, true)
-	return append(append(before, picture(page, s.w, s.h)...), after...), nil
+	return j.parts(rle, !papers[j.Paper].asFilter, picture(page, s.w, s.h)), nil
 }
 
-// commands are the bytes before and after the picture. companions are the commands that the Python
-// tools add to what Epson's filter writes.
-func (j Job) commands(k packing, companions bool) (before, after []byte) {
+func (j Job) parts(k packing, companions bool, picture []byte) (out [][]byte) {
+	next := j.head(k, companions)
+	for left := j.Copies - 1; left >= 0; left-- {
+		out = append(out, append(next, j.startPage(k, companions, left)...), picture)
+		next = frame('p', "endp", 0)
+	}
+	return append(out, append(append(next, frame('j', "endj")...), tail...))
+}
+
+// head is everything before the first page. companions are the commands that the Python tools add to what Epson's filter
+// writes.
+func (j Job) head(k packing, companions bool) (out []byte) {
 	s, p := sizes[j.Size], papers[j.Paper]
 	number := p.filterNumber
 	if companions {
@@ -77,9 +88,9 @@ func (j Job) commands(k packing, companions bool) (before, after []byte) {
 	if j.OneDirection {
 		direction = 1
 	}
-	add := func(b []byte) { before = append(before, b...) }
+	add := func(b []byte) { out = append(out, b...) }
 	add([]byte(head(feeders[j.Feeder])))
-	add(frame('q', "setq", number, p.quality, 0, 0, 0, 0, k.plane, 0, 0))
+	add(frame('q', "setq", number, p.levels[j.Quality], 0, 0, 0, 0, k.plane, 0, 0))
 	add(frame('q', "seti", k.imageProcessing, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 	if j.BW != nil {
 		add(frame('q', "setb", j.BW.payload()...))
@@ -93,17 +104,20 @@ func (j Job) commands(k packing, companions bool) (before, after []byte) {
 	setj = append(setj, 0, margin, 0, margin)
 	setj = append(append(setj, u32(s.w)...), u32(s.h)...)
 	add(frame('j', "setj", append(setj, 0, direction)...))
-	add(frame('p', "sttp"))
+	return out
+}
+
+// startPage comes before each picture. left: how many pages follow this one.
+func (j Job) startPage(k packing, companions bool, left int) []byte {
+	out := frame('p', "sttp")
 	if companions {
 		lut := byte(colorLUT)
 		if j.BW != nil {
 			lut = bwLUT
 		}
-		add(frame('p', "setq", 0, k.plane, lut, 0, pageGamma, 0, 0, 0, 0, 0, 0, 0))
+		out = append(out, frame('p', "setq", 0, k.plane, lut, 0, pageGamma, 0, 0, 0, 0, 0, 0, 0)...)
 	}
-	add(frame('p', "setn", 0))
-	after = append(frame('p', "endp", 0), frame('j', "endj")...)
-	return before, append(after, tail...)
+	return append(out, frame('p', "setn", byte(min(left, 2)))...) // 2: two or more
 }
 
 // Rotate turns a page by 90 degrees clockwise. w and h are its size before.
