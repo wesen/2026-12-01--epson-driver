@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"math/rand"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -152,6 +153,14 @@ func TestMaintenanceAndStatus(t *testing.T) {
 	}
 	st, err := s.Status(context.Background(), p.URI())
 	if err != nil || st.State != "idle" || len(st.Reasons) != 0 || len(st.Inks) != 3 || st.Inks[0] != (Ink{"PB", "#000000", 42}) || st.Inks[1].Level != -1 || st.Inks[2].Level != 100 {
+		t.Errorf("%+v %v", st, err)
+	}
+	want := []Loaded{{"rear", "com.epson-luster", 21590, 27940}, {"main", "stationery", 21590, 27940}, {"photo", "photographic", 10160, 15240}, {"disc", "disc", 12000, 12000}}
+	if !slices.Equal(st.Loaded, want) {
+		t.Errorf("%+v", st.Loaded)
+	}
+	p.Loaded = nil
+	if st, err := s.Status(context.Background(), p.URI()); err != nil || st.Loaded == nil || len(st.Loaded) != 0 {
 		t.Errorf("%+v %v", st, err)
 	}
 }

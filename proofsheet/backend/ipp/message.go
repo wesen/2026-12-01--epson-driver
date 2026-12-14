@@ -19,16 +19,17 @@ const (
 
 // Value types.
 const (
-	tagOperation, tagJob, tagEnd = 0x01, 0x02, 0x03
-	tagInteger                   = 0x21
-	tagBoolean                   = 0x22
-	tagEnum                      = 0x23
-	tagName                      = 0x42
-	tagKeyword                   = 0x44
-	tagURI                       = 0x45
-	tagCharset                   = 0x47
-	tagLanguage                  = 0x48
-	tagMime                      = 0x49
+	tagOperation, tagJob, tagEnd   = 0x01, 0x02, 0x03
+	tagInteger                     = 0x21
+	tagBoolean                     = 0x22
+	tagEnum                        = 0x23
+	tagName                        = 0x42
+	tagKeyword                     = 0x44
+	tagURI                         = 0x45
+	tagCharset                     = 0x47
+	tagLanguage                    = 0x48
+	tagMime                        = 0x49
+	tagBegin, tagMember, tagEndSet = 0x34, 0x4a, 0x37 // values inside a value
 )
 
 // Request builds one message.
@@ -70,6 +71,9 @@ func (r *Request) bytes() []byte      { return append(r.b, tagEnd) }
 type Response struct {
 	Status uint16
 	Attr   map[string][]string
+	// Sets are values that consist of named values, such as a paper with its size and type. A value
+	// inside a value inside has both names: "media-size/x-dimension". Of several values, the first is kept.
+	Sets map[string][]map[string]string
 }
 
 func (r Response) First(name string) string {
@@ -82,7 +86,7 @@ func (r Response) First(name string) string {
 var errShort = errors.New("the printer's answer is damaged")
 
 func decode(b []byte) (Response, error) {
-	r := Response{Attr: map[string][]string{}}
+	r := Response{Attr: map[string][]string{}, Sets: map[string][]map[string]string{}}
 	if len(b) < 8 {
 		return r, errShort
 	}
@@ -100,7 +104,9 @@ func decode(b []byte) (Response, error) {
 		b = b[2+n:]
 		return v, true
 	}
-	last, depth := "", 0
+	last := ""
+	var set map[string]string // the one that is being read
+	var path []string         // names of the open sets inside it, and then of the next value
 	for len(b) > 0 {
 		tag := b[0]
 		b = b[1:]
@@ -108,7 +114,7 @@ func decode(b []byte) (Response, error) {
 			return r, nil
 		}
 		if tag < 0x10 { // a new group
-			last = ""
+			last, set = "", nil
 			continue
 		}
 		name, ok := take()
@@ -119,19 +125,35 @@ func decode(b []byte) (Response, error) {
 		if !ok {
 			return r, errShort
 		}
-		switch tag { // values inside values are skipped
-		case 0x34:
-			depth++
-			continue
-		case 0x37:
-			depth--
-			continue
-		}
-		if depth > 0 {
-			continue
-		}
-		if len(name) > 0 {
+		if len(name) > 0 && set == nil {
 			last = string(name)
+		}
+		switch {
+		case tag == tagBegin && set == nil:
+			set, path = map[string]string{}, []string{""}
+			continue
+		case tag == tagBegin:
+			path = append(path, "")
+			continue
+		case tag == tagEndSet && set == nil: // ends nothing
+			continue
+		case tag == tagEndSet:
+			if path = path[:len(path)-1]; len(path) == 0 {
+				if last != "" {
+					r.Sets[last] = append(r.Sets[last], set)
+				}
+				set = nil
+			}
+			continue
+		case tag == tagMember && set != nil:
+			path[len(path)-1] = string(value)
+			continue
+		case set != nil:
+			k := strings.Join(path, "/")
+			if _, there := set[k]; !there {
+				set[k] = text(tag, value)
+			}
+			continue
 		}
 		if last != "" {
 			r.Attr[last] = append(r.Attr[last], text(tag, value))

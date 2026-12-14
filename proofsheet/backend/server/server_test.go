@@ -90,7 +90,7 @@ func TestPrint(t *testing.T) {
 		t.Error(st, b, p.Ops)
 	}
 	uri := []byte(fmt.Sprintf(`{"uri":%q}`, p.URI()))
-	if st, b := call(t, "POST", base+"/api/printer/state", uri); st != 200 || !strings.Contains(b, `"level":42`) {
+	if st, b := call(t, "POST", base+"/api/printer/state", uri); st != 200 || !strings.Contains(b, `"level":42`) || !strings.Contains(b, `{"feeder":"main","type":"stationery","width":21590,"height":27940}`) {
 		t.Error(st, b)
 	}
 	if st, b := call(t, "POST", base+"/api/printer/state", []byte(`{"uri":"http://x"}`)); st != 502 || !strings.Contains(b, "should look like") {

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -283,20 +285,29 @@ type Ink struct {
 	Level int    `json:"level"`
 }
 
+// Loaded is the paper that someone set for a feeder on the printer. The printer does not look at the paper.
+type Loaded struct {
+	Feeder string `json:"feeder"` // the printer's names, such as "main" and "stationery"
+	Type   string `json:"type"`
+	Width  int    `json:"width"` // in 1/100 mm
+	Height int    `json:"height"`
+}
+
 // Status of a printer. Reading it uses no ink.
 type Status struct {
 	State   string   `json:"state"`
 	Reasons []string `json:"reasons"`
 	Inks    []Ink    `json:"inks"`
+	Loaded  []Loaded `json:"loaded"` // empty: the printer doesn't tell
 }
 
 func (s *Service) Status(ctx context.Context, uri string) (Status, error) {
-	out := Status{Reasons: []string{}, Inks: []Ink{}}
+	out := Status{Reasons: []string{}, Inks: []Ink{}, Loaded: []Loaded{}}
 	p, err := ipp.Open(uri, s.Dial)
 	if err != nil {
 		return out, err
 	}
-	a, err := p.Attributes(ctx, "printer-state", "printer-state-reasons", "marker-names", "marker-colors", "marker-levels")
+	a, err := p.Attributes(ctx, "printer-state", "printer-state-reasons", "marker-names", "marker-colors", "marker-levels", "media-col-ready")
 	if err != nil {
 		return out, err
 	}
@@ -315,6 +326,15 @@ func (s *Service) Status(ctx context.Context, uri string) (Status, error) {
 			k.Level = min(k.Level, 100)
 		}
 		out.Inks = append(out.Inks, k)
+	}
+	for _, m := range a.Sets["media-col-ready"] {
+		l := Loaded{Feeder: m["media-source"], Type: m["media-type"]}
+		l.Width, _ = strconv.Atoi(m["media-size/x-dimension"])
+		l.Height, _ = strconv.Atoi(m["media-size/y-dimension"])
+		// The same paper comes twice: with and without borders.
+		if l.Feeder != "" && l.Width > 0 && l.Height > 0 && !slices.Contains(out.Loaded, l) {
+			out.Loaded = append(out.Loaded, l)
+		}
 	}
 	return out, nil
 }

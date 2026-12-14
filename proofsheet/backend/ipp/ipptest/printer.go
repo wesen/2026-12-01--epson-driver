@@ -25,10 +25,20 @@ type Printer struct {
 	Status   map[uint16]uint16 // error status per operation
 	Break    map[uint16]string // "before": close at once; "after": read everything, then close; "http": status 500
 	NoJobID  bool
+	Loaded   []Paper // default: like the real one
 }
 
+// Paper that is set for a feeder. Sizes in 1/100 mm.
+type Paper struct {
+	Feeder, Type  string
+	Width, Height int32
+}
+
+// Like a real ET-8550, which uses these names. It tells every paper twice: with and without borders.
+var loaded = []Paper{{"rear", "com.epson-luster", 21590, 27940}, {"main", "stationery", 21590, 27940}, {"photo", "photographic", 10160, 15240}, {"disc", "disc", 12000, 12000}}
+
 func New() *Printer {
-	p := &Printer{State: 3, Reasons: []string{"none"}, JobState: []int32{5, 9}, Pages: 1, Status: map[uint16]uint16{}, Break: map[uint16]string{}}
+	p := &Printer{State: 3, Reasons: []string{"none"}, JobState: []int32{5, 9}, Pages: 1, Loaded: loaded, Status: map[uint16]uint16{}, Break: map[uint16]string{}}
 	p.Server = httptest.NewTLSServer(p)
 	return p
 }
@@ -37,7 +47,7 @@ func New() *Printer {
 func (p *Printer) Reset() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.State, p.Queued, p.Reasons, p.JobState, p.Pages, p.NoJobID = 3, 0, []string{"none"}, []int32{9}, 1, false
+	p.State, p.Queued, p.Reasons, p.JobState, p.Pages, p.NoJobID, p.Loaded = 3, 0, []string{"none"}, []int32{9}, 1, false, loaded
 	p.Status, p.Break = map[uint16]uint16{}, map[uint16]string{}
 }
 
@@ -134,8 +144,18 @@ func (p *Printer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			b = str(b, 0x44, n, s)
 		}
 		b = num(b, 0x21, "queued-job-count", p.Queued)
-		b = append(str(b, 0x34, "media-col", ""), str(str(nil, 0x4a, "", "media-type"), 0x44, "", "matte")...) // a value with values inside
-		b = str(b, 0x37, "", "")
+		name := "media-col-ready"
+		for _, l := range p.Loaded {
+			for _, margin := range []int32{300, 0} { // values with values inside
+				b = str(str(str(b, 0x34, name, ""), 0x4a, "", "media-size"), 0x34, "", "")
+				b = num(str(b, 0x4a, "", "x-dimension"), 0x21, "", l.Width)
+				b = str(num(str(b, 0x4a, "", "y-dimension"), 0x21, "", l.Height), 0x37, "", "")
+				b = num(str(b, 0x4a, "", "media-top-margin"), 0x21, "", margin)
+				b = str(str(b, 0x4a, "", "media-type"), 0x44, "", l.Type)
+				b = str(str(str(b, 0x4a, "", "media-source"), 0x44, "", l.Feeder), 0x37, "", "")
+				name = ""
+			}
+		}
 		b = str(str(str(b, 0x42, "marker-names", "PB"), 0x42, "", "C"), 0x42, "", "MB")
 		b = str(str(str(b, 0x42, "marker-colors", "#000000"), 0x42, "", "#00FFFF"), 0x42, "", "#000000")
 		b = num(num(num(b, 0x21, "marker-levels", 42), 0x21, "", -2), 0x21, "", 100)
