@@ -54,7 +54,8 @@ func TestPrinting(t *testing.T) {
 		{"connection lost after the job", func(p *ipptest.Printer) { p.Break[2] = "after" }, "unclear", "may have printed", 1},
 		{"no job number", func(p *ipptest.Printer) { p.NoJobID = true }, "unclear", "no job number", 1},
 		{"connection lost while waiting", func(p *ipptest.Printer) { p.Break[9] = "before" }, "unclear", "job 77", 1},
-		{"canceled", func(p *ipptest.Printer) { p.JobState = []int32{5, 7} }, "unclear", "canceled", 1},
+		{"canceled", func(p *ipptest.Printer) { p.JobState = []int32{5, 7} }, "canceled", "1 of 1 pages", 1},
+		{"canceled before a page", func(p *ipptest.Printer) { p.JobState, p.Pages = []int32{5, 7}, 0 }, "canceled", "no finished page", 1},
 		{"aborted", func(p *ipptest.Printer) { p.JobState = []int32{8} }, "unclear", "aborted", 1},
 		{"complete without a page", func(p *ipptest.Printer) { p.Pages = 0 }, "unclear", "no page", 1},
 		{"never ends", func(p *ipptest.Printer) { p.JobState = []int32{5} }, "unclear", "processing", 1},
@@ -63,7 +64,7 @@ func TestPrinting(t *testing.T) {
 			p := ipptest.New()
 			defer p.Close()
 			c.set(p)
-			r := service().Print(spec(p.URI()), page(1356, 2076), nil)
+			r := service().Print(context.Background(), spec(p.URI()), page(1356, 2076), nil)
 			if r.State != c.state || !strings.Contains(r.Message, c.says) {
 				t.Errorf("%+v", r)
 			}
@@ -78,7 +79,7 @@ func TestTheJobArrivesUnchanged(t *testing.T) {
 	p := ipptest.New()
 	defer p.Close()
 	s := spec(p.URI())
-	service().Print(s, page(1356, 2076), nil)
+	service().Print(context.Background(), s, page(1356, 2076), nil)
 	want, _ := s.Job.Build(page(1356, 2076))
 	if !bytes.Equal(p.Document, bytes.Join(want, nil)) || p.Media != "na_index-4x6_4x6in" {
 		t.Errorf("%d bytes, %s", len(p.Document), p.Media)
@@ -86,7 +87,7 @@ func TestTheJobArrivesUnchanged(t *testing.T) {
 	// Sideways pages are turned.
 	s.Width, s.Height = 2076, 1356
 	side := page(2076, 1356)
-	service().Print(s, side, nil)
+	service().Print(context.Background(), s, side, nil)
 	want, _ = s.Job.Build(escpr.Rotate(side, 2076, 1356))
 	if !bytes.Equal(p.Document, bytes.Join(want, nil)) {
 		t.Error("the sideways page differs")
@@ -102,7 +103,7 @@ func TestCopies(t *testing.T) {
 		p.Pages = int32(c.printed)
 		s := spec(p.URI())
 		s.Copies = c.copies
-		if r := service().Print(s, page(1356, 2076), nil); r.State != c.state || !strings.Contains(r.Message, c.says) {
+		if r := service().Print(context.Background(), s, page(1356, 2076), nil); r.State != c.state || !strings.Contains(r.Message, c.says) {
 			t.Errorf("%d of %d: %+v", c.printed, c.copies, r)
 		}
 		if want, _ := s.Job.Build(page(1356, 2076)); !bytes.Equal(p.Document, bytes.Join(want, nil)) || p.Count(printJob) != 1 {
@@ -129,13 +130,13 @@ func TestNothingIsSent(t *testing.T) {
 	} {
 		s := spec(p.URI())
 		pg := f(&s)
-		r := service().Print(s, pg, nil)
+		r := service().Print(context.Background(), s, pg, nil)
 		if want := map[bool]string{true: "done", false: "failed"}[name == "dry run"]; r.State != want || len(p.Ops) != 0 {
 			t.Errorf("%s: %+v, %v", name, r, p.Ops)
 		}
 	}
 	p.Close()
-	if r := service().Print(spec(p.URI()), good, nil); r.State != "failed" || !strings.Contains(r.Message, "can't be reached") {
+	if r := service().Print(context.Background(), spec(p.URI()), good, nil); r.State != "failed" || !strings.Contains(r.Message, "can't be reached") {
 		t.Errorf("%+v", r)
 	}
 }
@@ -147,7 +148,7 @@ func TestOneJobAtATime(t *testing.T) {
 	s := service()
 	s.Limit = 300 * time.Millisecond
 	done := make(chan Result)
-	go func() { done <- s.Print(spec(p.URI()), page(1356, 2076), nil) }()
+	go func() { done <- s.Print(context.Background(), spec(p.URI()), page(1356, 2076), nil) }()
 	for p.Count(9) == 0 {
 		time.Sleep(time.Millisecond)
 	}
@@ -195,7 +196,7 @@ func TestProgress(t *testing.T) {
 	s := spec(p.URI())
 	big := make([]byte, 3*1356*2076) // noise does not get smaller, so that there is something to send
 	rand.New(rand.NewSource(1)).Read(big)
-	r := service().Print(s, big, func(x Progress) { mu.Lock(); got = append(got, x); mu.Unlock() })
+	r := service().Print(context.Background(), s, big, func(x Progress) { mu.Lock(); got = append(got, x); mu.Unlock() })
 	if r.State != "done" {
 		t.Fatalf("%+v", r)
 	}
@@ -231,7 +232,7 @@ func TestProgressCanFail(t *testing.T) {
 	p := ipptest.New()
 	defer p.Close()
 	p.JobState = []int32{5, 9}
-	r := service().Print(spec(p.URI()), page(1356, 2076), func(x Progress) {
+	r := service().Print(context.Background(), spec(p.URI()), page(1356, 2076), func(x Progress) {
 		if x.Step == "print" {
 			p.BreakNow(0x0b, "before")
 		}

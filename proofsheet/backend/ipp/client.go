@@ -154,28 +154,76 @@ func (p *Printer) Attributes(ctx context.Context, names ...string) (Response, er
 
 const user, format = "proofsheet", "application/vnd.epson.escpr"
 
-func (p *Printer) ticket(op uint16, media string) *Request {
-	r := p.request(op).add(tagName, "requesting-user-name", user).add(tagMime, "document-format", format)
+func (p *Printer) ticket(op uint16, name, media string) *Request {
+	r := p.request(op).add(tagName, "requesting-user-name", user).add(tagName, "job-name", name).add(tagMime, "document-format", format)
 	return r.jobGroup().integer("copies", 1).add(tagKeyword, "media", media)
 }
 
 // Validate checks a job's ticket. It does not print.
-func (p *Printer) Validate(ctx context.Context, media string) error {
-	_, err := check(p.do(ctx, p.ticket(ValidateJob, media), nil, nil))
+func (p *Printer) Validate(ctx context.Context, name, media string) error {
+	_, err := check(p.do(ctx, p.ticket(ValidateJob, name, media), nil, nil))
 	return err
 }
 
 // Print sends a job, part by part, and returns its number. It is never repeated. sent hears how many bytes of it went out.
-func (p *Printer) Print(ctx context.Context, media string, job [][]byte, sent func(int64)) (int, error) {
-	r, err := check(p.do(ctx, p.ticket(PrintJob, media), job, sent))
+// The printer may give a number together with an error, for example when the job was canceled.
+func (p *Printer) Print(ctx context.Context, name, media string, job [][]byte, sent func(int64)) (int, error) {
+	r, err := check(p.do(ctx, p.ticket(PrintJob, name, media), job, sent))
+	n, e := strconv.Atoi(r.First("job-id"))
 	if err != nil {
-		return 0, err
+		return n, err
 	}
-	n, err := strconv.Atoi(r.First("job-id"))
-	if err != nil {
+	if e != nil {
 		return 0, errors.New("the printer gave no job number")
 	}
 	return n, nil
+}
+
+// JobInfo is a job that the printer has not finished.
+type JobInfo struct {
+	ID      int      `json:"id"`
+	Name    string   `json:"name"`
+	User    string   `json:"user"`
+	State   string   `json:"state"`
+	Reasons []string `json:"reasons"`
+	Pages   int      `json:"pages"` // printed; -1: not told
+}
+
+// Jobs lists the jobs that the printer has not finished, from everyone.
+func (p *Printer) Jobs(ctx context.Context) ([]JobInfo, error) {
+	r, err := check(p.do(ctx, p.request(GetJobs).add(tagName, "requesting-user-name", user).add(tagKeyword, "which-jobs", "not-completed").
+		add(tagKeyword, "requested-attributes", "job-id", "job-name", "job-originating-user-name", "job-state", "job-state-reasons", "job-impressions-completed"), nil, nil))
+	if err != nil {
+		return nil, err
+	}
+	out := []JobInfo{}
+	for _, j := range r.Jobs {
+		n, err := strconv.Atoi(first(j, "job-id"))
+		if err != nil {
+			continue
+		}
+		info := JobInfo{ID: n, Name: first(j, "job-name"), User: first(j, "job-originating-user-name"), State: state(j, "job-state"), Reasons: []string{}, Pages: pagesOf(j)}
+		for _, r := range j["job-state-reasons"] {
+			if r != "none" {
+				info.Reasons = append(info.Reasons, r)
+			}
+		}
+		out = append(out, info)
+	}
+	return out, nil
+}
+
+func pagesOf(attr map[string][]string) int {
+	if n, err := strconv.Atoi(first(attr, "job-impressions-completed")); err == nil {
+		return n
+	}
+	return -1
+}
+
+// Cancel a job. An error of type Refused means that the printer did not do it, for example because the job has ended.
+func (p *Printer) Cancel(ctx context.Context, n int) error {
+	_, err := check(p.do(ctx, p.request(CancelJob).integer("job-id", n).add(tagName, "requesting-user-name", user), nil, nil))
+	return err
 }
 
 // Job reads the state of a job, and how many pages it has printed (-1: not said).
@@ -185,12 +233,8 @@ func (p *Printer) Job(ctx context.Context, n int) (state string, reasons []strin
 	if err != nil {
 		return "", nil, -1, err
 	}
-	pages, e := strconv.Atoi(r.First("job-impressions-completed"))
-	if e != nil {
-		pages = -1
-	}
 	if state = r.State("job-state"); state == "" {
 		return "", nil, -1, errors.New("the printer did not say the state of the job")
 	}
-	return state, r.Attr["job-state-reasons"], pages, nil
+	return state, r.Attr["job-state-reasons"], pagesOf(r.Attr), nil
 }

@@ -52,7 +52,7 @@ func call(t *testing.T, method, url string, body []byte, change ...func(*http.Re
 
 func TestOnlyWithTheToken(t *testing.T) {
 	base := run(t)
-	for path, method := range map[string]string{"/api/health": "GET", "/api/printer/discover": "GET", "/api/printer/state": "POST", "/api/print": "POST", "/api/printer/clean": "POST", "/api/printer/nozzle-check": "POST", "/": "GET", "/api/workspace": "PUT", "/api/photos/read": "POST", "/api/file": "POST", "/api/queue": "POST", "/api/profile/import": "POST"} {
+	for path, method := range map[string]string{"/api/health": "GET", "/api/printer/discover": "GET", "/api/printer/state": "POST", "/api/print": "POST", "/api/printer/clean": "POST", "/api/printer/nozzle-check": "POST", "/api/printer/jobs": "POST", "/api/printer/cancel-job": "POST", "/api/print/cancel": "POST", "/": "GET", "/api/workspace": "PUT", "/api/photos/read": "POST", "/api/file": "POST", "/api/queue": "POST", "/api/profile/import": "POST"} {
 		for name, f := range map[string]func(*http.Request){
 			"no token": func(q *http.Request) { q.Header.Del("Authorization") }, "wrong token": func(q *http.Request) { q.Header.Set("Authorization", "Bearer x") },
 			"other host": func(q *http.Request) { q.Host = "evil.example" }, "a web page": func(q *http.Request) { q.Header.Set("Origin", "https://evil.example") },
@@ -96,7 +96,45 @@ func TestPrint(t *testing.T) {
 	if st, b := call(t, "POST", base+"/api/printer/state", []byte(`{"uri":"http://x"}`)); st != 502 || !strings.Contains(b, "should look like") {
 		t.Error(st, b)
 	}
+	p.Waiting = []ipptest.Job{{ID: 5, Name: "Letter", User: "someone", State: 6, Reason: "job-stopped"}}
+	if st, b := call(t, "POST", base+"/api/printer/jobs", uri); st != 200 || strings.TrimSpace(b) != `[{"id":5,"name":"Letter","user":"someone","state":"processing-stopped","reasons":["job-stopped"],"pages":1}]` {
+		t.Error(st, b)
+	}
+	if st, b := call(t, "POST", base+"/api/printer/cancel-job", []byte(fmt.Sprintf(`{"uri":%q,"job":5,"name":"Letter"}`, p.URI()))); st != 200 || !strings.Contains(b, `"state":"done"`) || p.Count(8) != 1 {
+		t.Error(st, b)
+	}
+	if st, b := call(t, "POST", base+"/api/print/cancel", []byte(`{"id":"x"}`)); st != 200 || strings.TrimSpace(b) != `{"found":false}` {
+		t.Error(st, b)
+	}
+	if st, _ := call(t, "POST", base+"/api/print/cancel", []byte(`x`)); st != 400 {
+		t.Error(st)
+	}
 	if st, b := call(t, "GET", base+"/api/printer/discover", nil); st != 200 || !strings.Contains(b, `"name":"x"`) {
 		t.Error(st, b)
+	}
+}
+
+// The window cancels a print by its ID while the answer of the print is still open.
+func TestCancelAPrint(t *testing.T) {
+	base, p := run(t), ipptest.New()
+	defer p.Close()
+	p.JobState, p.Pages = []int32{5}, 0
+	spec := fmt.Sprintf(`{"id":"abc","paper":"plain","size":"4x6","feeder":"cassette2","quality":"standard","copies":2,"width":1356,"height":2076,"uri":%q}`, p.URI())
+	answer := make(chan string)
+	go func() {
+		_, b := call(t, "POST", base+"/api/print", bytes.Repeat([]byte{9}, 3*1356*2076), func(q *http.Request) { q.Header.Set(SpecHeader, base64.StdEncoding.EncodeToString([]byte(spec))) })
+		answer <- b
+	}()
+	for p.Count(9) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if st, b := call(t, "POST", base+"/api/print/cancel", []byte(`{"id":"abc"}`)); st != 200 || strings.TrimSpace(b) != `{"found":true}` {
+		t.Error(st, b)
+	}
+	if b := <-answer; !strings.Contains(b, `{"result":{"state":"canceled"`) {
+		t.Error(b)
+	}
+	if _, b := call(t, "POST", base+"/api/print/cancel", []byte(`{"id":"abc"}`)); strings.TrimSpace(b) != `{"found":false}` {
+		t.Error(b)
 	}
 }

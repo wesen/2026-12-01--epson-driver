@@ -13,7 +13,9 @@ import (
 const (
 	PrintJob             = 0x0002
 	ValidateJob          = 0x0004
+	CancelJob            = 0x0008
 	GetJobAttributes     = 0x0009
+	GetJobs              = 0x000a
 	GetPrinterAttributes = 0x000b
 )
 
@@ -74,10 +76,14 @@ type Response struct {
 	// Sets are values that consist of named values, such as a paper with its size and type. A value
 	// inside a value inside has both names: "media-size/x-dimension". Of several values, the first is kept.
 	Sets map[string][]map[string]string
+	// Jobs has a table for each job in the answer.
+	Jobs []map[string][]string
 }
 
-func (r Response) First(name string) string {
-	if v := r.Attr[name]; len(v) > 0 {
+func (r Response) First(name string) string { return first(r.Attr, name) }
+
+func first(attr map[string][]string, name string) string {
+	if v := attr[name]; len(v) > 0 {
 		return v[0]
 	}
 	return ""
@@ -105,8 +111,9 @@ func decode(b []byte) (Response, error) {
 		return v, true
 	}
 	last := ""
-	var set map[string]string // the one that is being read
-	var path []string         // names of the open sets inside it, and then of the next value
+	var job map[string][]string // the one that is being read
+	var set map[string]string   // the one that is being read
+	var path []string           // names of the open sets inside it, and then of the next value
 	for len(b) > 0 {
 		tag := b[0]
 		b = b[1:]
@@ -114,7 +121,11 @@ func decode(b []byte) (Response, error) {
 			return r, nil
 		}
 		if tag < 0x10 { // a new group
-			last, set = "", nil
+			last, set, job = "", nil, nil
+			if tag == tagJob {
+				job = map[string][]string{}
+				r.Jobs = append(r.Jobs, job)
+			}
 			continue
 		}
 		name, ok := take()
@@ -157,6 +168,9 @@ func decode(b []byte) (Response, error) {
 		}
 		if last != "" {
 			r.Attr[last] = append(r.Attr[last], text(tag, value))
+			if job != nil {
+				job[last] = append(job[last], text(tag, value))
+			}
 		}
 	}
 	return r, errShort
@@ -168,8 +182,10 @@ var states = map[string]map[uint32]string{
 }
 
 // State gives a state its name.
-func (r Response) State(name string) string {
-	n, err := strconv.ParseUint(r.First(name), 10, 32)
+func (r Response) State(name string) string { return state(r.Attr, name) }
+
+func state(attr map[string][]string, name string) string {
+	n, err := strconv.ParseUint(first(attr, name), 10, 32)
 	if err != nil {
 		return ""
 	}
@@ -191,12 +207,15 @@ func text(tag byte, v []byte) string {
 	return strings.ToValidUTF8(string(v), "?")
 }
 
+// StatusCanceled is the answer to a Print-Job that was canceled while its data was on its way.
+const StatusCanceled = 0x0508
+
 // StatusText explains an error status.
 func StatusText(s uint16) string {
 	names := map[uint16]string{
 		0x0400: "bad request", 0x0401: "forbidden", 0x0402: "not authenticated", 0x0403: "not authorized", 0x0404: "not possible", 0x0406: "not found",
 		0x040a: "document format not supported", 0x040b: "attributes or values not supported", 0x0500: "internal error", 0x0501: "operation not supported",
-		0x0502: "service unavailable", 0x0503: "version not supported", 0x0504: "device error", 0x0505: "temporary error", 0x0506: "not accepting jobs", 0x0507: "busy",
+		0x0502: "service unavailable", 0x0503: "version not supported", 0x0504: "device error", 0x0505: "temporary error", 0x0506: "not accepting jobs", 0x0507: "busy", StatusCanceled: "the job was canceled",
 	}
 	if n := names[s]; n != "" {
 		return n

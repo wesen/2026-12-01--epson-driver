@@ -1,10 +1,21 @@
-// fakeprinter is a printer for tests. It prints nothing. It keeps every job in a folder, and the file
-// "mode" in that folder says how it behaves: busy, no-paper, lost, no-page, slow (and it wants paper while it
-// prints), glossy (4×6 photo paper is set for the rear feeder), thinking (answers questions about itself after
-// two seconds), or anything else for normal.
+// fakeprinter is a printer for tests. It prints nothing. It keeps every job that was not canceled in a folder, and the file
+// "mode" in that folder says how it behaves:
+//
+//	busy      it is printing something else
+//	no-paper  the rear feeder is empty
+//	lost      the connection breaks after a job
+//	no-page   it reports no page
+//	slow      it takes its time, and wants paper while it prints
+//	stuck     it takes its time, prints one page, then wants paper until the job is canceled
+//	waiting   a job of someone else waits
+//	glossy    4×6 photo paper is set for the rear feeder
+//	thinking  it answers questions about itself after two seconds
+//
+// Anything else is normal: every page of the job comes out.
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
@@ -15,66 +26,79 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wesen/proofsheet/backend/ipp/ipptest"
 )
 
 func main() {
-	dir, jobs, asked := os.Args[1], 0, 0
+	dir := os.Args[1]
+	var mu sync.Mutex
+	jobs, asked := 0, 0 // asked: questions about the last job
 	p := ipptest.New()
 	inner := p.Server.Config.Handler
 	p.Server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := os.ReadFile(filepath.Join(dir, "mode"))
-		mode := strings.TrimSpace(string(b))
-		p.Reset()
-		switch mode {
-		case "busy":
-			p.State = 4
-		case "no-paper":
-			p.Reasons = []string{"media-empty-error"}
-		case "lost":
-			p.Break[2] = "after"
-		case "glossy":
-			p.Loaded = []ipptest.Paper{{Feeder: "rear", Type: "photographic-glossy", Width: 10160, Height: 15240}}
-		case "no-page":
-			p.Pages = 0
-		case "slow":
-			if p.Pages = 0; asked >= 3 {
-				p.Pages = 1
-			}
-			if jobs > 0 && asked == 2 {
-				p.Reasons = []string{"media-needed-error"}
-			}
-		}
-		var body []byte
-		for chunk := make([]byte, 64<<10); ; {
-			n, err := r.Body.Read(chunk)
-			body = append(body, chunk[:n]...)
-			if err != nil {
-				break
-			}
-			if mode == "slow" {
-				time.Sleep(20 * time.Millisecond)
-			}
-		}
-		if op := operation(body); op == 2 {
+		mode, body := strings.TrimSpace(string(b)), bufio.NewReader(r.Body)
+		head, _ := body.Peek(4)
+		op := operation(head)
+		r.Body = io.NopCloser(body)
+		pages := max(1, int32(bytes.Count(p.Job(), []byte("\x1bp\x01\x00\x00\x00setn"))))
+		mu.Lock()
+		if op == 2 {
 			asked = 0
-		} else if op == 9 && mode == "slow" {
-			if asked++; asked <= 4 {
-				p.JobState = []int32{5}
-			}
+		} else if op == 9 {
+			asked++
 		}
-		if operation(body) == 11 && mode == "thinking" {
+		p.Behave(func() {
+			p.Pages = pages
+			switch mode {
+			case "busy":
+				p.State = 4
+			case "no-paper":
+				p.Reasons = []string{"media-empty-error"}
+			case "lost":
+				p.Break[2] = "after"
+			case "glossy":
+				p.Loaded = []ipptest.Paper{{Feeder: "rear", Type: "photographic-glossy", Width: 10160, Height: 15240}}
+			case "no-page":
+				p.Pages = 0
+			case "slow":
+				p.Chunk = 20 * time.Millisecond
+				if asked <= 3 {
+					p.Pages = 0
+				}
+				if jobs > 0 && asked == 2 {
+					p.Reasons = []string{"media-needed-error"}
+				}
+				if asked <= 4 {
+					p.JobState = []int32{5}
+				}
+			case "stuck":
+				p.Chunk, p.JobState, p.Pages = 20*time.Millisecond, []int32{5}, 1
+				if asked > 0 {
+					p.Reasons = []string{"media-needed-error"}
+				}
+			case "waiting":
+				if !slices.Contains(p.Canceled, 5) {
+					p.Waiting = []ipptest.Job{{ID: 5, Name: "Letter to grandma", User: "someone", State: 6, Reason: "job-stopped"}}
+				}
+			}
+		})
+		mu.Unlock()
+		if op == 11 && mode == "thinking" {
 			time.Sleep(2 * time.Second)
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
 		inner.ServeHTTP(w, r)
-		if operation(body) == 2 {
+		if job := p.Job(); op == 2 && job != nil {
+			mu.Lock()
+			defer mu.Unlock()
 			jobs++
-			_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("job-%d.escpr", jobs)), p.Document, 0o600)
+			_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("job-%d.escpr", jobs)), job, 0o600)
 		}
 	})
 	answerSearches(p.Server)
