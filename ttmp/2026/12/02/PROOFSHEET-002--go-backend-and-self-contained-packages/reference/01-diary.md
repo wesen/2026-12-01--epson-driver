@@ -2413,3 +2413,81 @@ What the app does:
 
 - Attributes: `media-source-supported`, `media-ready`, `media-col-ready`, `printer-input-tray`.
 - `PP` is followed by three bytes: 0, then the code of the feeder.
+
+## Step 33: The codes of all feeders, from Epson's Linux driver
+
+The user asked whether the drivers and the reverse engineering are at hand here. Epson's Linux driver is: it is linked
+to this repository and was fetched. It was run offline for each feeder, which gave the codes that Step 32 did not have.
+
+The Mac driver, Epson Print Layout, and the raw captures are not on this computer. They are not needed for the feeders.
+Nothing was printed, and no code of the app changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "do you have access to the drivers and how they were reverse engineered? or does our colleague still have that?"
+
+**Assistant interpretation:** Say what is here, what is only on the other computer, and if the cassette codes can be found here.
+
+**Inferred user intent:** Know if the cassettes can be added from this computer, or if someone else must help.
+
+**Commit (code):** N/A — no code changed. The app is still that of 6574f0a.
+
+### What I did
+
+- `git submodule update --init`: Epson's Linux driver 1.2.24 (e2fb369), `escpr2-tools` (b93bf6a), Gutenprint (ef2690a).
+- `docker build --platform linux/amd64 -t epson-escpr2-capture:local containers/escpr2-capture`
+- Ran Epson's filter without a network, once for each feeder, with everything else the same. Looked at the `PP` command.
+- Three inputs: white Letter on plain paper, white 4×6 on glossy paper, and 4×6 with a picture.
+
+### Why
+
+The source names the feeders, but the number for each is made in a closed library. Running the driver shows the real bytes.
+
+### What worked
+
+| Feeder | Name in Epson's driver | `PP` bytes | In the driver's list for the ET-8550 |
+|---|---|---|---|
+| Rear feeder | `RearPaperFeed` | `00 01 00` | yes |
+| Cassette 1 | `Cassette1` | `00 01 01` | yes |
+| Cassette 2 | `Cassette2` | `00 01 02` | yes |
+| Automatic | `Auto` | `00 01 ff` | yes |
+| Rear, by hand | `Rear` | `00 02 00` | no |
+| Disc tray | `DiskTray` | `00 02 01` | no |
+
+- The codes are the same for all three inputs.
+- With the picture, each job has 9,999,445 bytes. Compared with the rear feeder, only the bytes at 92 and 93 differ.
+- The bytes for the rear feeder are those that the Go program sends now.
+
+### What didn't work
+
+- With the white pages, the jobs had only 253 bytes: a white page has no picture data. So the test was repeated with a picture.
+
+### What I learned
+
+- Step 32 said the missing codes were a gap. The linked driver fills it, also on a new computer.
+- Automatic is `01 ff` here, but `01 fe` in the nozzle check of Epson's Mac program. Why is not known.
+
+### What was tricky to build
+
+- Script 22 of EPSON-001 writes into the repository, as root on Linux. A small script in a temporary folder was used instead,
+  with the driver's folder read-only.
+
+### What warrants a second pair of eyes
+
+- The codes are what Epson's driver sends. That the printer then takes paper from that cassette has not been tried.
+- That cassette 1 is `photo` and cassette 2 is `main` in the printer's own list fits the loaded paper, but is not proven.
+
+### What should be done in the future
+
+- If the user wants the feeders in the app: a new ticket, with these codes in the Go tests.
+- One test sheet for each cassette, when the user says so.
+
+### Code review instructions
+
+- `upstream/epson-inkjet-printer-escpr2/src/filter.c`, at "InputSlot", and the ET-8550 file in `ppd/`.
+
+### Technical details
+
+- Filter call, as in script 22: `epson-escpr2 "EPSON ET-8550 Series" W H 360 COLOR SIZE MEDIA None SLOT 0 0 0 Off 1 16 0`
+- Sizes: `Letter` 2976×3876 with `PLAIN_NORMAL`, `T4X6FULL` 1440×2160 with `PMPHOTO_HIGH`.
+- `artifacts/` with the captures is ignored by git, so it exists only where the work of EPSON-001 was done.
