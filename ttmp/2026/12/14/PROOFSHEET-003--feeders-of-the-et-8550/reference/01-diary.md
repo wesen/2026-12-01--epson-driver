@@ -119,3 +119,74 @@ The printer's table and Epson's file agree:
 
 - Click tests: `GOFLAGS=-buildvcs=false PROOFSHEET_PYTHON=$(which python3) xvfb-run -a npx playwright test`
 - 741 entries in the printer's table. Firmware 05.55.OP09QA.
+
+## Step 2: Go builds print jobs for each feeder
+
+A print job now says which feeder it is for. 27 complete jobs (four feeders, two papers, five sizes) are the same, byte
+for byte, as those of Epson's filter. The 13 combinations that the printer does not take are refused.
+
+The app does not send the feeder yet. So with exactly this commit the app can't print: the Go program refuses the job.
+Step 4 closes this gap.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 1 of the tasks.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** 5c9ab42 — "Build ET-8550 jobs for each feeder, checked against Epson's filter"
+
+### What I did
+
+- `scripts/02-make-feeder-hashes.py`: runs Epson's filter offline in Docker, and keeps only checksums
+  (`backend/escpr/testdata/feeders.json`).
+- `escpr/feeder_test.go`: written before the code.
+- `escpr/job.go`: `Job.Feeder`. `head` was a fixed text, and is now a function of the feeder.
+- `escpr/settings.go`: the table `feeders` with code, sizes, and if Velvet Fine Art may go in.
+
+### Why
+
+- Comparing complete jobs shows more than comparing three bytes: if the feeder changed something else, it would show.
+- A job without a feeder is refused. If it meant "rear", a forgotten feeder would go unnoticed again.
+
+### What worked
+
+| Test | Result |
+|---|---|
+| 27 allowed jobs against Epson's filter | equal |
+| 13 other combinations | refused |
+| What we really send (with the extra commands of the Mac driver) | differs between feeders only in the one byte |
+| The older comparisons (35 jobs, 130 command sets) | still equal |
+
+### What didn't work
+
+- Nothing.
+
+### What I learned
+
+- Epson's filter itself does not refuse Letter in cassette 1. The limits have to be ours.
+
+### What was tricky to build
+
+- Nothing. The reference script runs as the normal user and with the driver's folder read-only, so it leaves no files
+  of root behind, as script 22 of EPSON-001 does on Linux.
+
+### What warrants a second pair of eyes
+
+- The extra commands from the Mac driver (`m-setm`, `p-setq` and others) are the same for all feeders. If Epson's Mac
+  driver changes them for a cassette is not known.
+
+### What should be done in the future
+
+- Phase 2: read what is loaded.
+
+### Code review instructions
+
+- `escpr/settings.go`, then `escpr/feeder_test.go`. Run `go test ./escpr`.
+
+### Technical details
+
+- The feeder is the third byte after `PP 03 00`. Rear `00`, cassette 1 `01`, cassette 2 `02`, automatic `ff`.
+- "Refused" was checked with `Job.Check`, for every combination that is not in `feeders.json`.
