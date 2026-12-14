@@ -57,6 +57,14 @@ func Open(uri string, dial Dialer) (*Printer, error) {
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: 10 * time.Second}).DialContext
 	}
+	// Linux would take several megabytes at once, and the progress would say that they were sent.
+	connect := func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := dial(ctx, network, address)
+		if t, ok := c.(*net.TCPConn); ok {
+			_ = t.SetWriteBuffer(128 << 10)
+		}
+		return c, err
+	}
 	// Printers make their own certificates, which nobody can check. Old ones need older ciphers.
 	var ciphers []uint16
 	for _, c := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
@@ -66,7 +74,7 @@ func Open(uri string, dial Dialer) (*Printer, error) {
 	}
 	return &Printer{URI: uri, post: scheme + "://" + net.JoinHostPort(u.Hostname(), port) + path, http: &http.Client{
 		Transport: &http.Transport{
-			DialContext: dial, DisableKeepAlives: true, DisableCompression: true, TLSHandshakeTimeout: 15 * time.Second,
+			DialContext: connect, DisableKeepAlives: true, DisableCompression: true, TLSHandshakeTimeout: 15 * time.Second,
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12, CipherSuites: ciphers},
 			TLSNextProto:    map[string]func(string, *tls.Conn) http.RoundTripper{}, // no HTTP/2, so nothing is sent twice
 		},

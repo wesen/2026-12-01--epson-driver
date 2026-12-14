@@ -12,7 +12,7 @@ import { deletePreset, duplicatePreset, savePreset, updatePreset } from '../stor
 import { CertificateDialog } from './certificate';
 import { PaperDialog } from './paper';
 import { PrintDialog, StripPrintDialog } from './print';
-import { PrinterDialog, ToolDialog } from './printer';
+import { PrinterDialog, PrinterJobsDialog, ToolDialog } from './printer';
 import { SettingsDialog } from './settings';
 
 export function Frame({ title, children, foot, wide, onSubmit }: { title: string; children: ReactNode; foot: ReactNode; wide?: boolean; onSubmit?: () => void }) {
@@ -83,6 +83,7 @@ function one(d: Dialog): ReactNode {
     case 'photo-remove': return <PhotoRemove id={d.id} />;
     case 'certificate': return <CertificateDialog record={d.record} />;
     case 'tool': return <ToolDialog tool={d.tool} printer={d.printer} />;
+    case 'printer-jobs': return <PrinterJobsDialog printer={d.printer} />;
     case 'message': return <Message title={d.title} text={d.text} />;
   }
 }

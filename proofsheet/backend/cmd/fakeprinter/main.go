@@ -48,6 +48,7 @@ func main() {
 		op := operation(head)
 		r.Body = io.NopCloser(body)
 		pages := max(1, int32(bytes.Count(p.Job(), []byte("\x1bp\x01\x00\x00\x00setn"))))
+		working := p.Working()
 		mu.Lock()
 		if op == 2 {
 			asked = 0
@@ -80,7 +81,7 @@ func main() {
 				}
 			case "stuck":
 				p.Chunk, p.JobState, p.Pages = 20*time.Millisecond, []int32{5}, 1
-				if asked > 0 {
+				if working && asked > 0 {
 					p.Reasons = []string{"media-needed-error"}
 				}
 			case "waiting":

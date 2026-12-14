@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { EPSON_FEEDER_LIST, newId } from '@shared/catalog';
-import type { FoundPrinter, PrintResult } from '@shared/ipc';
+import type { FoundPrinter, PrinterJob, PrintResult } from '@shared/ipc';
 import type { Printer, PrintRoute } from '@shared/types';
 import { fromUnit, inch, toUnit } from '@shared/units';
 import { Btn, Check, KV, Mut, Select, TextRow } from '../components/controls';
@@ -8,6 +8,7 @@ import { useAct, useApp } from '../store';
 import { catalogActions } from '../store/slices/data';
 import { uiActions } from '../store/slices/ui';
 import { findQueues, isEt8550, readInk, toast } from '../store/thunks/app';
+import { say, STATES } from '../components/Jobs';
 import { Inks } from '../modules/print';
 import { Cancel, Frame } from './Dialogs';
 
@@ -40,7 +41,7 @@ export function PrinterDialog({ id }: { id: string | null }) {
       <div><div className="grp">Borderless widths</div><div className="checks">{[...new Map(Object.values(cat.media).filter(m => m.w <= p.maxW).map(m => [m.w, m])).values()].sort((a, b) => a.w - b.w).map(m => <Check key={m.w} label={`${toUnit(m.w, units)} ${units}`} disabled={route.kind === 'epson'} on={route.kind !== 'epson' && p.borderlessWidths.includes(m.w)} onChange={v => set({ borderlessWidths: v ? [...p.borderlessWidths, m.w] : p.borderlessWidths.filter(x => x !== m.w) })} />)}</div></div>
     </div>
     {id && cat.printers[id] ? <><div className="grp">Printer (as last saved)</div><Inks printer={id} />
-      {cat.printers[id].route.kind === 'epson' ? <div className="btns"><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'tool', tool: 'nozzle-check', printer: id }))}>Nozzle check…</Btn><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'tool', tool: 'clean', printer: id }))}>Clean print head…</Btn></div> : null}</> : null}
+      {cat.printers[id].route.kind === 'epson' ? <div className="btns"><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'tool', tool: 'nozzle-check', printer: id }))}>Nozzle check…</Btn><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'tool', tool: 'clean', printer: id }))}>Clean print head…</Btn><Btn onClick={() => act(uiActions.dialogOpened({ kind: 'printer-jobs', printer: id }))}>Waiting jobs…</Btn></div> : null}</> : null}
   </Frame>;
 }
 
@@ -61,5 +62,26 @@ export function ToolDialog({ tool, printer }: { tool: 'nozzle-check' | 'clean'; 
   return <Frame title={clean ? 'Clean the print head?' : 'Print a nozzle check?'} foot={state === 'ask' ? <><Cancel /><Btn id="toolGo" pri disabled={!uri} onClick={() => void go()}>{clean ? 'Clean' : 'Print it'}</Btn></> : state === 'busy' ? <Btn disabled onClick={() => undefined}>Working…</Btn> : <Cancel text="Close" />}>
     <KV rows={[['Printer', p.name], ['Address', uri || 'Not set', uri ? '' : 'warn'], ['Uses up', clean ? 'Ink, and room in the waste ink box' : 'One sheet from the rear feeder, and a little ink']]} />
     {state === 'busy' ? <div className="mut">Sending. This can take a few minutes.</div> : state !== 'ask' ? <><div className={state.state === 'done' ? 'ok' : state.state === 'failed' ? 'err' : 'warn'}>{state.message}</div>{state.details ? <pre className="box">{state.details}</pre> : null}</> : null}
+  </Frame>;
+}
+
+const plainError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']*': (\w*: )?/, '');
+/** Everything that the printer has not finished, from any program. A stuck job can be taken away here, without the printer's screen. */
+export function PrinterJobsDialog({ printer }: { printer: string }) {
+  const act = useAct(), p = useApp(s => s.catalog.printers[printer]), uri = p?.route.kind === 'epson' ? p.route.uri : '';
+  const [jobs, set] = useState<PrinterJob[] | null>(null), [busy, setBusy] = useState<'list' | number | null>('list'), [note, setNote] = useState<{ look: 'ok' | 'warn' | 'err'; text: string } | null>(null);
+  const read = async () => { setBusy('list'); try { set(await window.proofsheet.printerJobs(uri)); } catch (e) { set(null); setNote({ look: 'err', text: `The list can’t be read: ${plainError(e)}` }); } setBusy(null); };
+  useEffect(() => { void read(); }, [uri]);
+  const cancel = async (j: PrinterJob) => {
+    setBusy(j.id); setNote(null);
+    const r = await window.proofsheet.printerJobCancel(uri, j.id, j.name).catch(e => ({ state: 'failed' as const, message: plainError(e) }));
+    setNote({ look: r.state === 'done' ? 'ok' : r.state === 'failed' ? 'err' : 'warn', text: r.message }); await read(); void act(readInk(printer));
+  };
+  if (!p) return null;
+  return <Frame title={`Waiting jobs · ${p.name}`} foot={<><Btn id="pjRead" disabled={busy !== null} onClick={() => { setNote(null); void read(); }}>Read again</Btn><Cancel text="Close" /></>}>
+    {jobs?.length ? <div className="lst" id="pjList">{jobs.map(j => <div key={j.id}><span className="grow">{j.name || 'No name'}<br /><span className="mut">{[`Job ${j.id}`, j.user && `from ${j.user}`, STATES[j.state] ?? j.state, ...say(j.reasons), j.pages > 0 && `${j.pages} page${j.pages > 1 ? 's' : ''} printed`].filter(Boolean).join(' · ')}</span></span><Btn disabled={busy !== null} onClick={() => void cancel(j)}>{busy === j.id ? 'Canceling…' : 'Cancel job'}</Btn></div>)}</div>
+      : busy === 'list' ? <Mut>Asking the printer…</Mut> : jobs ? <div id="pjNone">No job is waiting at the printer.</div> : null}
+    {note ? <div className={note.look} role="status">{note.text}</div> : null}
+    <Mut>These are all jobs that the printer has not finished, also from other programs and computers. A sheet that the printer has already taken may still come out.</Mut>
   </Frame>;
 }

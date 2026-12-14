@@ -31,7 +31,7 @@ export class PrintJobs {
     } else if (t.kind === 'cups') {
       to = await this.backend.page('queue', { ...page, queue: str(t.queue), options: str(t.options, 2000), copies: int(t.copies, 1, MAX_COPIES), media: { w: t.media.w, h: t.media.h } });
     } else if (!t.python) {
-      to = await this.backend.page('print', { ...size, paper: str(t.paper), size: str(t.size), feeder: str(t.feeder), quality: str(t.level), copies: int(t.copies, 1, MAX_COPIES), bw: t.bw ?? undefined, uri: str(t.uri), dryRun: t.dryRun === true });
+      to = await this.backend.page('print', { id, ...size, paper: str(t.paper), size: str(t.size), feeder: str(t.feeder), quality: str(t.level), copies: int(t.copies, 1, MAX_COPIES), bw: t.bw ?? undefined, uri: str(t.uri), dryRun: t.dryRun === true });
     } else {
       const found = await tools(); if (!found.ok) throw new BadRequest(found.message);
       epsonArgs('x', 'y', t);                        // check the settings before rendering
@@ -61,9 +61,12 @@ export class PrintJobs {
       return { state: j.target.kind === 'file' ? 'failed' : 'unclear', message: (e as Error).message, details: String((e as Error).stack) };
     } finally { this.jobs.delete(id); }
   }
-  async cancel(id: string) {
-    const j = this.jobs.get(str(id)); if (!j || j.closed) return;
+  async cancel(id: string): Promise<boolean> {
+    const j = this.jobs.get(str(id)); if (!j) return false;
+    // The whole page was handed over, so it may be with the printer. Print queues and the older tools are not asked.
+    if (j.closed) return j.target.kind === 'epson' && !j.python && (await this.backend.call<{ found: boolean }>('POST', '/api/print/cancel', { id })).found;
     this.jobs.delete(id); j.page.abort();
     if (j.python) await rm(j.python.folder, { recursive: true, force: true });
+    return true;
   }
 }

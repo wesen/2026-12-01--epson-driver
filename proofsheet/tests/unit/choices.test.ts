@@ -10,7 +10,7 @@ import { makeStore, toSaved } from '../../src/renderer/store';
 import { demoWorkspace, emptyWorkspace, readWorkspace, type SavedWorkspace } from '../../src/renderer/store/saved';
 import { selectCtx, selectSheet } from '../../src/renderer/store/selectors';
 import { catalogActions, workspaceLoaded } from '../../src/renderer/store/slices/data';
-import { lastTime } from '../../src/renderer/store/thunks/print';
+import { lastTime, numbersOf } from '../../src/renderer/store/thunks/print';
 
 vi.hoisted(() => { (globalThis as { Worker?: unknown }).Worker ??= class { postMessage() {} addEventListener() {} }; });
 
@@ -67,4 +67,10 @@ it('the time of the last print is only used for the same quality and copies', ()
   const s = main(), sh = { ...selectSheet(s.getState()), ...plain }, record = (level: OutputSettings['level'], copies: number, seconds: number) => ({ printer: 'et8550', sheet: { ...sh, out: out(level) }, job: { route: 'epson', state: 'done', message: '', copies, seconds } }) as HistoryRecord;
   const state = { ...s.getState(), history: { ...s.getState().history, records: [record('best', 1, 90), record(undefined, 1, 40), record('high', 3, 100), record('standard', 1, 15)] } }, time = (level: OutputSettings['level'], copies: number) => lastTime(state, { ...sh, out: out(level) }, copies);
   expect([time('high', 1), time(undefined, 1), time('best', 1), time('standard', 1), time('high', 3), time('best', 3)]).toEqual([40, 40, 90, 15, 100, null]);
+});
+
+it('when a job is canceled, only the printed pages use numbers of an edition', () => {
+  // Three copies of a page with photo a twice and b once.
+  const n = (img: string, from: number, count: number) => Array.from({ length: count }, (_, i) => ({ img, n: from + i, of: 50 })), all = [...n('a', 4, 6), ...n('b', 1, 3)], page = ['a', 'b', 'a'];
+  expect(numbersOf(all, page, 3)).toEqual(all); expect(numbersOf(all, page, 1)).toEqual([...n('a', 4, 2), ...n('b', 1, 1)]); expect(numbersOf(all, page, 2)).toEqual([...n('a', 4, 4), ...n('b', 1, 2)]); expect(numbersOf(all, page, 0)).toEqual([]);
 });

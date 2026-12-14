@@ -117,7 +117,8 @@ export interface EditionNumber { img: string; n: number; of: number }
 export type Status = 'kept' | 'rejected' | 'proof' | 'test';
 export interface StripInfo { op: string; step: number; count: number; region: string; pick: string | null; setup: StripSettings }
 /** seconds: from the click to the end. */
-export interface JobInfo { route: 'epson' | 'cups' | 'file' | 'record'; state: 'done' | 'unclear'; message: string; copies: number; seconds?: number }
+/** canceled: `copies` were printed before that. */
+export interface JobInfo { route: 'epson' | 'cups' | 'file' | 'record'; state: 'done' | 'unclear' | 'canceled'; message: string; copies: number; seconds?: number }
 export interface HistoryRecord {
   id: string; kind: 'print' | 'strip'; t: number; printer: string; printerName: string; status: Status; reason: string; notes: string;
   sheet: Sheet; paperName: string; imgs: { id: string; name: string; adj: Adjustment[] }[]; lot: string;

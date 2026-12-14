@@ -2,8 +2,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, type Men
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Api, FileInfo, FoundPrinter, InstalledProfile, LoadedWorkspace, MenuCommand, ProfileFile, WorkspaceName } from '@shared/ipc';
-import { BadRequest, bytes, list, name, oneOf, str } from './check';
+import type { Api, FileInfo, FoundPrinter, InstalledProfile, LoadedWorkspace, MenuCommand, PrinterJob, PrintResult, ProfileFile, WorkspaceName } from '@shared/ipc';
+import { BadRequest, bytes, int, list, name, oneOf, str } from './check';
 import { Backend } from './backend';
 import { isPrinterUri, readInk } from './ink';
 import { epsonTool, findTools } from './print/epson';
@@ -96,6 +96,8 @@ const api: { [K in keyof Api]: (...a: never[]) => ReturnType<Api[K]> } = {
     const info = await tools(f, py);
     return info.ok ? epsonTool(t, uri, info) : { state: 'failed' as const, message: info.message, details: '' };
   },
+  printerJobs: (uri: string) => { if (!isPrinterUri(str(uri))) throw new BadRequest('Set the printer’s address first.'); return backend.call<PrinterJob[]>('POST', '/api/printer/jobs', { uri }); },
+  printerJobCancel: (uri: string, job: number, name: string) => { if (!isPrinterUri(str(uri))) throw new BadRequest('Set the printer’s address first.'); return backend.call<PrintResult>('POST', '/api/printer/cancel-job', { uri, job: int(job, 0, 2 ** 31 - 1), name: str(name, 1000) }); },
   pageBegin: (s: Parameters<Api['pageBegin']>[0], f: string, py: string) => jobs.begin(s, () => tools(f, py)),
   pageBand: (id: string, b: Uint8Array) => jobs.band(id, b),
   pageFinish: (id: string) => jobs.finish(id, p => { if (win && !win.isDestroyed()) win.webContents.send('ps:progress', id, p); }),

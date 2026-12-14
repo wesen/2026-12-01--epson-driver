@@ -41,7 +41,7 @@ func TestCanceling(t *testing.T) {
 		{"the connection stays open, as with the real printer", func(p *ipptest.Printer) { p.KeepOpen = true }, 1, sending, "canceled", "no finished page", 0, 1, 1},
 		{"not in the list at first", func(p *ipptest.Printer) { p.Unlisted = 5 }, 1, sending, "canceled", "no finished page", 0, 1, 1},
 		{"others wait too", func(p *ipptest.Printer) { p.Waiting = others }, 1, sending, "canceled", "no finished page", 0, 1, 1},
-		{"no list: canceled by its number when all is sent", func(p *ipptest.Printer) { p.Break[getJobs], p.Chunk = "http", time.Millisecond/4 }, 1, sending, "canceled", "no finished page", 0, 1, 1},
+		{"no list: canceled by its number when all is sent", func(p *ipptest.Printer) { p.Break[getJobs], p.Chunk = "http", time.Millisecond/16 }, 1, sending, "canceled", "no finished page", 0, 1, 1},
 		{"one of three pages is printed", func(p *ipptest.Printer) { p.Pages = 1 }, 3, sending, "canceled", "1 of 3 pages", 1, 1, 1},
 		{"while it prints", nil, 1, printing, "canceled", "no finished page", 0, 1, 1},
 		{"while it prints, two pages are done", func(p *ipptest.Printer) { p.Pages = 2 }, 3, printing, "canceled", "2 of 3 pages", 2, 1, 1},
@@ -53,7 +53,7 @@ func TestCanceling(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			p := ipptest.New()
 			defer p.Close()
-			p.JobState, p.Pages, p.Chunk = []int32{5}, 0, 4*time.Millisecond
+			p.JobState, p.Pages, p.Chunk = []int32{5}, 0, time.Millisecond
 			if c.set != nil {
 				c.set(p)
 			}
@@ -97,7 +97,7 @@ func TestCanceling(t *testing.T) {
 func TestCanceledAtThePrinter(t *testing.T) {
 	p := ipptest.New()
 	defer p.Close()
-	p.Pages, p.Chunk = 0, time.Millisecond
+	p.Pages, p.Chunk = 0, time.Millisecond/4
 	once := false
 	r := service().Print(context.Background(), spec(p.URI()), noise(), func(x Progress) {
 		if x.Step == "send" && x.Sent > x.Total/2 && !once { // the printer knows it by now
@@ -127,7 +127,7 @@ func TestOnlyTheRightPrintIsCanceled(t *testing.T) {
 func TestPagesWhileSending(t *testing.T) {
 	p := ipptest.New()
 	defer p.Close()
-	p.Pages, p.Chunk, p.Reasons = 2, 2*time.Millisecond, []string{"media-low-warning"}
+	p.Pages, p.Chunk, p.Reasons = 2, time.Millisecond/2, []string{"media-low-warning"}
 	s, seen := spec(p.URI()), false
 	s.Copies = 2
 	r := service().Print(context.Background(), s, noise(), func(x Progress) {

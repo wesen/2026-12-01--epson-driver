@@ -47,7 +47,7 @@ export function HistoryRight() {
       <Panel id="hrec" title={`${r.id} recipe`}>
         {r.thumb ? <img src={r.thumb} alt="" style={{ alignSelf: 'center', maxWidth: '100%', maxHeight: 150, boxShadow: '0 2px 8px #000' }} /> : null}
         <KV rows={[
-          ['Printed', new Date(r.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })], ['Printer', r.printerName], ['Sent', `${demo ? 'Demo, not a real print' : ROUTES[r.job.route]}${r.job.copies > 1 ? ` · ${r.job.copies} copies` : ''}${r.job.state === 'unclear' ? ' · not sure it printed' : ''}`, r.job.state === 'unclear' ? 'warn' : ''],
+          ['Printed', new Date(r.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })], ['Printer', r.printerName], ['Sent', `${demo ? 'Demo, not a real print' : ROUTES[r.job.route]}${r.job.copies > 1 ? ` · ${r.job.copies} copies` : ''}${r.job.state === 'unclear' ? ' · not sure it printed' : r.job.state === 'canceled' ? ' · then canceled' : ''}`, r.job.state !== 'done' ? 'warn' : ''],
           ['Photos', r.imgs.map(i => <div key={i.id}>{i.name}{i.adj.length ? <span className="mut"> ({adjustmentText(i.adj)})</span> : null}</div>)],
           ['Paper', `${r.paperName}${r.lot ? ' · lot ' + r.lot : ''}`], ['Size', `${M?.label ?? sh.media}${M?.roll ? ` · ${len(sh.rollLen, units)} long` : ''} · ${cx.catalog.feeders[sh.source]?.name ?? sh.source}`],
           ['Layout', `${sh.layout.kind === 'grid' ? `${sh.layout.rows} × ${sh.layout.cols}, ${sh.layout.fit}, ${len(sh.layout.mt, units)} margins` : 'Packed'}${lo?.items.length ? ' · ' + size(lo.items[0].w, lo.items[0].h, units) : ''}`],

@@ -8,7 +8,7 @@ export type Dialog =
   | { kind: 'print'; sheets: string[] } | { kind: 'strip-print' } | { kind: 'settings'; tab?: string }
   | { kind: 'preset-new' } | { kind: 'preset-edit'; id: string } | { kind: 'preset-update'; id: string }
   | { kind: 'new-box'; paper: string } | { kind: 'paper'; id: string | null; printer: string; back?: boolean } | { kind: 'printer'; id: string | null }
-  | { kind: 'message'; title: string; text: string } | { kind: 'photo-remove'; id: string } | { kind: 'certificate'; record: string } | { kind: 'tool'; tool: 'nozzle-check' | 'clean'; printer: string };
+  | { kind: 'message'; title: string; text: string } | { kind: 'photo-remove'; id: string } | { kind: 'certificate'; record: string } | { kind: 'tool'; tool: 'nozzle-check' | 'clean'; printer: string } | { kind: 'printer-jobs'; printer: string };
 export type Zoom = 'fit' | '100' | 'actual';
 
 export interface UiState {

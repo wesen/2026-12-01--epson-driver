@@ -154,6 +154,39 @@ test('the card shows each step while a page is printed', async () => {
   await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
 });
 
+test('a print can be canceled while it is made, sent and printed, and only printed pages are written down', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, card = page.locator('.job').last(), stop = card.locator('[data-cancel]'), dlg = page.locator('#dlg'), start = async (copies = 1, of = 0) => { await page.click('#printBtn'); await page.fill('#pdN', String(copies)); if (of) { await page.check('#pdEd'); await page.fill('#pdOf', String(of)); } await page.click('#doPrint'); };
+  const shut = async () => { await expect(stop).toHaveCount(0); await card.locator('[aria-label=Close]').click(); await expect(page.locator('.job')).toHaveCount(0); };
+  await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  // While the page is made. The click is made by the page itself, as soon as the button is there.
+  await page.selectOption('#pMedia', 'letter'); await page.evaluate(() => new MutationObserver((_, o) => { const b = document.querySelector<HTMLButtonElement>('[data-cancel]'); if (b) { o.disconnect(); b.click(); } }).observe(document.body, { childList: true, subtree: true }));
+  await start(); await expect(card).toHaveAttribute('data-phase', 'canceled', { timeout: 20_000 }); await expect(card).toContainText('Canceled. Nothing was printed.'); expect(f.jobs()).toBe(0); await shut();
+  // While the data is on its way.
+  await page.selectOption('#pMedia', '4x6'); f.mode('slow'); await start(); await expect(card).toContainText(/Sending · [\d.]+ [KM]B/, { timeout: 20_000 }); if (shot) await page.screenshot({ path: join(shot, 'cancel.png') }); await stop.click();
+  await expect(card).toHaveAttribute('data-phase', 'canceled', { timeout: 20_000 }); await expect(card).toContainText('The printer reports no finished page'); expect(f.jobs()).toBe(0); await shut();
+  await page.click('[data-m=history]'); await expect(page.locator('[data-record]')).toHaveCount(0); await page.click('[data-m=print]');
+  // While the printer waits for paper. One page of three is done, so one number of the edition is used.
+  f.mode('stuck'); await start(3, 5); await expect(card).toContainText('1 of 3 pages printed', { timeout: 20_000 }); await expect(card).toContainText('The printer wants paper'); await stop.click(); await expect(card).toHaveAttribute('data-phase', 'canceled', { timeout: 20_000 }); await expect(card).toContainText('reports 1 of 3 pages'); await shut();
+  await page.click('[data-m=history]'); await expect(page.locator('[data-record]')).toHaveCount(1); await expect(page.locator('body')).toContainText('ET-8550, direct · then canceled'); await expect(page.locator('body')).toContainText('Noise 1 of 5'); await page.click('[data-m=print]');
+  // The next print is a normal one, and goes on with number 2.
+  f.mode(''); await start(1, 5); await expect(card).toHaveAttribute('data-phase', 'done', { timeout: 20_000 }); await expect(page.locator('#toast')).toContainText('edition 2/5'); await shut();
+  // A file is stopped in the same way, and leaves nothing behind.
+  const d = folder(); await answerSave(r.app, join(d, 'p.tif')); await page.selectOption('#pMedia', 'letter'); await page.evaluate(() => new MutationObserver((_, o) => { const b = document.querySelector<HTMLButtonElement>('[data-cancel]'); if (b) { o.disconnect(); b.click(); } }).observe(document.body, { childList: true, subtree: true }));
+  await page.click('#printBtn'); await page.click('#dlg >> text=Save as file'); await page.click('#doPrint'); await expect(card).toContainText('Canceled. Nothing was saved.', { timeout: 20_000 }); await page.waitForTimeout(300); expect(readdirSync(d)).toEqual([]); await expect(dlg).toHaveCount(0);
+  await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('the jobs that wait at the printer are listed, and one can be canceled', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, dlg = page.locator('#dlg'), card = page.locator('.job').last(), list = page.locator('#pjList > div'); await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click('text=Waiting jobs…'); await expect(page.locator('#pjNone')).toHaveText('No job is waiting at the printer.');
+  f.mode('waiting'); await page.click('#pjRead'); await expect(list).toHaveCount(1); await expect(list).toContainText('Letter to grandma'); await expect(list).toContainText('Job 5 · from someone · The printer has stopped. Look at its screen'); if (shot) await page.screenshot({ path: join(shot, 'waiting.png') });
+  await list.locator('text=Cancel job').click(); await expect(dlg).toContainText('Job 5 is canceled.'); await expect(page.locator('#pjNone')).toBeVisible(); await page.click('#dlg >> text=Close');
+  // A print that fails leads there too.
+  f.mode('busy'); await print(r, 'failed'); await card.locator('text=Waiting jobs…').click(); await expect(dlg).toContainText('Waiting jobs · Epson ET-8550'); await page.click('#dlg >> text=Close');
+  f.stop(); await page.waitForTimeout(300); await card.locator('text=Waiting jobs…').click(); await expect(dlg).toContainText('The list can’t be read: the printer can\'t be reached'); await page.click('#dlg >> text=Close');
+  await r.app.close(); expect(r.errors).toEqual([]);
+});
+
 test('ink levels, nozzle check, cleaning, and choosing a printer', async () => {
   const f = await fake(), r = await ready(f), { page } = r;
   await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click('#prnFind'); await expect(page.locator('#prnFound')).toContainText('EPSON Test Printer'); await page.click('#prnFound >> text=Use'); await expect(page.locator('#prnUri')).toHaveValue(f.uri.replace('localhost', '127.0.0.1')); await page.click('#printerSave'); await page.click('text=Done');

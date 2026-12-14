@@ -21,8 +21,10 @@ export interface PageSpec {
     | { kind: 'epson'; uri: string; paper: string; size: string; /** See EPSON_FEEDERS. */ feeder: string; level: EpsonLevel; copies: number; bw: EpsonBw | null; dryRun: boolean; python: boolean };
 }
 export interface EpsonBw { tone: string; brightness: number; contrast: number; shadow: number; highlight: number; maxDensity: number; horizontal: number; vertical: number; highlightPoint: string }
-/** 'unclear': something may have printed. Never retried automatically. */
-export interface PrintResult { state: 'done' | 'failed' | 'unclear'; message: string; details: string }
+/** 'unclear': something may have printed. Never retried automatically. 'canceled': `pages` were printed before. */
+export interface PrintResult { state: 'done' | 'failed' | 'unclear' | 'canceled'; message: string; details: string; pages?: number }
+/** A job that the printer has not finished. Anyone may have sent it. pages: printed, -1 when not told. */
+export interface PrinterJob { id: number; name: string; user: string; state: string; reasons: string[]; pages: number }
 /** What the printer is doing with a page. check: is it ready. send: the data goes to it. print: it has all of it. */
 export interface PrintProgress { step: 'check' | 'send' | 'print'; sent: number; total: number; job: number; state: string; pages: number; reasons: string[] }
 export interface FoundPrinter { name: string; model: string; uri: string }
@@ -60,16 +62,20 @@ export interface Api {
   printersFind(): Promise<FoundPrinter[]>;
   /** With python: the older Python tools. */
   printerTool(tool: 'nozzle-check' | 'clean', uri: string, usePython: boolean, folder: string, python: string): Promise<PrintResult>;
+  printerJobs(uri: string): Promise<PrinterJob[]>;
+  /** name: the one that the user saw. The number alone may mean another job by now. */
+  printerJobCancel(uri: string, job: number, name: string): Promise<PrintResult>;
   pageBegin(spec: PageSpec, folder: string, python: string): Promise<string>;
   pageBand(id: string, rgb: Uint8Array): Promise<void>;
   pageFinish(id: string): Promise<PrintResult>;
-  pageCancel(id: string): Promise<void>;
+  /** Stops a page at any time. False: too late, or not possible on this route. The result of pageFinish says what was printed. */
+  pageCancel(id: string): Promise<boolean>;
 }
 
 export const API_NAMES: (keyof Api)[] = [
   'workspaceLoad', 'workspaceSave', 'workspaceCurrent', 'photosChoose', 'photosRegister', 'photoRead', 'photoExists', 'thumbRead', 'thumbWrite',
   'profileChoose', 'profilesInstalled', 'profileImportPath', 'profileRead', 'profileStore', 'saveText', 'openText', 'copyText', 'savePath', 'savePdf', 'chooseFolder',
-  'queues', 'ink', 'toolsCheck', 'printersFind', 'printerTool', 'pageBegin', 'pageBand', 'pageFinish', 'pageCancel'
+  'queues', 'ink', 'toolsCheck', 'printersFind', 'printerTool', 'printerJobs', 'printerJobCancel', 'pageBegin', 'pageBand', 'pageFinish', 'pageCancel'
 ];
 
 export interface Bridge extends Api {

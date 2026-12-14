@@ -4,6 +4,7 @@ package ipptest
 import (
 	"encoding/binary"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -29,7 +30,7 @@ type Printer struct {
 	NoJobID  bool
 	Loaded   []Paper // default: like the real one
 
-	Chunk    time.Duration // pause after each 64 KB of a document
+	Chunk    time.Duration // pause after each 16 KB of a document
 	Waiting  []Job         // jobs of others in the list of jobs
 	Unlisted int           // how often the list of jobs comes without the job that is being sent
 	KeepOpen bool          // go on reading a canceled job, as the real one does, until the sender gives up
@@ -62,8 +63,22 @@ var loaded = []Paper{{"rear", "com.epson-luster", 21590, 27940}, {"main", "stati
 
 func New() *Printer {
 	p := &Printer{State: 3, Reasons: []string{"none"}, JobState: []int32{5, 9}, Pages: 1, Loaded: loaded, Status: map[uint16]uint16{}, Break: map[uint16]string{}}
-	p.Server = httptest.NewTLSServer(p)
+	p.Server = httptest.NewUnstartedServer(p)
+	p.Listener = small{p.Listener}
+	p.StartTLS()
 	return p
+}
+
+// small takes only a little data at a time, as a printer does. Otherwise Linux takes a whole job at once, and the sender
+// believes that it was sent.
+type small struct{ net.Listener }
+
+func (l small) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if t, ok := c.(*net.TCPConn); ok {
+		_ = t.SetReadBuffer(64 << 10)
+	}
+	return c, err
 }
 
 // Behave makes it a normal, ready printer again, and then changes it. The job that it has stays.
@@ -74,6 +89,13 @@ func (p *Printer) Behave(change func()) {
 	p.Chunk, p.Waiting, p.Unlisted, p.KeepOpen, p.Stubborn = 0, nil, 0, false, false
 	p.Status, p.Break = map[uint16]uint16{}, map[uint16]string{}
 	change()
+}
+
+// Working: it has a job that has not ended.
+func (p *Printer) Working() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.active
 }
 
 // Job returns the last job, or nil when it was canceled.
@@ -168,7 +190,7 @@ func attributes(r io.Reader) (map[string]string, error) {
 // document reads a job as slowly as a printer, until its end or until it is canceled.
 func (p *Printer) document(r io.Reader, size int) {
 	var got []byte
-	for chunk := make([]byte, 64<<10); ; {
+	for chunk := make([]byte, 16<<10); ; {
 		n, err := io.ReadFull(r, chunk)
 		got = append(got, chunk[:n]...)
 		p.mu.Lock()
