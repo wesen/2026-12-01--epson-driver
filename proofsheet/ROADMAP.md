@@ -1,8 +1,7 @@
 # Roadmap
 
-What the direct connection to the ET-8550 cannot do yet. Plain paper, quality, copies and canceling are being built in
-[PROOFSHEET-004](../ttmp/2026/12/14/PROOFSHEET-004--plain-paper-quality-copies-and-canceling-for-the-et-8550/index.md) and
-are not in this list.
+What the direct connection to the ET-8550 cannot do yet. Plain paper, quality, copies and canceling are done, see
+[PROOFSHEET-004](../ttmp/2026/12/14/PROOFSHEET-004--plain-paper-quality-copies-and-canceling-for-the-et-8550/index.md).
 
 "Needs a Mac" means: the answer is in Epson's Mac driver, which is not in this repository.
 
@@ -35,3 +34,5 @@ Photo work gains most from the first line. It is also the hardest.
 |---|---|
 | Cassette 1 with 4×6 photo paper | PROOFSHEET-003 |
 | Cassette 2 with plain Letter paper | PROOFSHEET-003 and 004 |
+| A job with two copies | PROOFSHEET-004 |
+| Canceling a job that is being printed | PROOFSHEET-004 |

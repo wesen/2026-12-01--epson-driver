@@ -50,6 +50,30 @@ Python tools (`tools/epson_print.py`, with Docker) can be chosen in the printer 
 The app shows which paper is **set on the printer** for each feeder. The printer does not look at the paper itself. If a
 sheet differs, there is a warning before printing. **No sheet has been printed from a cassette with this app yet.**
 
+### Paper, quality and copies on the ET-8550
+
+| Paper | Quality |
+|---|---|
+| Plain paper, Ultra Glossy | Standard, High, Best |
+| Premium Glossy, Premium Semigloss, Photo Paper Glossy, Matte, Photo Quality Ink Jet | Standard, High |
+| Velvet Fine Art | One level |
+
+These are the levels of Epson's own driver. High is the normal one. One job can have up to 99 copies. Epson does not allow
+Advanced B&W on plain paper. **No sheet of plain paper, no other level than High, and no job with copies has been printed
+with this app yet.** The jobs are equal to those of Epson's Linux driver.
+
+### Canceling on the ET-8550
+
+| When | What happens |
+|---|---|
+| The sheet is being made | Nothing is printed |
+| The sheet is being sent or printed | The printer is asked to stop. The card says how many pages it reports. A sheet that it already took may still come out |
+| Later, or the job is from another program | Printer settings → **Waiting jobs…** lists all jobs at the printer. Each can be canceled |
+
+Only printed pages are written into History. **A cancel from this app has not been tried with the real printer yet.**
+
+What is still missing: [ROADMAP.md](ROADMAP.md).
+
 ## Work on it
 
 Needs Node 24 and Go 1.25.
@@ -103,4 +127,5 @@ Only version tags get them. Pull requests and `main` never do. Anyone can read t
 | `design` | The imported design. Keep it unchanged |
 | `tests` | `unit` and `e2e` |
 
-Designs and diaries: `ttmp/2026/12/02/PROOFSHEET-001…` (app) and `PROOFSHEET-002…` (Go, packages).
+Designs and diaries: `ttmp/2026/12/02/PROOFSHEET-001…` (app) and `PROOFSHEET-002…` (Go, packages),
+`ttmp/2026/12/14/PROOFSHEET-003…` (feeders) and `PROOFSHEET-004…` (plain paper, quality, copies, canceling).

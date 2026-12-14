@@ -9,7 +9,21 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://proofsheet/ROADMAP.md
+      Note: What is still missing
+    - Path: repo://proofsheet/backend/escpr/job.go
+      Note: Plain paper without extra commands, copies as repeated pages
+    - Path: repo://proofsheet/backend/escpr/settings.go
+      Note: Papers, quality levels and feeders
+    - Path: repo://proofsheet/backend/printing/printing.go
+      Note: Sending, canceling, list of jobs
+    - Path: repo://proofsheet/src/renderer/dialogs/printer.tsx
+      Note: List of waiting jobs
+    - Path: repo://proofsheet/src/renderer/store/thunks/print.ts
+      Note: Canceling and records
+    - Path: repo://proofsheet/src/shared/catalog.ts
+      Note: Levels that the app offers
 ExternalSources: []
 Summary: Print on plain paper, choose the quality and the number of copies, and cancel a job on the ET-8550
 LastUpdated: 2026-12-14T17:07:14.01740563-05:00
@@ -161,7 +175,16 @@ copy, because they would silently print something else.
 | The app | Playwright with the fake printer |
 | The real printer | Reading only: Validate-Job and the list of jobs. A test print only when the user says so |
 
-## 8. What stays open
+## 8. What turned out differently
+
+| Plan | What was built | Why |
+|---|---|---|
+| | While several copies are being sent, the printed pages are asked for and shown | The first ones come out long before the last one is sent |
+| | A card of a print that failed or is unclear has a button to the list of jobs | There the list is needed most |
+| | The app limits how much data the system takes at once | Linux took 3 MB at once, and the card said "sent" too early |
+| Paper compared with what is set: letterhead and thin paper count as plain | They do not | The job says plain paper, and the printer has other names for those |
+
+## 9. What stays open
 
 - One plain Letter sheet from cassette 2, then one job with two copies, and one cancel while it prints. All use paper.
 - If Epson's Mac driver sends other bytes for plain paper.
