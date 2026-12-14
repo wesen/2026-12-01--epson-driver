@@ -432,3 +432,81 @@ All parts that need no real print are built. What is left: trying it with the re
 
 - Sizes may differ by up to 1 mm.
 - The disc tray is in the printer's list, but the app does not show it.
+
+## Step 6: Tried with the real printer, without printing
+
+The app, with a copy of the user's data, asked the real ET-8550 and showed the right paper for each feeder. The warnings
+came where they should. The user's own data was not touched, and nothing was printed.
+
+Everything is built. What is open is one test sheet for each cassette, and that needs the user's word. For cassette 2
+there is a question first, because it holds plain paper, which the app does not know.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 5 of the tasks. Stop before phase 6.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** ebeda72 — "Describe the feeders in the README, and what is still open in the design"
+
+### What I did
+
+- Copied the user's saved data (version 1) to a temporary folder, and opened the copy with the new app.
+- Clicked "Find the printer…" and opened the print dialog for four sheets. "Print" inside the dialog was never clicked.
+- README: a table of the feeders. Design: what is open.
+
+### Why
+
+The fake printer only says what we told it to say. Only the real one shows if its answer is understood.
+
+### What worked
+
+| Sheet | "On the printer" | Warning |
+|---|---|---|
+| 4×6 Premium Glossy, rear feeder | Letter, luster | yes |
+| 4×6 Premium Glossy, cassette 1 | 4×6, photo paper | none |
+| Letter Premium Glossy, cassette 2 | Letter, plain paper | yes |
+| Letter Canon Luster, rear feeder | Letter, luster | none |
+
+- The printer answered in about 0.8 seconds each time.
+- The copy was saved as version 2, with both cassettes. The checksum of the user's own file was the same before and after.
+- No errors in the console of the window.
+
+### What didn't work
+
+- The first run stopped at `page.click: Timeout 15000ms exceeded … waiting for locator('#printBtn') … element is not enabled`.
+  The script had chosen Epson Premium Luster. The direct route does not know that paper, so "Print…" is off. This is an old
+  rule and right. The second run used Canon Luster.
+
+### What I learned
+
+- The two papers that are set now, luster (rear) and plain (cassette 2), are just those that the direct route has no own
+  setting for. Cassette 1 is the only feeder whose paper fits an Epson paper of the app.
+
+### What was tricky to build
+
+- Nothing.
+
+### What warrants a second pair of eyes
+
+- What the printer does with a glossy job for a cassette that is set to plain paper is not known. It may wait at its
+  screen, which is broken. So a test of cassette 2 should not be such a job.
+
+### What should be done in the future
+
+- Phase 6: one sheet from cassette 1, 4×6 Premium Glossy. It fits what is set.
+- Cassette 2: first add plain paper to the app, or put in other paper and set it on the printer.
+- After an update, `npm run build` is needed and not only `npm start`: `npm start` does not build the Go program. An old Go
+  program refuses the new jobs with a message about an unknown field. It does not print them wrongly.
+
+### Code review instructions
+
+- All changes: `git diff 9666350..feeders -- proofsheet`.
+- Run the app, click "Find the printer…", and compare the list with the printer's own settings.
+
+### Technical details
+
+- Branch `feeders`, from `linux-first-run`. Not pushed.
+- Printer: ET-8550, firmware 05.55.OP09QA.
