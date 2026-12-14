@@ -11,3 +11,7 @@ Design: plain paper as Epson's filter writes it, three levels, copies as repeate
 ## 2026-12-14
 
 Phase 1: plain paper, levels and copies in the Go program; 41 jobs equal Epson's driver (53b64ea)
+
+## 2026-12-14
+
+Phase 2: canceling and the list of waiting jobs in the Go program (2be39f6)

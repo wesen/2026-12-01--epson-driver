@@ -187,3 +187,94 @@ Copies are decided in Epson's wrapper, not in its filter. I had read that code, 
 
 - Levels: `standard`, `high`, `best`. Bytes 1, 2 for most papers; 0, 1, 2 for plain and Ultra Glossy; only 2 for Velvet.
 - Time limits for each page: 15 minutes for sending, 5 minutes for watching afterwards.
+
+## Step 3: The Go program cancels a job and lists the waiting ones
+
+A print can now be canceled at every moment: before anything is sent, while its data is on its way, and while the printer
+works on it. The answer says what the printer reports, and does not promise that nothing was printed when this is not
+known. There is also a list of all jobs that wait at the printer, and each can be canceled.
+
+Every job now has a name of its own, such as "Proofsheet 81a020cc". By this name the program finds its job in the list
+while the number is not known yet. A job of someone else is never taken for ours.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 2 of the tasks.
+
+**Inferred user intent:** Same as Step 1. This printer's screen is broken, so a stuck job needs another way out.
+
+**Commit (code):** 2be39f6 — "Cancel a job at every moment, and list the jobs that wait at the printer"
+
+### What I did
+
+- `ipp/message.go`, `ipp/client.go`: Cancel-Job, Get-Jobs, job names, answers with several jobs.
+- `printing/printing.go`: `Expect` and `Cancel` for a print, `alongside` while data is sent, `watch` afterwards, `Jobs` and
+  `CancelJob` for the list. New result `canceled` with the number of printed pages.
+- `server/server.go`: `/api/print/cancel`, `/api/printer/jobs`, `/api/printer/cancel-job`.
+- The fake printer reads a job slowly, lists it, and takes a cancel in the middle of it. Like the real one, it can leave
+  the connection open afterwards.
+- Asked the real printer to cancel job 17, which ended long ago, and job 987654, which never existed.
+
+### Why
+
+In EPSON-001, Step 133, the connection stayed open after a cancel. So the program must stop sending by itself, but only
+after the printer has taken the cancel. What it does with half a job is not known.
+
+### What worked
+
+| Question to the real printer | Answer |
+|---|---|
+| Cancel a job that has ended, by its number | `client-error-not-possible` |
+| Cancel a number that does not exist | `client-error-not-found` |
+
+- 14 moments and troubles of canceling are tested, also with the race detector, 12 times in a row.
+- I broke the code in two ways to see if the tests notice. Without stopping to send: `went on sending for 5.6s`. Without
+  comparing the name: `canceled: [5]`, the job of someone else. Both tests failed, as they should.
+- 1,010,611 random answers did not crash the decoder.
+
+### What didn't work
+
+- `go vet`: `invalid operation: cannot call pages (variable of type int): int is not a function`. A new helper had the name
+  of a return value. Now `pagesOf`.
+- `TestCanceledAtThePrinter` failed once with `The printer says the job is complete, but it reports no page`. My test
+  canceled "at the printer" before the fake printer had read the start of the job. Now it waits for half of the data.
+- My first test for the open connection could not fail, because the fake printer answered in the end anyway. It now stays
+  silent until the sender gives up.
+
+### What I learned
+
+- With several copies, the first pages are printed while the others are still on their way. So the number of printed pages
+  is now also asked for while sending.
+- The printer's job numbers begin again when it is switched on. So a cancel from the list also compares the name.
+
+### What was tricky to build
+
+- The end of the sending and the cancel can happen at the same moment. The cancel request is not stopped when the sending
+  ends. Otherwise nobody would know if the printer took it. The sender waits for its answer.
+- The questions before a job end at once when the user cancels. Nothing after that does.
+
+### What warrants a second pair of eyes
+
+- `send`, `alongside` and `watch` in `printing/printing.go`, for two things at the same time.
+- While data is on its way, the program now asks the printer for its state every 2 seconds. EPSON-001 did this too, in script 53,
+  every few seconds. The app did not do it before.
+- Not known: if the real printer shows our job name in its list while data is on its way. If not, the job is canceled by
+  its number after all data is sent, which takes longer.
+
+### What should be done in the future
+
+- Phase 3: plain paper, quality and copies in the app.
+- One real cancel, when the user agrees to lose a sheet.
+
+### Code review instructions
+
+- `printing/cancel_test.go` first: the table says what should happen when.
+- `cd proofsheet/backend && go test -race ./printing ./server`
+
+### Technical details
+
+- A print that is canceled after k pages has the state `canceled` and `pages: k`.
+- When the number of pages is not told, the state is `unclear`.
+- After a cancel the job is watched for 5 more minutes.
