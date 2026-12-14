@@ -10,7 +10,17 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://proofsheet/backend/escpr/settings.go
+      Note: Codes and limits of the feeders
+    - Path: repo://proofsheet/src/renderer/dialogs/print.tsx
+      Note: Asks the printer before printing
+    - Path: repo://proofsheet/src/renderer/store/saved.ts
+      Note: Changes saved data of version 1
+    - Path: repo://proofsheet/src/shared/catalog.ts
+      Note: The feeders in the app
+    - Path: repo://proofsheet/src/shared/loaded.ts
+      Note: What is set on the printer, and when a sheet differs
 ExternalSources: []
 Summary: Show which paper the ET-8550 has in each feeder, and print from its cassettes
 LastUpdated: 2026-12-14T15:15:58.378333025-05:00
@@ -152,4 +162,9 @@ The printer has three names for glossy paper, and we do not know which belongs t
 - Cassette 1 on the real printer.
 - What the printer does when a job asks for a size that is not set for the feeder. It probably asks on its screen,
   which is broken. So the test sheets must match what is set.
+- **Plain paper.** Cassette 2 of our printer has plain paper, but the app has no setting for it. Every sheet from there
+  would be sent as a photo paper, and gets the warning. Epson's Linux driver has plain paper (`PLAIN_NORMAL`). Which
+  number the Mac driver sends is not written down here.
+- Epson Premium Luster, which is set for the rear feeder, has no setting in the direct route either. Canon Luster is
+  sent as semigloss.
 - The app can't cancel a job that waits. `tools/epson_job.py` can.

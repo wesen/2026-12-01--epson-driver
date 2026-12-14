@@ -19,3 +19,7 @@ The app offers all four feeders and sends the chosen one; saved data is version 
 ## 2026-12-14
 
 The app shows the paper that is set for each feeder, and warns before printing on another one
+
+## 2026-12-14
+
+Tried with the real printer (reading only) and with a copy of the user's data. Open: one test sheet for each cassette

@@ -38,6 +38,18 @@ and prints to a pretend printer. **It has not been tried on a Linux computer wit
 **One sheet has been printed with the Go program (Matte, 4×6, B&W).** It still has to be compared. The older
 Python tools (`tools/epson_print.py`, with Docker) can be chosen in the printer settings.
 
+### Feeders of the ET-8550
+
+| Feeder | Sizes | Not for |
+|---|---|---|
+| Rear feeder | 4×6, 5×7, 8×10, Letter, A4 | |
+| Cassette 1 | 4×6, 5×7 | Velvet Fine Art |
+| Cassette 2 | 4×6, 5×7, 8×10, Letter, A4 | Velvet Fine Art |
+| Printer's choice | All of these | |
+
+The app shows which paper is **set on the printer** for each feeder. The printer does not look at the paper itself. If a
+sheet differs, there is a warning before printing. **No sheet has been printed from a cassette with this app yet.**
+
 ## Work on it
 
 Needs Node 24 and Go 1.25.
