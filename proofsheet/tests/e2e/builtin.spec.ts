@@ -88,6 +88,21 @@ test('a sheet goes to the feeder that it shows, and only feeders that take it ca
   await page.keyboard.press('Escape'); await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
 });
 
+test('the paper that is set on the printer is shown, and a sheet that differs gets a warning before it prints', async () => {
+  const f = await fake(), r = await ready(f), { page } = r, dlg = page.locator('#dlg'), go = page.locator('#doPrint'), says = page.locator('#pdLoaded'), open = () => page.click('#printBtn'), shut = () => page.keyboard.press('Escape');
+  await page.click('#findPrinter'); const list = page.locator('[data-panel=printer] [data-loaded] dd'); await expect(list).toHaveText(['Letter 8.5 × 11 in, luster', '4 × 6 in, photo paper', 'Letter 8.5 × 11 in, plain paper']);
+  if (shot) await page.screenshot({ path: join(shot, 'loaded.png') });
+  await open(); await expect(says).toHaveText('Letter 8.5 × 11 in, luster'); await expect(dlg).toContainText('The printer’s rear feeder is set to Letter 8.5 × 11 in, luster. This sheet is 4 × 6 in, Premium Glossy.'); await expect(go).toBeEnabled(); if (shot) await page.screenshot({ path: join(shot, 'warning.png') }); await shut();
+  await page.selectOption('#pSrc', 'et-cassette1'); await open(); await expect(says).toHaveText('4 × 6 in, photo paper'); await expect(dlg).not.toContainText('wait for someone'); await shut();
+  // Someone changes the paper. The dialog asks again, so the old answer doesn't count.
+  f.mode('glossy'); await page.selectOption('#pSrc', 'et-rear'); await open(); await expect(says).toHaveText('4 × 6 in, glossy photo paper'); await expect(dlg).not.toContainText('wait for someone'); await shut();
+  // Print waits for the answer. Other things don't.
+  f.mode('thinking'); await open(); await expect(says).toHaveText('Asking the printer…'); await expect(go).toBeDisabled(); await page.check('#pdDry'); await expect(go).toBeEnabled(); await page.uncheck('#pdDry'); await expect(go).toBeDisabled();
+  await expect(go).toBeEnabled({ timeout: 10_000 }); await expect(dlg).toContainText('rear feeder is set to'); await shut(); expect(f.jobs()).toBe(0);
+  f.stop(); await page.waitForTimeout(300); await open(); await expect(says).toContainText('The printer did not answer'); await expect(go).toBeEnabled(); await shut();
+  await r.app.close(); expect(r.errors).toEqual([]);
+});
+
 test('failed, unclear and done are told apart, and nothing is sent twice', async () => {
   const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
  
@@ -116,7 +131,7 @@ test('the card shows each step while a page is printed', async () => {
 test('ink levels, nozzle check, cleaning, and choosing a printer', async () => {
   const f = await fake(), r = await ready(f), { page } = r;
   await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click('#prnFind'); await expect(page.locator('#prnFound')).toContainText('EPSON Test Printer'); await page.click('#prnFound >> text=Use'); await expect(page.locator('#prnUri')).toHaveValue(f.uri.replace('localhost', '127.0.0.1')); await page.click('#printerSave'); await page.click('text=Done');
-  await page.click('text=Read ink levels'); await expect(page.locator('[data-panel=printer] [role=img]')).toHaveAttribute('aria-label', 'Ink levels: PB 42, C unknown, MB 100'); await expect(page.locator('[data-panel=printer]')).toContainText('idle');
+  await page.click('text=Read ink and paper'); await expect(page.locator('[data-panel=printer] [role=img]')).toHaveAttribute('aria-label', 'Ink levels: PB 42, C unknown, MB 100'); await expect(page.locator('[data-panel=printer]')).toContainText('idle');
   const tool = async (name: string, says: string) => { await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await page.click(`text=${name}`); await page.click('#toolGo'); await expect(page.locator('#dlg')).toContainText(says, { timeout: 20_000 }); await page.click('#dlg >> text=Close'); };
   f.mode('no-page'); await tool('Nozzle check…', 'The nozzle check was sent.'); await tool('Clean print head…', 'The head was cleaned.'); expect(f.jobs()).toBe(2);
   await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
@@ -126,7 +141,7 @@ const programs = (r: Running) => execFileSync('sh', ['-c', 'ps -axo pid,ppid,com
 
 test('Highlight Point On is not offered; quitting stops the Go program', async () => {
   const f = await fake(), r = await ready(f), { page } = r;
-  await page.click('text=Read ink levels'); await expect(page.locator('[data-panel=printer]')).toContainText('No printer address');
+  await page.click('text=Read ink and paper'); await expect(page.locator('[data-panel=printer]')).toContainText('No printer address');
   await page.locator('[data-panel=color]').getByText('B&W', { exact: true }).click(); const options = page.locator('[data-panel=color] select').filter({ hasText: 'Full page' }).locator('option');
   expect(await options.allTextContents()).toEqual(['Off', 'Full page']);
   expect(programs(r).length).toBe(1); const pid = r.app.process().pid; await r.app.close(); await new Promise(x => setTimeout(x, 800));

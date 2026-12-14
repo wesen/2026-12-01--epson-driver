@@ -167,7 +167,7 @@ export const findEt8550 = (printer: string): Thunk<Promise<void>> => async (d, g
   try {
     const all = (await window.proofsheet.printersFind()).filter(isEt8550), p = get().catalog.printers[printer];
     if (all.length !== 1 || p?.route.kind !== 'epson') { d(toast(all.length ? 'More than one ET-8550 answered. Choose one.' : 'No ET-8550 answered. Is it on, and on the same network?', true)); d(uiActions.dialogOpened({ kind: 'printer', id: printer })); return; }
-    d(catalogActions.printerSaved({ ...p, route: { ...p.route, uri: all[0].uri } })); d(toast(`Found ${all[0].name}`));
+    d(catalogActions.printerSaved({ ...p, route: { ...p.route, uri: all[0].uri } })); d(toast(`Found ${all[0].name}`)); void d(readInk(printer));
   } catch (e) { d(problem(e)); }
 };
 export const findQueues = (): Thunk<Promise<void>> => async d => { d(devicesActions.queuesFound(await window.proofsheet.queues().catch(() => []))); };

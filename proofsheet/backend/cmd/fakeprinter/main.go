@@ -1,6 +1,7 @@
 // fakeprinter is a printer for tests. It prints nothing. It keeps every job in a folder, and the file
 // "mode" in that folder says how it behaves: busy, no-paper, lost, no-page, slow (and it wants paper while it
-// prints), or anything else for normal.
+// prints), glossy (4×6 photo paper is set for the rear feeder), thinking (answers questions about itself after
+// two seconds), or anything else for normal.
 package main
 
 import (
@@ -36,6 +37,8 @@ func main() {
 			p.Reasons = []string{"media-empty-error"}
 		case "lost":
 			p.Break[2] = "after"
+		case "glossy":
+			p.Loaded = []ipptest.Paper{{Feeder: "rear", Type: "photographic-glossy", Width: 10160, Height: 15240}}
 		case "no-page":
 			p.Pages = 0
 		case "slow":
@@ -63,6 +66,9 @@ func main() {
 			if asked++; asked <= 4 {
 				p.JobState = []int32{5}
 			}
+		}
+		if operation(body) == 11 && mode == "thinking" {
+			time.Sleep(2 * time.Second)
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		inner.ServeHTTP(w, r)

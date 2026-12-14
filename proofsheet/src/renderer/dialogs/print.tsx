@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { checkSheet, hasErrors } from '@shared/checks';
 import { layoutOf } from '@shared/geometry';
+import { loadedIn, loadedText } from '@shared/loaded';
+import type { Sheet } from '@shared/types';
 import { Btn, Check, KV, Msgs, Mut, Row, Seg } from '../components/controls';
 import { useAct, useApp } from '../store';
-import { profileText, selectCtx, selectStripSheet } from '../store/selectors';
+import { profileText, selectCtx, selectLoaded, selectStripSheet } from '../store/selectors';
 import { nextEdition, nextEditions } from '../store/slices/data';
 import { nextRecordId } from '../store/slices/history';
+import { readInk } from '../store/thunks/app';
 import { printSheets, printStrip, stripSheet, type Target } from '../store/thunks/print';
 import { printsOf } from '../store/thunks/sheets';
 import { Cancel, Frame } from './Dialogs';
@@ -15,6 +18,9 @@ type How = 'print' | 'file' | 'record';
 /** Where it goes: printer, file or only the history. Returns the target, or null when a file dialog was cancelled. */
 function useTarget(name: string) {
   const printer = useApp(s => s.catalog.printers[s.catalog.printer]), can = printer.route.kind !== 'none', [how, setHow] = useState<How>(can ? 'print' : 'record'), [format, setFormat] = useState<'tiff' | 'pdf'>('tiff'), [copies, setCopies] = useState(1), [dry, setDry] = useState(false);
+  // The paper may have changed since the printer was asked last. Print waits for the answer, or nobody would see the warning.
+  const act = useAct(), read = useApp(s => s.devices.ink[printer.id]), uri = printer.route.kind === 'epson' ? printer.route.uri : '', [asked, setAsked] = useState(!uri);
+  useEffect(() => { if (uri) void act(readInk(printer.id)).finally(() => setAsked(true)); }, [act, uri, printer.id]);
   const make = async (): Promise<Target | null> => {
     if (how === 'record') return { kind: 'record' };
     if (how === 'print') return { kind: 'print', copies: printer.route.kind === 'cups' ? copies : 1, dryRun: printer.route.kind === 'epson' && dry };
@@ -28,20 +34,26 @@ function useTarget(name: string) {
     {how === 'print' && printer.route.kind === 'epson' ? <Check id="pdDry" label="Only build the job, don’t print (to test)" on={dry} onChange={setDry} /> : null}
     {how === 'record' ? <Mut>{can ? 'Writes the full recipe into History, for a print made elsewhere. ' : `${printer.name} has no connection${printer.demo ? ', because it is a demo printer' : ''}. `}Uses a sheet from the box{can ? '' : ' and numbers the edition'}.</Mut> : null}
   </>;
-  return { how, fields, make, copies: how === 'print' && printer.route.kind === 'cups' ? copies : 1, dry: how === 'print' && dry, verb: how === 'file' ? 'Save…' : how === 'record' ? 'Record' : dry ? 'Build' : 'Print' };
+  return { how, fields, make, waits: how === 'print' && !dry && !asked, paper: (sh: Sheet) => <LoadedRow sheet={sh} asked={asked} failed={read?.ok === false ? read.message : ''} />, copies: how === 'print' && printer.route.kind === 'cups' ? copies : 1, dry: how === 'print' && dry, verb: how === 'file' ? 'Save…' : how === 'record' ? 'Record' : dry ? 'Build' : 'Print' };
+}
+
+/** What is set for a sheet's feeder on the printer. */
+function LoadedRow({ sheet, asked, failed }: { sheet: Sheet; asked: boolean; failed: string }) {
+  const cat = useApp(s => s.catalog), units = useApp(s => s.settings.units), loaded = useApp(selectLoaded), l = loadedIn(sheet.source, loaded);
+  return <span id="pdLoaded">{!asked ? 'Asking the printer…' : failed || (!loaded?.length ? 'The printer does not tell' : sheet.source === 'auto' ? 'The printer chooses' : l ? loadedText(cat, l, units) : 'Not set')}</span>;
 }
 
 export function PrintDialog({ ids }: { ids: string[] }) {
   const act = useAct(), state = useApp(s => s), cx = selectCtx(state), list = state.sheets.list.filter(s => ids.includes(s.id)), sh = list[0], many = list.length > 1, [ed, setEd] = useState(false), [of, setOf] = useState(String(state.settings.editionSize));
   const n = sh ? state.sheets.list.indexOf(sh) + 1 : 0, t = useTarget(`sheet-${n}`);
   if (!sh) return null;
-  const P = cx.catalog.papers[sh.paper], lot = state.lots[sh.paper]?.lot, all = list.map(s => ({ s, n: state.sheets.list.indexOf(s) + 1, checks: checkSheet(cx, s, state.lots), photos: [...new Set(layoutOf(cx, s).items.map(i => i.id))] }));
+  const direct = cx.printer.route.kind === 'epson' && !!cx.printer.route.uri, P = cx.catalog.papers[sh.paper], lot = state.lots[sh.paper]?.lot, all = list.map(s => ({ s, n: state.sheets.list.indexOf(s) + 1, checks: checkSheet(cx, s, state.lots, selectLoaded(state)), photos: [...new Set(layoutOf(cx, s).items.map(i => i.id))] }));
   const checks = many ? all.flatMap(a => a.checks.map(c => ({ ...c, text: `Sheet ${a.n}: ${c.text}` }))) : all[0].checks, blocked = t.how === 'print' ? hasErrors(checks) || all.some(a => !a.photos.length) : t.how === 'file' ? many || !all[0].photos.length || !!cx.photos[all[0].photos.find(i => cx.photos[i].missing) ?? ''] : all.every(a => !a.photos.length);
   const size = Math.max(1, Math.min(999, Math.round(+of) || 25)), can = !t.dry && t.how !== 'file';
   const go = async () => { const target = await t.make(); if (target) void act(printSheets(list.map(s => s.id), target, ed && can ? { of: size } : null)); };
-  return <Frame title={many ? `Print ${list.length} sheets` : `Print sheet ${n}`} foot={<><Cancel /><Btn id="doPrint" pri disabled={blocked} onClick={() => void go()}>{t.verb}</Btn></>}>
+  return <Frame title={many ? `Print ${list.length} sheets` : `Print sheet ${n}`} foot={<><Cancel /><Btn id="doPrint" pri disabled={blocked || t.waits} onClick={() => void go()}>{t.verb}</Btn></>}>
     <KV rows={many ? [['Printer', cx.printer.name], ['Sheets', all.map(a => <div key={a.s.id}>Sheet {a.n}: {cx.catalog.papers[a.s.paper]?.short}, {cx.catalog.media[a.s.media]?.label}, {a.photos.length} photo{a.photos.length === 1 ? '' : 's'}</div>)]] : [
-      ['Printer', `${cx.printer.name} · ${cx.catalog.feeders[sh.source]?.name ?? sh.source}`], ['Paper', `${P?.name} · ${cx.catalog.media[sh.media]?.label}${lot ? ' · lot ' + lot : ''}`],
+      ['Printer', `${cx.printer.name} · ${cx.catalog.feeders[sh.source]?.name ?? sh.source}`], ['Paper', `${P?.name} · ${cx.catalog.media[sh.media]?.label}${lot ? ' · lot ' + lot : ''}`], direct ? ['On the printer', t.paper(sh)] : null,
       ['Color', profileText(state, sh) + (sh.color.mode === 'app' ? ` · ${sh.color.intent === 'rel' ? 'Relative' : 'Perceptual'}` : '')], ['Photos', all[0].photos.map(i => cx.photos[i].name).join(', ') || 'None']]} />
     {checks.length ? <Msgs list={checks} /> : <div className="ok">All checks pass.</div>}
     {t.fields}
@@ -58,10 +70,10 @@ export function PrintDialog({ ids }: { ids: string[] }) {
 export function StripPrintDialog() {
   const act = useAct(), state = useApp(s => s), cx = selectCtx(state), photo = state.strip.img ? cx.photos[state.strip.img] : undefined, src = selectStripSheet(state), id = nextRecordId(state.history, 'strip'), t = useTarget(id);
   if (!photo) return null;
-  const sh = { ...stripSheet(state), cells: [photo.id] }, checks = checkSheet(cx, sh, state.lots).filter(c => !/prints at|no photos/.test(c.text)), P = cx.catalog.papers[sh.paper], lot = state.lots[sh.paper]?.lot;
+  const sh = { ...stripSheet(state), cells: [photo.id] }, checks = checkSheet(cx, sh, state.lots, selectLoaded(state)).filter(c => !/prints at|no photos/.test(c.text)), P = cx.catalog.papers[sh.paper], lot = state.lots[sh.paper]?.lot;
   const go = async () => { const target = await t.make(); if (target) void act(printStrip(target)); };
-  return <Frame title={`Print test strip ${id}`} foot={<><Cancel /><Btn id="doPrint" pri disabled={t.how === 'print' ? hasErrors(checks) : t.how === 'file' && !!photo.missing} onClick={() => void go()}>{t.verb}</Btn></>}>
-    <KV rows={[['Printer', `${cx.printer.name} · ${cx.catalog.feeders[sh.source]?.name ?? sh.source}`], ['Paper', `${P?.name} · ${cx.catalog.media[sh.media]?.label}${lot ? ' · lot ' + lot : ''}`], ['Photo', photo.name], ['Color', profileText(state, src)]]} />
+  return <Frame title={`Print test strip ${id}`} foot={<><Cancel /><Btn id="doPrint" pri disabled={t.how === 'print' ? hasErrors(checks) || t.waits : t.how === 'file' && !!photo.missing} onClick={() => void go()}>{t.verb}</Btn></>}>
+    <KV rows={[['Printer', `${cx.printer.name} · ${cx.catalog.feeders[sh.source]?.name ?? sh.source}`], ['Paper', `${P?.name} · ${cx.catalog.media[sh.media]?.label}${lot ? ' · lot ' + lot : ''}`], cx.printer.route.kind === 'epson' && cx.printer.route.uri ? ['On the printer', t.paper(sh)] : null, ['Photo', photo.name], ['Color', profileText(state, src)]]} />
     {checks.length ? <Msgs list={checks} /> : <div className="ok">All checks pass.</div>}
     {t.fields}
   </Frame>;

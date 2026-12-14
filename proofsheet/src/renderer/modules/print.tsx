@@ -1,6 +1,7 @@
 import { useState, type DragEvent } from 'react';
 import { BW_RANGES, CAPTION_PT, GROUPS_TEXT, opLabel } from '@shared/catalog';
 import { hasErrors } from '@shared/checks';
+import { loadedIn, loadedText } from '@shared/loaded';
 import { adjustmentsFor, borderlessState, feederTakes, ppiOf, sheetSize } from '@shared/geometry';
 import { captions, cropMarks } from '@shared/page';
 import type { ColorMode, Intent, PageText, Sheet } from '@shared/types';
@@ -51,13 +52,14 @@ export function PrintLeft() {
 // ---- right ------------------------------------------------------------------------------------------------
 export function Inks({ printer, find = false }: { printer: string; find?: boolean }) {
   const p = useApp(s => s.catalog.printers[printer]), read = useApp(s => s.devices.ink[printer]), act = useAct();
-  const inks = p.demoInk ?? (read?.ok ? read.inks : null);
+  const inks = p.demoInk ?? (read?.ok ? read.inks : null), cat = useApp(s => s.catalog), units = useApp(s => s.settings.units), direct = p.route.kind === 'epson';
   return <>
     <Row label="Inks">{inks
       ? <div className="inks" role="img" aria-label={'Ink levels: ' + inks.map(i => `${i.name} ${i.level ?? 'unknown'}`).join(', ')}>{inks.map(i => <span key={i.name} title={`${i.name} ${i.level === null ? 'unknown' : i.level + '%'}`}><i style={{ height: `${i.level ?? 0}%`, background: i.color }} /></span>)}</div>
       : <span className="mut">{read?.ok === null ? 'Asking the printer…' : read && !read.ok ? read.message : 'Not read yet'}</span>}</Row>
     {find && p.route.kind === 'epson' && !p.route.uri ? <div><Btn id="findPrinter" onClick={() => void act(findEt8550(printer))}>Find the printer…</Btn></div> : null}
-    {p.demoInk ? null : <div><Btn disabled={p.route.kind === 'none' || read?.ok === null} onClick={() => void act(readInk(printer))}>Read ink levels</Btn>{read?.ok && read.state ? <span className="mut"> {read.state}</span> : null}</div>}
+    {p.demoInk ? null : <div><Btn disabled={p.route.kind === 'none' || read?.ok === null} onClick={() => void act(readInk(printer))}>{direct ? 'Read ink and paper' : 'Read ink levels'}</Btn>{read?.ok && read.state ? <span className="mut"> {read.state}</span> : null}</div>}
+    {direct && read?.ok && read.loaded.length ? <div data-loaded style={{ display: 'grid', gap: 4 }}><Mut>Paper, as set on the printer:</Mut><KV rows={p.feeders.filter(f => f !== 'auto').map(f => { const l = loadedIn(f, read.loaded); return [cat.feeders[f]?.name ?? f, l ? loadedText(cat, l, units) : 'Not set']; })} /></div> : null}
     {inks?.filter(i => i.level !== null && i.level < 20).map(i => <div key={i.name} className="warn">{i.name === 'Y' ? 'Yellow' : i.name} is at {i.level}%. A new cartridge mid-edition can shift color.</div>)}
   </>;
 }

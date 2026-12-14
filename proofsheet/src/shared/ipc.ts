@@ -1,4 +1,5 @@
 /** Every call the window may make. Main checks all arguments again. */
+import type { LoadedPaper } from './loaded';
 import type { Ink, PrintRoute } from './types';
 
 export type WorkspaceName = 'main' | 'demo';
@@ -6,7 +7,8 @@ export interface FileInfo { path: string; name: string; size: number }
 export interface LoadedWorkspace { json: string | null; note: string | null }
 export interface ProfileFile { fileId: string; fileName: string; bytes: Uint8Array }
 export interface InstalledProfile { path: string; fileName: string; description: string; size: number }
-export type InkResult = { ok: true; inks: Ink[]; state: string } | { ok: false; message: string };
+/** loaded: empty when the printer does not tell. */
+export type InkResult = { ok: true; inks: Ink[]; state: string; loaded: LoadedPaper[] } | { ok: false; message: string };
 
 /** A finished page is sent in bands of rows, then used. */
 export interface PageSpec {

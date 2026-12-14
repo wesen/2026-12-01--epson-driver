@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { EPSON_FEEDER_LIST, EPSON_FEEDERS, EPSON_PIXELS, newSheet, PAPER_NAMES } from '@shared/catalog';
 import { checkSheet } from '@shared/checks';
+import { loadedProblem, loadedText, type LoadedPaper } from '@shared/loaded';
 import { stripSource } from '@shared/strip';
 import type { Printer, Sheet } from '@shared/types';
 import { makeStore, toSaved } from '../../src/renderer/store';
@@ -47,6 +48,29 @@ describe('feeders of the ET-8550', () => {
     for (const f of ALL) expect(s.getState().catalog.feeders[f]?.name).toBeTruthy(); expect(s.getState().catalog.feeders.sheet.name).toBe('Sheet feeder');
   });
   it('every Epson paper knows its feeders', () => { const c = emptyWorkspace().catalog; for (const n of PAPER_NAMES) expect(c.papers['et-' + n].feeds).toEqual(n === 'velvet-fine-art' ? ['et-rear', 'auto'] : ALL); expect(c.papers['ca-photo-paper-pro-platinum'].feeds).toEqual(['et-rear', 'auto']); });
+});
+
+describe('the paper that is set on the printer', () => {
+  // What our ET-8550 said on 2026-12-14.
+  const real: LoadedPaper[] = [{ source: 'rear', type: 'com.epson-luster', w: 215900, h: 279400 }, { source: 'main', type: 'stationery', w: 215900, h: 279400 }, { source: 'photo', type: 'photographic', w: 101600, h: 152400 }, { source: 'disc', type: 'disc', w: 120000, h: 120000 }];
+  const cat = emptyWorkspace().catalog, why = (paper: string, media: string, source: string, loaded: LoadedPaper[] | undefined = real) => loadedProblem(cat, newSheet({ paper, media, source }), loaded, 'in');
+  it('fits, or the warning says what differs', () => {
+    expect(why('et-premium-glossy', '4x6', 'et-cassette1')).toBeNull(); expect(why('et-premium-luster', 'letter', 'et-rear')).toBeNull(); expect(why('ca-photo-paper-pro-luster', 'letter', 'et-rear')).toBeNull();
+    expect(why('et-premium-glossy', '4x6', 'et-rear')).toBe('The printer’s rear feeder is set to Letter 8.5 × 11 in, luster. This sheet is 4 × 6 in, Premium Glossy. The printer may stop and wait for someone at its screen.');
+    expect(why('et-matte', '4x6', 'et-cassette1')).toContain('set to 4 × 6 in, photo paper'); expect(why('et-matte', 'letter', 'et-cassette2')).toContain('plain paper'); expect(why('et-premium-semigloss', 'letter', 'et-rear')).toContain('luster');
+    expect(why('et-matte', '4x6', 'et-cassette1', [real[0]])).toContain('No paper is set for Cassette 1');
+  });
+  it('printer’s choice: one feeder must have it, and the disc tray does not count', () => {
+    expect(why('et-ultra-glossy', '4x6', 'auto')).toBeNull(); expect(why('et-matte', '4x6', 'auto')).toContain('No feeder of the printer is set to 4 × 6 in, Matte'); expect(why('et-matte', '4x6', 'auto', [{ source: 'disc', type: 'photographic-matte', w: 101600, h: 152400 }])).not.toBeNull();
+  });
+  it('nothing is said when the printer was not asked, does not tell, or uses an unknown name for the same size', () => {
+    expect(loadedProblem(cat, newSheet({ paper: 'et-matte', media: '4x6', source: 'et-rear' }), undefined, 'in')).toBeNull(); expect(why('et-matte', '4x6', 'et-rear', [])).toBeNull(); expect(why('et-matte', '4x6', 'et-rear', [{ source: 'rear', type: 'com.epson-new', w: 101600, h: 152400 }])).toBeNull();
+    expect(loadedText(cat, { source: 'rear', type: 'com.epson-new', w: 100000, h: 250000 }, 'cm')).toMatch(/10.*25.*, com\.epson-new/);
+  });
+  it('is a warning, never an error, and only for the direct route', () => {
+    const s = main(), st = s.getState(), all = (c = selectCtx(st)) => checkSheet(c, selectSheet(st), {}, real).filter(c => c.text.includes('is set to')); expect(all().map(c => c.level)).toEqual(['warn']);
+    const cx = selectCtx(st); expect(all({ ...cx, printer: { ...cx.printer, route: { kind: 'none' } } })).toEqual([]);
+  });
 });
 
 describe('data saved by version 1', () => {
