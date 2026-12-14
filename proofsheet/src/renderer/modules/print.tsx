@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from 'react';
 import { BW_RANGES, CAPTION_PT, GROUPS_TEXT, opLabel } from '@shared/catalog';
 import { hasErrors } from '@shared/checks';
-import { adjustmentsFor, borderlessState, ppiOf, sheetSize } from '@shared/geometry';
+import { adjustmentsFor, borderlessState, feederTakes, ppiOf, sheetSize } from '@shared/geometry';
 import { captions, cropMarks } from '@shared/page';
 import type { ColorMode, Intent, PageText, Sheet } from '@shared/types';
 import { IN, len, size } from '@shared/units';
@@ -69,7 +69,7 @@ function PaperPanel() {
     <Select id="pPaper" label="Paper" value={sheet.paper} options={Object.values(cx.catalog.papers).map(p => [p.id, p.name] as const)} onChange={v => act(sheetPaper(v))} />
     <div className="btns"><Btn onClick={() => act(ui$.dialogOpened({ kind: 'paper', id: sheet.paper, printer: cx.printer.id }))}>Edit paper…</Btn><Btn onClick={() => act(ui$.dialogOpened({ kind: 'paper', id: null, printer: cx.printer.id }))}>New paper…</Btn></div>
     <Select id="pMedia" label="Size" value={sheet.media} options={Object.values(cx.catalog.media).map(m => [m.id, m.label + (P?.sizes.includes(m.id) && m.w <= cx.printer.maxW ? '' : ' (not stocked)'), m.w > cx.printer.maxW] as const)} onChange={v => set({ media: v })} />
-    <Select id="pSrc" label="Feed" value={sheet.source} options={cx.printer.feeders.map(f => [f, cx.catalog.feeders[f]?.name ?? f] as const)} onChange={v => set({ source: v })} />
+    <Select id="pSrc" label="Feed" value={sheet.source} options={cx.printer.feeders.map(f => { const name = cx.catalog.feeders[f]?.name ?? f, why = P && !P.feeds.includes(f) ? ' (not for this paper)' : feederTakes(cx.catalog, f, sheet.media) ? '' : ' (not for this size)'; return [f, name + why, !!why] as const; })} onChange={v => set({ source: v })} />
     {M?.roll ? <LenSlider id="pRoll" label="Length" value={sheet.rollLen} maxIn={60} onChange={v => set({ rollLen: v })} />
       : <Seg label="Orientation" value={sheet.orient} options={[['portrait', 'Portrait'], ['landscape', 'Landscape']]} onChange={v => set({ orient: v })} />}
     <Check id="pBl" label={<>Borderless{bl.ok ? null : <span className="mut"> · {bl.why}</span>}</>} on={sheet.borderless && bl.ok} disabled={!bl.ok} onChange={v => set({ borderless: v })} />

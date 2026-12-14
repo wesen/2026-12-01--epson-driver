@@ -27,6 +27,8 @@ async function ready(f: Fake, env: Record<string, string> = {}): Promise<Running
   await answerOpen(r.app, [photo]); await page.click('#importBtn'); await page.locator('.ft').first().dragTo(page.locator('.cellb')); await tilesReady(page);
   return r;
 }
+/** The feeders in the printer dialog. */
+const feederBoxes = (page: Running['page']) => page.locator('#dlg .two > div').first().locator('label');
 const print = async (r: Running, phase: string) => { await r.page.click('#printBtn'); await r.page.click('#doPrint'); await expect(r.page.locator('.job').last()).toHaveAttribute('data-phase', phase, { timeout: 30_000 }); };
 
 /** Unpacks a job with code of its own, and compares it with a page file. */
@@ -56,7 +58,7 @@ test('the job has exactly the pixels that the older Python tools get, upright an
   const tools = folder(), py = join(tools, 'py'); mkdirSync(join(tools, 'tools')); writeFileSync(join(tools, 'tools/epson_print.py'), ''); writeFileSync(py, `#!/bin/sh\ncase "$1" in -c) echo 3.12; exit 0;; esac\ncp "$2" "${tools}/page.tif"\necho "Printed."\n`); chmodSync(py, 0o755);
   const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
   await page.click('#settingsBtn'); await page.click('[data-tab=tools]'); await page.locator('[aria-label="Folder of the repository"]').fill(tools); await page.keyboard.press('Enter'); await page.locator('[aria-label="Python program"]').fill(py); await page.keyboard.press('Enter'); await expect(page.locator('#dlg')).toContainText('Python 3.12');
-  await page.click('[data-tab=printers]'); await page.click('text=New printer…'); await page.fill('#prnName', 'Older way'); await page.selectOption('#prnRoute', 'epson'); await page.fill('#prnUri', 'ipps://printer.invalid/ipp/print'); await page.check('#prnPython'); await page.locator('#dlg label', { hasText: 'Rear feeder' }).click(); await page.click('#printerSave'); await page.click('text=Done');
+  await page.click('[data-tab=printers]'); await page.click('text=New printer…'); await page.fill('#prnName', 'Older way'); await page.selectOption('#prnRoute', 'epson'); await page.fill('#prnUri', 'ipps://printer.invalid/ipp/print'); await page.check('#prnPython'); await expect(feederBoxes(page)).toHaveText(['Rear feeder']); await page.click('#printerSave'); await page.click('text=Done');
   let n = 0;
   for (const turn of ['Portrait', 'Landscape']) for (const [size, pixels] of [['4x6', [1356, 2076]], ['letter', [2976, 3876]]] as const) for (const bw of [false, true]) {
     for (const printer of ['Epson ET-8550', 'Older way']) {
@@ -68,6 +70,22 @@ test('the job has exactly the pixels that the older Python tools get, upright an
     expect(got.names).toEqual(['q-setq', 'q-seti', ...(bw ? ['q-setb'] : []), 'm-seti', 'm-setm', 'u-chku', 'j-setj', 'p-sttp', 'p-setq', 'p-setn', 'p-endp', 'j-endj']);
   }
   await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
+});
+
+test('a sheet goes to the feeder that it shows, and only feeders that take it can be chosen', async () => {
+  const f = await fake(), r = await ready(f), { page } = r; await page.click('#findPrinter'); await expect(page.locator('#toast')).toHaveText('Found EPSON Test Printer');
+  const feed = page.locator('#pSrc'), off = () => feed.locator('option[disabled]').allTextContents(), code = (n: number) => { const b = readFileSync(join(f.dir, `job-${n}.escpr`)), i = b.indexOf('PP\x03\x00', 0, 'latin1'); return [...b.subarray(i + 4, i + 7)]; };
+  expect(await feed.locator('option').allTextContents()).toEqual(['Rear feeder', 'Cassette 1', 'Cassette 2', 'Printer’s choice']); await expect(feed).toHaveValue('et-rear');
+  let n = 0;
+  for (const [name, want] of [['Cassette 1', 1], ['Cassette 2', 2], ['Printer’s choice', 255], ['Rear feeder', 0]] as const) {
+    await feed.selectOption({ label: name }); await page.click('#printBtn'); await expect(page.locator('#dlg')).toContainText(`Epson ET-8550 · ${name}`); await page.keyboard.press('Escape');
+    await print(r, 'done'); await page.locator('.job [aria-label=Close]').first().click(); expect(f.jobs()).toBe(++n); expect(code(n), name).toEqual([0, 1, want]);
+  }
+  await feed.selectOption('et-cassette1'); await page.selectOption('#pMedia', 'letter'); await expect(feed).toHaveValue('et-rear'); expect(await off()).toEqual(['Cassette 1 (not for this size)']);
+  await page.selectOption('#pPaper', 'et-velvet-fine-art'); expect(await off()).toEqual(['Cassette 1 (not for this paper)', 'Cassette 2 (not for this paper)']);
+  await page.click('[data-m=history]'); await page.locator('[data-record]').nth(2).click(); await expect(page.locator('body')).toContainText('4 × 6 in · Cassette 2');      // the second print
+  await page.click('#settingsBtn'); await page.click('[data-tab=printers]'); await page.locator('#dlg .lst >> text=Edit…').first().click(); await expect(feederBoxes(page)).toHaveText(['Rear feeder', 'Cassette 1', 'Cassette 2', 'Printer’s choice']); await expect(feederBoxes(page).locator('input:checked')).toHaveCount(4);
+  await page.keyboard.press('Escape'); await r.app.close(); f.stop(); expect(r.errors).toEqual([]);
 });
 
 test('failed, unclear and done are told apart, and nothing is sent twice', async () => {

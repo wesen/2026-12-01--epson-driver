@@ -1,6 +1,6 @@
 /** Printing, saving to files, and recording. */
 import { nanoid } from '@reduxjs/toolkit';
-import { EPSON_PIXELS, newSheet, OPS } from '@shared/catalog';
+import { EPSON_FEEDERS, EPSON_PIXELS, newSheet, OPS } from '@shared/catalog';
 import { checkSheet, hasErrors } from '@shared/checks';
 import { adjustmentsFor, type Ctx } from '@shared/geometry';
 import type { PageSpec, PrintProgress, PrintResult } from '@shared/ipc';
@@ -50,7 +50,7 @@ async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, t
     // Paper numbers go out untagged, so that nothing converts them again.
     spec = { kind: 'cups', queue: route.queue, options: [route.options, color.mode === 'paper' ? route.noColorOptions : ''].join(' ').trim(), copies: target.copies, media: { w: page.W, h: page.H } };
     embed = color.mode === 'paper' ? null : 'sRGB';
-  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun, python: !!route.python };
+  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, feeder: EPSON_FEEDERS[sh.source]?.job ?? '', bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun, python: !!route.python };
   else throw new Error('This printer has no connection. Save a file, or record the print only.');
 
   // Load only as much of each photo as the page needs.

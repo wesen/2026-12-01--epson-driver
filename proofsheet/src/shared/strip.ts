@@ -1,6 +1,6 @@
 /** Test strips: which patches, and where they go. */
 import { opLabel, OPS } from './catalog';
-import { feederMargin, layoutOf, type Ctx } from './geometry';
+import { feederMargin, feederTakes, layoutOf, type Ctx } from './geometry';
 import type { Adjustment, Axis, Box, Catalog, Op, PageText, Printer, Sheet, StripSettings } from './types';
 import { clamp, inch, PT, rng, textWidth, type Um } from './units';
 
@@ -26,7 +26,7 @@ export const sheetFor = (cx: Ctx, sheets: Sheet[], img: string | null, current: 
 
 /** The feeder a strip goes into. */
 export function stripSource(cat: Catalog, printer: Printer, T: StripSettings, src: Sheet): string {
-  const P = cat.papers[src.paper], ok = P.feeds.filter(f => printer.feeders.includes(f) && !cat.feeders[f]?.roll);
+  const P = cat.papers[src.paper], ok = P.feeds.filter(f => printer.feeders.includes(f) && !cat.feeders[f]?.roll && feederTakes(cat, f, T.media));
   return ok.includes(src.source) && !ok.includes('sheet') ? src.source : ok.includes('sheet') && T.media !== '13x19' ? 'sheet' : ok[0] ?? src.source;
 }
 

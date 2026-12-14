@@ -16,7 +16,7 @@ export interface PageSpec {
   target:
     | { kind: 'file'; path: string; format: 'tiff' | 'pdf' }
     | { kind: 'cups'; queue: string; options: string; copies: number; media: { w: number; h: number } }
-    | { kind: 'epson'; uri: string; paper: string; size: string; bw: EpsonBw | null; dryRun: boolean; python: boolean };
+    | { kind: 'epson'; uri: string; paper: string; size: string; /** See EPSON_FEEDERS. */ feeder: string; bw: EpsonBw | null; dryRun: boolean; python: boolean };
 }
 export interface EpsonBw { tone: string; brightness: number; contrast: number; shadow: number; highlight: number; maxDensity: number; horizontal: number; vertical: number; highlightPoint: string }
 /** 'unclear': something may have printed. Never retried automatically. */

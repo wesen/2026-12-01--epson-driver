@@ -3,7 +3,7 @@
  * Profiles belong to Epson and Canon, so none come with Proofsheet. They are found where the
  * printer software puts them.
  */
-import { EPSON_PIXELS } from './catalog';
+import { EPSON_FEEDERS, EPSON_PIXELS } from './catalog';
 import type { InstalledProfile } from './ipc';
 import type { Catalog, Media, Paper, Printer } from './types';
 import { inch } from './units';
@@ -11,7 +11,7 @@ import { inch } from './units';
 // ---- Epson papers in the ET-8550 -------------------------------------------------------------------
 const epsonPaper = (id: string, name: string, surface: string, black: string, known = true): Paper => ({
   id: 'et-' + id, name: 'Epson ' + name, short: name, surface, black, oba: null, platen: '', dry: 0, borderless: false,
-  feeds: ['et-rear'], sizes: Object.keys(EPSON_PIXELS), ...(known ? { driverName: id } : {}), profiles: {}
+  feeds: Object.keys(EPSON_FEEDERS).filter(f => !EPSON_FEEDERS[f].not?.includes(id)), sizes: Object.keys(EPSON_PIXELS), ...(known ? { driverName: id } : {}), profiles: {}
 });
 export const EPSON_PAPERS = [
   epsonPaper('premium-glossy', 'Premium Glossy', 'Glossy', 'PK'), epsonPaper('premium-semigloss', 'Premium Semigloss', 'Semigloss', 'PK'),
@@ -46,6 +46,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const matte = (surface: string) => /matte|canvas/i.test(surface);
 export const canonPaper = (c: (typeof CANON_PAPERS)[number]): Paper => ({
   id: 'ca-' + slug(c.label), name: 'Canon ' + c.label, short: c.label.replace(/^Photo Paper /, ''), surface: c.surface, black: matte(c.surface) ? 'MK' : 'PK', oba: null, platen: '', dry: 0, borderless: false,
+  // Nobody says if they fit into the cassettes. Whoever knows can tick them in the paper editor.
   feeds: ['et-rear', 'auto'], sizes: Object.keys(EPSON_PIXELS), profiles: {},
   // Luster's own setting is missing in the tool, so the closest one it knows is used.
   ...(c.like ? { driverName: c.like === 'premium-luster' ? 'premium-semigloss' : c.like } : {})

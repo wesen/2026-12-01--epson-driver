@@ -1,6 +1,6 @@
 /** Checks before printing. */
-import { EPSON_NO_BW, EPSON_PIXELS } from './catalog';
-import { borderlessState, feederMargin, layoutOf, ppiOf, profileFor, type Ctx } from './geometry';
+import { EPSON_FEEDERS, EPSON_NO_BW, EPSON_PIXELS } from './catalog';
+import { borderlessState, feederMargin, feederTakes, layoutOf, ppiOf, profileFor, type Ctx } from './geometry';
 import type { Lot, Sheet } from './types';
 import { len, size } from './units';
 
@@ -16,6 +16,7 @@ export function checkSheet(cx: Ctx, sh: Sheet, lots: Record<string, Lot>): Check
   if (!P.sizes.includes(sh.media)) warn(`${P.short} isn’t sold in ${M.label}. Check your stock.`);
   if (!P.feeds.includes(sh.source)) err(`${P.short} must feed from the ${P.feeds.map(feederName).join(' or ') || 'feeder set in its paper settings'}`);
   if (!printer.feeders.includes(sh.source)) err(`The ${printer.name} has no ${feederName(sh.source)}`);
+  if (!feederTakes(catalog, sh.source, sh.media)) err(`${F.name} doesn’t take ${M.label}`);
   if (!!M.roll !== !!F?.roll) err(M.roll ? 'Roll media needs the roll feeder' : 'The roll feeder needs roll media');
   if (sh.borderless) { const b = borderlessState(cx, sh); if (!b.ok) err('Borderless: ' + b.why); }
   else if (sh.layout.kind === 'grid') {
@@ -25,6 +26,10 @@ export function checkSheet(cx: Ctx, sh: Sheet, lots: Record<string, Lot>): Check
   const route = printer.route;
   if (route.kind === 'epson') {
     if (!EPSON_PIXELS[sh.media]) err(`The direct ET-8550 route can’t print ${M.label} yet`);
+    const E = EPSON_FEEDERS[sh.source];
+    if (!E) err(`The direct ET-8550 route can’t use the ${feederName(sh.source)}. Choose its feeders in the printer settings.`);
+    else if (P.driverName && E.not?.includes(P.driverName)) err(`Epson does not allow ${P.short} in ${F.name}`);
+    if (route.python && sh.source !== 'et-rear') err('The older Python tools print only from the rear feeder');
     if (!P.driverName) err(`The direct ET-8550 route doesn’t know ${P.short}. Choose its matching Epson paper in the paper editor.`);
   }
   if (sh.color.mode === 'app') {

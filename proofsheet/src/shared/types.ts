@@ -6,7 +6,11 @@ export type Lab = [number, number, number];
 export type RGB = [number, number, number];
 
 // ---- printers and papers -------------------------------------------------
-export interface Feeder { id: string; name: string; margin: Margins; roll?: boolean }
+export interface Feeder {
+  id: string; name: string; margin: Margins; roll?: boolean;
+  /** Sizes that it takes. Missing: all. */
+  sizes?: string[];
+}
 export interface Media { id: string; label: string; w: Um; h?: Um; roll?: boolean }
 
 export type PrintRoute =

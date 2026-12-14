@@ -35,7 +35,8 @@ export function bwArgs(bw: EpsonBw): string[] {
   return out;
 }
 
-export function epsonArgs(page: string, work: string, t: { uri: string; paper: string; size: string; bw: EpsonBw | null; dryRun: boolean }): string[] {
+export function epsonArgs(page: string, work: string, t: { uri: string; paper: string; size: string; feeder: string; bw: EpsonBw | null; dryRun: boolean }): string[] {
+  if (t.feeder !== 'rear') throw new BadRequest('The older Python tools print only from the rear feeder.');
   const paper = oneOf(t.paper, PAPER_NAMES), size = oneOf(t.size, Object.keys(EPSON_PIXELS)), uri = str(t.uri);
   if (!t.dryRun && !isPrinterUri(uri)) throw new BadRequest('Set the printer’s address first (Settings → Printers).');
   return ['tools/epson_print.py', page, '--paper', paper, '--size', size, '--work', work, ...(t.bw ? bwArgs(t.bw) : []), ...(t.dryRun ? ['--dry-run'] : ['--printer', uri])];

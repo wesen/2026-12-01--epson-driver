@@ -30,7 +30,7 @@ export class PrintJobs {
     } else if (t.kind === 'cups') {
       to = await this.backend.page('queue', { ...page, queue: str(t.queue), options: str(t.options, 2000), copies: int(t.copies, 1, 99), media: { w: t.media.w, h: t.media.h } });
     } else if (!t.python) {
-      to = await this.backend.page('print', { ...size, paper: str(t.paper), size: str(t.size), bw: t.bw ?? undefined, uri: str(t.uri), dryRun: t.dryRun === true });
+      to = await this.backend.page('print', { ...size, paper: str(t.paper), size: str(t.size), feeder: str(t.feeder), bw: t.bw ?? undefined, uri: str(t.uri), dryRun: t.dryRun === true });
     } else {
       const found = await tools(); if (!found.ok) throw new BadRequest(found.message);
       epsonArgs('x', 'y', t);                        // check the settings before rendering

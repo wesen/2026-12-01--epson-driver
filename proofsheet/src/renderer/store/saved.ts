@@ -1,5 +1,5 @@
 /** The saved workspace: its shape, new ones, and reading old or odd files. */
-import { arrangeDefaults, COLOR_DEFAULT, grid, newSheet, OUT_DEFAULT, realCatalog, settingsDefaults, stripDefaults } from '@shared/catalog';
+import { arrangeDefaults, COLOR_DEFAULT, EPSON_FEEDER_LIST, grid, newSheet, OUT_DEFAULT, realCatalog, settingsDefaults, stripDefaults } from '@shared/catalog';
 import { DEMO_ORDER, demoAdjustments, demoArrange, demoCatalog, demoEditions, demoHistory, demoLots, demoPhotos, demoPresets, demoSheets, demoStrip } from '@shared/demo';
 import { CANON_PAPERS, canonPaper, EPSON_PAPERS, POSTCARD } from '@shared/defaults';
 import type { WorkspaceName } from '@shared/ipc';
@@ -7,7 +7,8 @@ import type { Adjustment, AppSettings, ArrangeSettings, Catalog, Edition, Histor
 import type { CatalogState, PhotosState } from './slices/data';
 import type { UiState } from './slices/ui';
 
-export const VERSION = 1;
+/** 2: the cassettes of the ET-8550. An app that only knows 1 would print their sheets from the rear feeder, so it must refuse them. */
+export const VERSION = 2;
 export interface SavedWorkspace {
   version: number; settings: AppSettings; catalog: CatalogState; photos: PhotosState; sheets: { list: Sheet[]; cur: number }; presets: Preset[];
   adjustments: Record<string, Adjustment[]>; lots: Record<string, Lot>; editions: Record<string, Edition>; arrange: ArrangeSettings; strip: StripSettings;
@@ -36,11 +37,22 @@ export function demoWorkspace(now: number): SavedWorkspace {
 }
 export const newWorkspace = (n: WorkspaceName) => (n === 'demo' ? demoWorkspace(Date.now()) : emptyWorkspace());
 
+/** From version 1: the direct route had only the rear feeder. Feeders that the user chose for a paper stay as they are. */
+function withCassettes(c: CatalogState): CatalogState {
+  const direct = Object.values(c.printers).filter(p => p.route.kind === 'epson'), all = EPSON_FEEDER_LIST.map(f => f.id); if (!direct.length && !c.feeders['et-rear']) return c;
+  return {
+    ...c, feeders: { ...Object.fromEntries(EPSON_FEEDER_LIST.map(f => [f.id, f])), ...c.feeders },
+    printers: { ...c.printers, ...Object.fromEntries(direct.map(p => [p.id, { ...p, feeders: p.route.kind === 'epson' && p.route.python ? ['et-rear'] : all }])) },
+    papers: { ...c.papers, ...Object.fromEntries(EPSON_PAPERS.filter(p => c.papers[p.id]?.feeds.join() === 'et-rear').map(p => [p.id, { ...c.papers[p.id], feeds: p.feeds }])) }
+  };
+}
+
 /** Read a saved file. Missing parts get their starting values. Throws when it comes from a newer version of the app. */
 export function readWorkspace(json: string, name: WorkspaceName): SavedWorkspace {
   const d = JSON.parse(json) as Partial<SavedWorkspace>, base = newWorkspace(name);
   if (typeof d.version === 'number' && d.version > VERSION) throw new Error('The saved data was made by a newer version of Proofsheet.');
   const w: SavedWorkspace = { ...base, ...d, version: VERSION, settings: { ...base.settings, ...d.settings }, arrange: { ...base.arrange, ...d.arrange }, strip: { ...base.strip, ...d.strip } };
+  if ((d.version ?? 1) < 2) w.catalog = withCassettes(w.catalog);
   if (!w.sheets.list.length) w.sheets = base.sheets;
   w.sheets = { list: w.sheets.list.map(s => ({ ...s, color: { ...COLOR_DEFAULT, ...s.color, bw: { ...COLOR_DEFAULT.bw, ...s.color?.bw } }, out: { ...OUT_DEFAULT, ...s.out } })), cur: Math.min(Math.max(0, w.sheets.cur), w.sheets.list.length - 1) };
   if (!w.catalog.printers[w.catalog.printer]) w.catalog = { ...w.catalog, printer: Object.keys(w.catalog.printers)[0] };

@@ -42,15 +42,28 @@ export const BW_RANGES = {
   brightness: [-25, 25], contrast: [-25, 25], shadow: [-25, 25], highlight: [-25, 25], maxDensity: [-50, 0], horizontal: [-75, 75], vertical: [-75, 75]
 } as const;
 
+/**
+ * The feeders that the direct route can use: the ones in Epson's driver for the ET-8550.
+ * job: the name in the print job (backend/escpr/settings.go). source: what the printer calls it. not: papers that must not go in.
+ */
+export const EPSON_FEEDERS: Record<string, { job: 'rear' | 'cassette1' | 'cassette2' | 'auto'; source: string; not?: string[] }> = {
+  'et-rear': { job: 'rear', source: 'rear' }, 'et-cassette1': { job: 'cassette1', source: 'photo', not: ['velvet-fine-art'] },
+  'et-cassette2': { job: 'cassette2', source: 'main', not: ['velvet-fine-art'] }, auto: { job: 'auto', source: 'auto' }
+};
+const epsonMargin = { t: EPSON_MARGIN, b: EPSON_MARGIN, l: EPSON_MARGIN, r: EPSON_MARGIN };
+/** In the order of EPSON_FEEDERS. The sizes are from the printer's own table. */
+export const EPSON_FEEDER_LIST: Feeder[] = [
+  { id: 'et-rear', name: 'Rear feeder', margin: epsonMargin },
+  { id: 'et-cassette1', name: 'Cassette 1', margin: epsonMargin, sizes: ['4x6', '5x7'] },
+  { id: 'et-cassette2', name: 'Cassette 2', margin: epsonMargin, sizes: ['4x6', '5x7', '8x10', 'letter', 'a4'] },
+  { id: 'auto', name: 'Printer’s choice', margin: even(0.125) }
+];
+
 /** Printers, feeders and sizes. The papers come from defaults.ts. */
 export function realCatalog(papers: Paper[]): Catalog {
-  const feeders: Feeder[] = [
-    { id: 'et-rear', name: 'Rear feeder', margin: { t: EPSON_MARGIN, b: EPSON_MARGIN, l: EPSON_MARGIN, r: EPSON_MARGIN } },
-    { id: 'auto', name: 'Printer’s choice', margin: even(0.125) },
-    { id: 'roll', name: 'Roll', margin: even(0.125), roll: true }
-  ];
+  const feeders: Feeder[] = [...EPSON_FEEDER_LIST, { id: 'roll', name: 'Roll', margin: even(0.125), roll: true }];
   const printers: Printer[] = [
-    { id: 'et8550', name: 'Epson ET-8550', route: { kind: 'epson', uri: '' }, maxW: inch(13), borderlessWidths: [], feeders: ['et-rear'], abw: true }
+    { id: 'et8550', name: 'Epson ET-8550', route: { kind: 'epson', uri: '' }, maxW: inch(13), borderlessWidths: [], feeders: Object.keys(EPSON_FEEDERS), abw: true }
   ];
   return {
     feeders: Object.fromEntries(feeders.map(f => [f.id, f])), printers: Object.fromEntries(printers.map(p => [p.id, p])),
