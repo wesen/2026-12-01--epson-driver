@@ -2331,3 +2331,85 @@ configured correctly. Rather than run without sandboxing I'm aborting now. You n
 
 - Linux 6.8, X11, Node 24.18.0, Go 1.25.5, Electron 45.3.4.
 - The address and the network name of the printer are left out, because the repository is public.
+
+## Step 32: Why the app shows only the rear feeder
+
+The user noticed that the app does not find the printer's feeders. This is right: the app never asks for them.
+The ET-8550 has one fixed feeder in the app, and every print job says "rear feeder". The printer itself reports all
+its feeders, and even the paper in them. This step only looked. No code changed, and nothing was printed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "it doesn't seem to find the feeders for the printer?"
+
+**Assistant interpretation:** Find out why the cassettes are missing in the app, and if the printer tells about them.
+
+**Inferred user intent:** Choose the feeder in the app, or at least see what is loaded.
+
+**Commit (code):** N/A — no code changed. Looked at 6574f0a.
+
+### What I did
+
+- Read where feeders come from in the app and in the Go program.
+- Asked the printer for all its attributes with `ipptool` (Get-Printer-Attributes, only reads).
+- Looked in the notes of EPSON-001 for the codes of the cassettes.
+
+### Why
+
+Three things can be missing: the question to the printer, the choice in the app, or the code in the print job.
+
+### What worked
+
+What the printer reports:
+
+| `media-source` | Paper set on the printer |
+|---|---|
+| `rear` | Letter, Luster |
+| `main` | Letter, plain |
+| `photo` | 4×6, photo paper |
+| `manual` | Nothing reported |
+| `disc` | 12 cm disc |
+| `auto` | — |
+
+What the app does:
+
+| Place | Feeder |
+|---|---|
+| `src/shared/catalog.ts`, `realCatalog` | The ET-8550 has `['et-rear']`, written in the code |
+| `backend/printing/printing.go`, `Status` | Asks for state and inks, not for paper or feeders |
+| `backend/escpr/job.go`, `head` | `PP 00 01 00`, rear feeder, in every job |
+| `src/main/print/jobs.ts`, `begin` | Does not pass the chosen feeder on |
+
+### What didn't work
+
+- The codes of the two cassettes are not written down anywhere in the repository. Only rear (`01 00`) and
+  automatic (`01 fe`) are. `artifacts/`, where the captures were, does not exist on this computer.
+
+### What I learned
+
+- The design of PROOFSHEET-001 limits the direct route to the rear feeder on purpose.
+- The printer dialog still lets the user tick "Printer's choice" for the ET-8550. For papers that allow it, the sheet then
+  says so, but the job still says rear feeder. Found by reading, not tried.
+
+### What was tricky to build
+
+- Nothing was built.
+
+### What warrants a second pair of eyes
+
+- The paper in the table is what is set on the printer's screen. It may differ from what is really in the feeder.
+
+### What should be done in the future
+
+- If the user wants it, in a new ticket: read the feeders and their paper, get the cassette codes from Epson's filter,
+  pass the feeder on to the job, and test each feeder with one sheet when the user says so.
+- Until then, do not offer "Printer's choice" for the direct route.
+
+### Code review instructions
+
+- Read the four places in the second table.
+
+### Technical details
+
+- Attributes: `media-source-supported`, `media-ready`, `media-col-ready`, `printer-input-tray`.
+- `PP` is followed by three bytes: 0, then the code of the feeder.
