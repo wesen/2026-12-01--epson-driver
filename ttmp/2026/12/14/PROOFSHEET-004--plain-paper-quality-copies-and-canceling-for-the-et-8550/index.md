@@ -4,7 +4,7 @@ Ticket: PROOFSHEET-004
 Status: active
 Topics:
     - printing
-    - frontend
+    - electron
     - backend
 DocType: index
 Intent: long-term
@@ -36,7 +36,7 @@ Current status: **active**
 ## Topics
 
 - printing
-- frontend
+- electron
 - backend
 
 ## Tasks

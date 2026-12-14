@@ -4,7 +4,7 @@ Ticket: PROOFSHEET-004
 Status: active
 Topics:
     - printing
-    - frontend
+    - electron
     - backend
 DocType: design-doc
 Intent: long-term
