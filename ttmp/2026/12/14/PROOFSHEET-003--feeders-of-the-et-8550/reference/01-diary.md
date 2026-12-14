@@ -190,3 +190,73 @@ Step 4 closes this gap.
 
 - The feeder is the third byte after `PP 03 00`. Rear `00`, cassette 1 `01`, cassette 2 `02`, automatic `ff`.
 - "Refused" was checked with `Job.Check`, for every combination that is not in `feeders.json`.
+
+## Step 3: Go reads which paper is set for each feeder
+
+The question for the ink levels now also asks for the paper of each feeder. The real ET-8550 answers: Letter luster in the
+rear feeder, plain Letter in cassette 2, 4×6 photo paper in cassette 1.
+
+The app does not show this yet.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 2 of the tasks.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** baa5a1e — "Read which paper is set for each feeder of the printer"
+
+### What I did
+
+- `ipp/message.go`: `Response.Sets`. A paper in the printer's answer is a value made of other values (size, type,
+  feeder). The reader skipped such values before.
+- `printing/printing.go`: `Status.Loaded`, a list of feeder, type, width and height.
+- `ipp/ipptest/printer.go`: the fake printer now answers like the real one, with every paper twice.
+
+### Why
+
+- The names stay as the printer says them (`main`, `stationery`). `Status` is also used for other printers, which may
+  mean something else by them. The app knows what they mean for the ET-8550.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Go tests | passed |
+| Random input for the reader, 20 seconds, 822,255 tries | no crash |
+| The real printer, only reading | four entries: `rear`, `main`, `photo`, `disc` |
+
+### What didn't work
+
+- `TestSets` failed at first: `ipp_test.go:63: {0 map[after:[x] attributes-charset:[utf-8] …`. The test expected only one
+  simple value, but every message also has two standard ones. The test was wrong, not the reader.
+
+### What I learned
+
+- The printer lists each paper twice, with a border and without. The app needs it once.
+- It answers in 0.8 seconds. So the app can ask each time the print dialog opens.
+
+### What was tricky to build
+
+- The end of a set has no name of its own. The reader keeps the list of open names, and drops the last one at each end.
+- Broken answers: an end without a beginning is ignored, and a set that is never closed is left out. A print must not fail
+  because of an odd value that nobody needs.
+
+### What warrants a second pair of eyes
+
+- If a value inside a set has several parts, only the first is kept. For the paper of a feeder that is enough.
+
+### What should be done in the future
+
+- Phase 3: the app offers the feeders and sends the chosen one.
+
+### Code review instructions
+
+- `decode` in `ipp/message.go`, with `TestSets`. Then `Status` in `printing/printing.go`.
+
+### Technical details
+
+- IPP value types: `0x34` begins a set, `0x4a` is a name inside it, `0x37` ends it.
+- Sizes are in 1/100 mm: Letter is 21590 × 27940.
