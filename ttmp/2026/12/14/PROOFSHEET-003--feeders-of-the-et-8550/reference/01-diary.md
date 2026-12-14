@@ -344,3 +344,91 @@ Old saved data gets the new feeders when it is opened. What is loaded is still n
 
 - Name in the app, in the job, at the printer: `et-rear` / `rear` / `rear`, `et-cassette1` / `cassette1` / `photo`,
   `et-cassette2` / `cassette2` / `main`, `auto` / `auto` / `auto`.
+
+## Step 5: The app shows what is loaded, and warns
+
+The Printer panel now lists the paper of each feeder, as it is set on the printer. If a sheet does not fit, there is a
+warning in the panel and in the print dialog. The dialog asks the printer each time it opens.
+
+All parts that need no real print are built. What is left: trying it with the real printer (reading only), and the README.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 4 of the tasks.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** 289697c — "Show the paper that is set on the printer, and warn when a sheet differs"
+
+### What I did
+
+| Where | What |
+|---|---|
+| `shared/loaded.ts` (new) | What the printer's names mean, the text for the screen, and why a sheet does not fit |
+| `shared/checks.ts` | The warning. Never an error |
+| `main/ink.ts` | Passes the paper on, together with the ink levels |
+| `modules/print.tsx` | The list in the Printer panel. The button is now "Read ink and paper" for the direct route |
+| `dialogs/print.tsx` | The row "On the printer". Asks when the dialog opens. Print waits for the answer |
+| `store/thunks/app.ts` | After "Find the printer…", the printer is read at once |
+| `cmd/fakeprinter` | Two new moods: `glossy` (other paper in the rear feeder) and `thinking` (slow answers) |
+
+### Why
+
+- Print waits for the answer, because the touchscreen of this printer is broken. A quick click could otherwise start a job
+  that nobody can continue at the printer. Saving a file, recording, and "Only build the job" do not wait.
+- If the printer does not answer, Print is free again. Then the print itself says what is wrong.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Unit tests | 96 passed, 3 skipped |
+| Go tests | passed |
+| Click tests, all | 43 passed, 2 failed (the two of Step 1), 6 skipped |
+| "Preview shows only the page", which failed once in Step 4 | passed in the full run |
+| Two screenshots, looked at | fine after a better text and a straight heading |
+
+### What didn't work
+
+- My new click test waited for "All checks pass.", which never came: the small test photo always has a warning about its
+  resolution. The test now looks for the missing paper warning instead.
+- A unit test used the unit `mm`: `Argument of type '"mm"' is not assignable to parameter of type 'Units'`. There are only
+  `in` and `cm`.
+- The first text was hard to read: "Rear feeder is set to Letter 8.5 × 11 in, luster on the printer, but this sheet is …".
+  Now: "The printer's rear feeder is set to Letter 8.5 × 11 in, luster. This sheet is 4 × 6 in, Premium Glossy."
+
+### What I learned
+
+- One more unit test runs when `PROOFSHEET_PYTHON` is set (3 skipped instead of 4).
+
+### What was tricky to build
+
+- The printer has three names for glossy paper, and nobody knows which belongs to which Epson paper. So only kinds of paper
+  are compared. An unknown name never gives a warning about the kind, but the size is still compared.
+- Luster: the print job has no setting for it, so Canon Luster is printed as semigloss. On the printer, both luster and
+  semigloss count as right for it.
+- While the printer is asked, the old answer is gone. If it stayed, the dialog could show yesterday's paper.
+
+### What warrants a second pair of eyes
+
+- The question can take up to 20 seconds when the printer is on but does not answer. So long, Print is gray, and the dialog
+  says "Asking the printer…".
+- If a sheet is printed with "Print all", its warnings are in the list with the number of the sheet.
+
+### What should be done in the future
+
+- Phase 5: read the real printer with the app, open a copy of the user's data, README.
+- The app can't cancel a job that waits at the printer. `tools/epson_job.py` can.
+
+### Code review instructions
+
+- `shared/loaded.ts` with the tests "the paper that is set on the printer" in `feeders.test.ts`.
+- `useTarget` in `dialogs/print.tsx`.
+- `npx playwright test tests/e2e/builtin.spec.ts -g "paper that is set"`
+
+### Technical details
+
+- Sizes may differ by up to 1 mm.
+- The disc tray is in the printer's list, but the app does not show it.
