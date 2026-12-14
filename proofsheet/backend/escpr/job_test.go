@@ -96,7 +96,7 @@ func TestCompleteJobsEqualEpsonsFilter(t *testing.T) {
 	for key, want := range c.FilterRle {
 		size, paper, _ := strings.Cut(key, " ")
 		w, h, _ := PageSize(size)
-		before, after := Job{Paper: paper, Size: size}.commands(rle, false)
+		before, after := Job{Paper: paper, Size: size, Feeder: "rear"}.commands(rle, false)
 		job := append(append(before, picture(testPage(w, h), w, h)...), after...)
 		if sum(job) != want {
 			t.Errorf("%s differs", key)
@@ -111,7 +111,7 @@ func TestCommandsEqualThePythonTools(t *testing.T) {
 	}
 	for key, want := range c.ToolCommands {
 		f := strings.SplitN(key, " ", 3)
-		j := Job{Size: f[0], Paper: f[1]}
+		j := Job{Size: f[0], Paper: f[1], Feeder: "rear"}
 		switch f[2] {
 		case "color one-direction":
 			j.OneDirection = true
@@ -133,7 +133,7 @@ func TestCommandsEqualThePythonTools(t *testing.T) {
 // What is printed differs from the compared commands only in the two packing fields.
 func TestOnlyPackingFieldsDiffer(t *testing.T) {
 	for _, bw := range []*BW{nil, {Tone: "darker", HighlightPoint: "off"}} {
-		j := Job{Paper: "matte", Size: "4x6", BW: bw}
+		j := Job{Paper: "matte", Size: "4x6", Feeder: "rear", BW: bw}
 		a, _ := j.commands(rle, true)
 		b, _ := j.commands(closed, true)
 		n := 0
@@ -220,6 +220,7 @@ func TestBadSettingsAreRefused(t *testing.T) {
 		{Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.Brightness = 26 })}, {Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.MaxDensity = 1 })},
 		{Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.Vertical = -76 })},
 	} {
+		j.Feeder = "rear"
 		w, h, err := PageSize(j.Size)
 		if err != nil {
 			w, h = 1, 1
@@ -228,7 +229,7 @@ func TestBadSettingsAreRefused(t *testing.T) {
 			t.Errorf("case %d was accepted", i)
 		}
 	}
-	if _, err := (Job{Paper: "matte", Size: "4x6"}).Build(make([]byte, 3)); err == nil {
+	if _, err := (Job{Paper: "matte", Size: "4x6", Feeder: "rear"}).Build(make([]byte, 3)); err == nil {
 		t.Error("a tiny page was accepted")
 	}
 }

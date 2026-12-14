@@ -27,7 +27,7 @@ func page(w, h int) []byte {
 	return p
 }
 func spec(uri string) Spec {
-	return Spec{Job: escpr.Job{Paper: "matte", Size: "4x6"}, URI: uri, Width: 1356, Height: 2076}
+	return Spec{Job: escpr.Job{Paper: "matte", Size: "4x6", Feeder: "cassette2"}, URI: uri, Width: 1356, Height: 2076}
 }
 
 const printJob = 2
@@ -101,6 +101,7 @@ func TestNothingIsSent(t *testing.T) {
 		"short page":  func(s *Spec) []byte { return good[:len(good)-1] },
 		"long page":   func(s *Spec) []byte { return append(bytes.Clone(good), 0) },
 		"wrong size":  func(s *Spec) []byte { s.Width++; return good },
+		"no feeder":   func(s *Spec) []byte { s.Feeder = ""; return good },
 		"wrong paper": func(s *Spec) []byte { s.Paper = "gold"; return good },
 		"bad address": func(s *Spec) []byte { s.URI = "http://x"; return good },
 	} {

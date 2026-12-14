@@ -25,19 +25,23 @@ func remoteCmd(name string, data ...byte) string {
 	return name + string([]byte{byte(len(data)), byte(len(data) >> 8)}) + string(data)
 }
 
-// head is the same for all jobs: no time, no job name, rear feeder (PP). From Epson's filter.
-var head = start + reset + remote +
-	remoteCmd("TI", 0, 0x07, 0x6c, 1, 1, 1, 1, 1) +
-	remoteCmd("JS", 0, 0, 0, 0) +
-	"JH\x0e\x00\x00\x00\x00\x00\x00\x00ESCPRLib" +
-	remoteCmd("HD", 0, 3, 4) + remoteCmd("PP", 0, 1, 0) + remoteCmd("US", 0, 5, 0) +
-	leave + "\x1b(R\x06\x00\x00ESCPR"
+// head is the same for all jobs, except for the feeder (PP): no time, no job name. From Epson's filter.
+func head(f feeder) string {
+	return start + reset + remote +
+		remoteCmd("TI", 0, 0x07, 0x6c, 1, 1, 1, 1, 1) +
+		remoteCmd("JS", 0, 0, 0, 0) +
+		"JH\x0e\x00\x00\x00\x00\x00\x00\x00ESCPRLib" +
+		remoteCmd("HD", 0, 3, 4) + remoteCmd("PP", 0, 1, f.code) + remoteCmd("US", 0, 5, 0) +
+		leave + "\x1b(R\x06\x00\x00ESCPR"
+}
+
 var tail = reset + remote + remoteCmd("JE", 0) + leave
 
 // Job is everything, besides the picture, that decides the bytes of a print job.
 type Job struct {
 	Paper        string `json:"paper"`
 	Size         string `json:"size"`
+	Feeder       string `json:"feeder"`       // where the paper comes from: rear, cassette1, cassette2, auto
 	BW           *BW    `json:"bw,omitempty"` // nil: color
 	OneDirection bool   `json:"oneDirection,omitempty"`
 }
@@ -74,7 +78,7 @@ func (j Job) commands(k packing, companions bool) (before, after []byte) {
 		direction = 1
 	}
 	add := func(b []byte) { before = append(before, b...) }
-	add([]byte(head))
+	add([]byte(head(feeders[j.Feeder])))
 	add(frame('q', "setq", number, p.quality, 0, 0, 0, 0, k.plane, 0, 0))
 	add(frame('q', "seti", k.imageProcessing, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 	if j.BW != nil {

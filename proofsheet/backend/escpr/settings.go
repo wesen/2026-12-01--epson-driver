@@ -43,6 +43,20 @@ var papers = map[string]paper{
 	"photo-quality-ink-jet": {29, 5, 2, true},
 }
 
+type feeder struct {
+	code     byte     // in the PP command. From Epson's Linux driver
+	sizes    []string // nil: all. From the printer's own table, as is the next one
+	noVelvet bool     // Velvet Fine Art must not go in. Epson's driver says the same
+}
+
+// feeders that Epson's driver lists for the ET-8550.
+var feeders = map[string]feeder{
+	"rear":      {code: 0},
+	"cassette1": {code: 1, sizes: []string{"4x6", "5x7"}, noVelvet: true},
+	"cassette2": {code: 2, noVelvet: true},
+	"auto":      {code: 0xff}, // the printer chooses
+}
+
 // PageSize is the printable area of an upright sheet, in pixels at 360 dpi.
 func PageSize(name string) (w, h int, err error) {
 	s, ok := sizes[name]
@@ -112,6 +126,16 @@ func (j Job) check() (size, error) {
 	p, ok := papers[j.Paper]
 	if !ok {
 		return s, fmt.Errorf("unknown paper %q", j.Paper)
+	}
+	f, ok := feeders[j.Feeder]
+	if !ok {
+		return s, fmt.Errorf("unknown feeder %q", j.Feeder)
+	}
+	if f.sizes != nil && !slices.Contains(f.sizes, j.Size) {
+		return s, fmt.Errorf("the feeder %s does not take %s paper", j.Feeder, j.Size)
+	}
+	if f.noVelvet && j.Paper == "velvet-fine-art" {
+		return s, fmt.Errorf("the feeder %s does not take %s", j.Feeder, j.Paper)
 	}
 	if j.BW != nil {
 		if p.noBW {
