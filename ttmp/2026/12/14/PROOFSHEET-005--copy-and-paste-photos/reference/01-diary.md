@@ -175,3 +175,94 @@ code was written for it.
 - The check program was `/tmp/claude-1000/s/581677490080/scratchpad/cb/main.js`, started as
   `DISPLAY=:1 WAYLAND_DISPLAY= electron cb --no-sandbox`, in an Xvfb started with `-displayfd 3 -nolisten tcp`.
 - Pasted pictures are not removed with their photo (D2).
+
+## Step 3: Paste, the menu, and copy in the window
+
+Ctrl+V pastes photos into the library. So does "Paste photos" in the app's Edit menu and in a new right-click menu. A right
+click on a photo in the strip offers "Copy photo". A right click on a picture on the page, or on Arrange, offers "Copy
+picture" and "Copy whole photo". Ctrl+C copies what has the focus. Text fields keep Ctrl+V and Ctrl+C as before.
+
+The copied pictures were compared pixel by pixel with what they should be, in a test that has its own clipboard.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phases 2 and 3 of the tasks. They share the menu, so they are one commit.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** 09c523c — "Paste photos with Ctrl+V, and copy photos and pictures with a right click or Ctrl+C"
+
+### What I did
+
+- `color/worker.ts`: `picture` draws the crop at the photo's own resolution, turned as on the page. Then the steps of
+  printing: adjustments, sRGB, and with Advanced B&W the grays of the screen preview. Then PNG.
+- `color/client.ts`: `pictureOf`. `store/thunks/clipboard.ts`: `pastePhotos`, `copyPicture`, `partOnPage`, `partArranged`.
+- `components/Menu.tsx`: the menu. Arrow keys, Home, End, Escape, Tab. It closes on a click beside it, a scroll, or when the
+  window loses the focus. The focus goes back where it was.
+- `components/App.tsx`: listens for the window's `paste` and `copy` events.
+- `Film.tsx`, `modules/print.tsx`, `modules/arrange.tsx`: the menus. An empty cell offers "Paste here".
+- `tests/e2e/clipboard.spec.ts`: two tests, in their own X server.
+- Looked at screenshots of the three menus, made with the demo data in a temporary folder and their own X server.
+
+### Why
+
+- The `paste` and `copy` events come from a key and from the Edit menu. Listening for keys would miss the menu.
+- Ctrl+C copies what has the focus. The selected cell alone was not enough: after a click on a photo in the strip, the page
+  still has a selected cell, and Ctrl+C would copy that instead.
+- "Paste here" on an empty cell: dropping a file on a cell puts it there too.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| A pasted PNG: file in `pasted/`, same pixels | difference 0 |
+| Three files on the clipboard, one is text | "2 photos imported". Again: "Already imported" |
+| Text on the clipboard, Edit menu | "The clipboard has no picture or photo file." |
+| Ctrl+V in the History search field | the text is pasted, no photo is added |
+| Copy photo, from the strip | 600 × 400, difference 0 |
+| Copy picture, from the page | 400 × 600, turned, difference ≤ 1 |
+| Ctrl+C on the page with Advanced B&W | the grays of `bwTable(BW_DEFAULT)`, difference ≤ 1 |
+| The turning broken on purpose (`!r.rot`) | the test failed: `Expected: 0, Received: 210`. Code restored |
+
+- `npx playwright test tests/e2e/clipboard.spec.ts`: 2 passed (21.6 s). `npm run typecheck`: no errors.
+
+### What didn't work
+
+- `Error: expect(locator).toBeFocused() failed … locator('#mCopy') … unexpected value "inactive"`. The menu gave the focus
+  to its first item while it was still hidden for measuring. A hidden button can't take the focus. Now the focus is given
+  after the menu is placed.
+- The screenshots showed two lit items when the mouse was on one and the focus on another. Pointing at an item now focuses it.
+- `npx eslint …` found no configuration. The project has no lint step.
+
+### What I learned
+
+- Chromium fires `paste` and `copy` also when no text field has the focus. So the app gets Ctrl+V on the page and from the
+  Edit menu without its own shortcut.
+- A test can put files on the clipboard with Electron itself: `new ClipboardItem({ 'text/uri-list': … })`.
+
+### What was tricky to build
+
+- The direction of the turn. `drawPart` turns clockwise, so the bottom left of the photo is the top left of the picture. The
+  test uses `look(y, H - 1 - x)` for that.
+
+### What warrants a second pair of eyes
+
+- `copy` in `App.tsx`: the order "focus, then selected cell on Print, then selected photo".
+- `PICTURE_AREA` (64 MP): a larger photo is copied smaller. Nothing says so.
+
+### What should be done in the future
+
+- Say when a copied picture was made smaller.
+
+### Code review instructions
+
+- Start with `tests/e2e/clipboard.spec.ts`, then `store/thunks/clipboard.ts`, then `picture` in `color/worker.ts`.
+- `npm run build`, then `npx playwright test tests/e2e/clipboard.spec.ts` (Linux, with Xvfb).
+
+### Technical details
+
+- On Linux the tests start `Xvfb -displayfd 3 -nolisten tcp` and give the app `DISPLAY` of that server, `WAYLAND_DISPLAY=` and
+  `XDG_SESSION_TYPE=x11`. Elsewhere they run only when `CI` is set. CI runs only the packaged-app test today.
+- The screenshots: `/tmp/claude-1000/s/581677490080/scratchpad/shots5/` (strip, page, arrange).
