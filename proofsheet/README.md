@@ -27,6 +27,20 @@ folder: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`
 It needs the usual desktop libraries (GTK 3, NSS, ALSA, GBM). GitHub's test starts the app on Linux
 and prints to a pretend printer. **It has not been tried on a Linux computer with a real screen and printer yet.**
 
+## Copy and paste
+
+| To | Do |
+|---|---|
+| Bring in a screenshot or another picture | Copy it, then Ctrl+V (⌘V on a Mac) in Proofsheet. It is kept as a PNG file in the app's data folder, in `pasted/` |
+| Bring in photo files | Copy them in the file manager, then Ctrl+V. They stay where they are |
+| Put a photo on an empty cell | Right click the cell → **Paste here** |
+| Copy a whole photo | Right click it in the strip at the bottom → **Copy photo**, or click it and press Ctrl+C |
+| Copy a picture as the page shows it | Right click it on the page → **Copy picture**, or click it and press Ctrl+C. Cropped and turned as there, with the print adjustments, and with Advanced B&W in its grays |
+
+Copied pictures are PNG in sRGB, at the photo's own resolution, up to 64 megapixels. The soft proof is not copied. Text
+fields keep Ctrl+C and Ctrl+V for text. Removing a pasted photo leaves its file in `pasted/`. Pasting files from the Finder
+on a Mac has not been tried.
+
 ## Printers
 
 | Printer | How | Needs |
