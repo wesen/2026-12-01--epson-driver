@@ -208,3 +208,9 @@ pre.box{margin:0;padding:8px;background:var(--b1);border-radius:4px;white-space:
 /* Only the page */
 #app.preview{display:block;height:100%}.preview .top,.preview .lp,.preview .rp,.preview .film,.preview .tbar,.preview .selo,.preview .cellb,.preview .guide{display:none}
 .preview .work,.preview .stage{height:100%;min-height:0}.preview .pk[aria-pressed=true]{outline:none}
+.cmenu{position:fixed;z-index:60;min-width:190px;background:var(--b2);border:1px solid #444;border-radius:5px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.5);display:grid}
+.cmenu button{display:flex;gap:24px;align-items:center;justify-content:space-between;text-align:left;padding:6px 10px;border:0;border-radius:3px;background:none;color:var(--tx);font:inherit;cursor:default}
+.cmenu button:focus{background:var(--ac);color:#fff;outline:none}
+.cmenu button:disabled{color:var(--tx3)}
+.cmenu kbd{font:inherit;color:inherit;opacity:.7}
+.cmenu hr{border:0;border-top:1px solid #444;margin:4px 2px}

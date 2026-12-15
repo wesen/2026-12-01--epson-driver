@@ -20,5 +20,9 @@ export interface Calls {
   full: { in: { source: Source; /** Longest side that is needed. */ max: number }; out: { bitmap: ImageBitmap; icc: Uint8Array | null } };
   hold: { in: { key: string; bitmap: ImageBitmap; icc: Uint8Array | null }; out: null };
   band: { in: BandRequest; out: Uint8Array };
+  /** A photo, or the part of it that a page shows, as a PNG in sRGB. Made for the clipboard. */
+  picture: { in: PictureRequest; out: Blob };
 }
+/** crop, rot and adj as on the page. bw: as the screen preview of Advanced B&W shows it. */
+export interface PictureRequest { source: Source; crop: Box; rot: boolean; adj: Adjustment[]; bw: BwSettings | null }
 export type Call = keyof Calls;

@@ -17,6 +17,8 @@ import { uiActions as ui$ } from '../store/slices/ui';
 import { chooseAndImport, importDropped, findEt8550, importPreset, readInk, switchWorkspace, toast } from '../store/thunks/app';
 import { applyPreset, editInArrange, sheetPaper, toStrip } from '../store/thunks/sheets';
 import { saveNow } from '../boot';
+import { openMenu, shortcut, type MenuItem } from '../components/Menu';
+import { copyPicture, partOnPage, pastePhotos } from '../store/thunks/clipboard';
 
 // ---- left -----------------------------------------------------------------------------------------------
 export function PrintLeft() {
@@ -210,12 +212,18 @@ function SheetView({ intent, box }: { intent?: Intent; box: { w: number; h: numb
   const dnd = (cell: number) => ({ onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(cell); }, onDragLeave: () => setOver(null), onDrop: (e: DragEvent) => void drop(e, cell) });
   const path = sheet.layout.cropMarks ? lo.items.flatMap(cropMarks).map(l => `M${l.x0 * z} ${l.y0 * z}L${l.x1 * z} ${l.y1 * z}`).join('') : '';
   const pos = (b: { x: number; y: number; w: number; h: number }) => ({ left: b.x * z, top: b.y * z, width: b.w * z, height: b.h * z });
+  const paste = (cell?: number): MenuItem => ({ id: 'mPaste', label: cell === undefined ? 'Paste photos' : 'Paste here', keys: shortcut('V'), run: () => void act(pastePhotos(cell)) });
+  const itemMenu = (e: React.MouseEvent, idx: number, id: string) => {
+    act(ui$.cellSelected(idx));
+    const missing = photos.byId[id].missing, run = (whole: boolean) => act((d, get) => { const p = partOnPage(get(), idx); if (p) void d(copyPicture(p.id, whole ? undefined : p.part)); });
+    openMenu(e, [{ id: 'mCopyPic', label: 'Copy picture', keys: shortcut('C'), disabled: missing, run: () => run(false) }, { id: 'mCopy', label: 'Copy whole photo', disabled: missing, run: () => run(true) }, null, paste()]);
+  };
   return <div className="page" id={intent === 'per' ? 'page2' : 'page'} data-proof={on} style={{ left: Math.max(24, (box.w - pw) / 2), top: Math.max(24, (box.h - ph) / 2), width: pw, height: ph, background: bg, marginRight: 24, marginBottom: 24 }} onDragOver={e => e.preventDefault()} onDrop={e => void drop(e, null)}>
     {ui.guides ? <div className="guide" style={{ left: lo.m.l * z, top: lo.m.t * z, right: lo.m.r * z, bottom: lo.m.b * z }} /> : null}
-    {sheet.layout.kind === 'grid' ? lo.cells.filter(c => !c.id).map(c => <button key={'c' + c.idx} className={'cellb' + (over === c.idx ? ' over' : '')} data-cell={c.idx} style={pos(c.box)} {...dnd(c.idx)}
+    {sheet.layout.kind === 'grid' ? lo.cells.filter(c => !c.id).map(c => <button key={'c' + c.idx} className={'cellb' + (over === c.idx ? ' over' : '')} data-cell={c.idx} style={pos(c.box)} {...dnd(c.idx)} onContextMenu={e => { act(ui$.cellSelected(c.idx)); openMenu(e, [paste(c.idx)]); }}
       onClick={() => { if (ui.selImg && photos.byId[ui.selImg]) act(sh$.photoPlaced({ photo: ui.selImg, cell: c.idx })); act(ui$.cellSelected(c.idx)); }}>
       {c.box.w * z > 70 ? (ui.selImg && photos.byId[ui.selImg] ? <span>Click to place<br />{photos.byId[ui.selImg].name}</span> : 'Drop a photo') : '+'}</button>) : null}
-    {lo.items.map(it => <button key={'p' + it.idx} className={'pl pk' + (over === it.idx ? ' drop' : '')} data-cell={it.idx} data-photo={it.id} aria-label={photos.byId[it.id].name} style={pos(it)} {...dnd(it.idx)} onClick={() => act(ui$.cellSelected(it.idx))}>
+    {lo.items.map(it => <button key={'p' + it.idx} className={'pl pk' + (over === it.idx ? ' drop' : '')} data-cell={it.idx} data-photo={it.id} aria-label={photos.byId[it.id].name} style={pos(it)} {...dnd(it.idx)} onClick={() => act(ui$.cellSelected(it.idx))} onContextMenu={e => itemMenu(e, it.idx, it.id)}>
       <Tile photo={photos.byId[it.id]} shareKey={view.gamut && !intent ? `${sheet.id}|${it.idx}` : undefined} req={{ photo: it.id, w: Math.round(Math.min(1400, it.w * z * dpr)), h: Math.round(Math.min(1400, it.h * z * dpr)), crop: it.crop, rot: it.rot, adj: adjustmentsFor(sheet, it.id, state.adjustments), view }} /></button>)}
     <PageTexts texts={captions(selectCtx(state), lo)} z={z} />
     {lo.items.filter(i => i.idx === ui.selCell).map(it => <div key="sel" className="selo" style={pos(it)} />)}
@@ -227,9 +235,9 @@ export function PrintCenter() {
   const act = useAct(), state = useApp(s => s), sheet = useApp(selectSheet), [ref, box] = useSize<HTMLDivElement>(), { ui, sheets } = state, proof = selectProofState(state, sheet), lo = selectLayout(state, sheet), P = state.catalog.papers[sheet.paper];
   const empty = !state.photos.order.length, compare = ui.compare && ui.proof && proof.ok;
   return <>
-    <div className={'stage' + (ui.zoom === 'fit' || ui.preview ? '' : ' scroll')} ref={ref} onClick={e => { if (!(e.target as HTMLElement).closest('button')) act(ui$.cellSelected(-1)); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.files.length) void act(importDropped(e.dataTransfer.files)); }}>
+    <div className={'stage' + (ui.zoom === 'fit' || ui.preview ? '' : ' scroll')} ref={ref} onClick={e => { if (!(e.target as HTMLElement).closest('button')) act(ui$.cellSelected(-1)); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.files.length) void act(importDropped(e.dataTransfer.files)); }} onContextMenu={e => openMenu(e, [{ id: 'mPaste', label: 'Paste photos', keys: shortcut('V'), run: () => void act(pastePhotos()) }])}>
       {compare ? <div className="cmp">{(['rel', 'per'] as Intent[]).map(i => <div key={i}><span className="lb">{i === 'rel' ? 'Relative' : 'Perceptual'}</span><SheetView intent={i} box={{ w: box.w / 2 - 1, h: box.h }} /></div>)}</div> : <SheetView box={box} />}
-      {empty && !compare ? <div className="hello" style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'auto', background: 'rgba(28,28,28,.94)', padding: 24, borderRadius: 8, display: 'grid', gap: 12, justifyItems: 'center' }}><h1>Start with your photos</h1><Mut>Drop files here, or import them.</Mut><div className="btns"><Btn pri onClick={() => void act(chooseAndImport())}>Import photos…</Btn><Btn onClick={() => void act(switchWorkspace('demo', saveNow))}>Try the demo</Btn></div></div></div> : null}
+      {empty && !compare ? <div className="hello" style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'auto', background: 'rgba(28,28,28,.94)', padding: 24, borderRadius: 8, display: 'grid', gap: 12, justifyItems: 'center' }}><h1>Start with your photos</h1><Mut>Drop or paste files here, or import them.</Mut><div className="btns"><Btn pri onClick={() => void act(chooseAndImport())}>Import photos…</Btn><Btn onClick={() => void act(switchWorkspace('demo', saveNow))}>Try the demo</Btn></div></div></div> : null}
     </div>
     <div className="tbar">
       <button className="ib" aria-label="Previous sheet" onClick={() => { act(sh$.stepped(-1)); act(ui$.cellSelected(0)); }}><Icon d="M15 18l-6-6 6-6" /></button>
