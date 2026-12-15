@@ -55,6 +55,12 @@ func TestPhotoBytes(t *testing.T) {
 	if st, b := call(t, "POST", base+"/api/photos", ask(p)); st != 200 || !strings.Contains(b, `"name":"a"`) {
 		t.Error(st, b)
 	}
+	if st, b := call(t, "POST", base+"/api/photos/pasted", []byte("\x89PNG\r\n\x1a\nrest")); st != 200 || !strings.Contains(b, `"name":"Pasted `) || !strings.Contains(b, `.png"`) {
+		t.Error(st, b)
+	}
+	if st, _ := call(t, "POST", base+"/api/photos/pasted", []byte("text")); st != 400 {
+		t.Error(st)
+	}
 }
 
 func TestFile(t *testing.T) {

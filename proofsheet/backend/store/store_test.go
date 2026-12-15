@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func open(t *testing.T) *Store {
@@ -194,5 +195,31 @@ func TestProfiles(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(s.folder, "profiles/new-*")); len(left) != 0 {
 		t.Error(left)
+	}
+}
+
+func TestPasted(t *testing.T) {
+	s, err := Open(t.TempDir())
+	must(t, err)
+	at, png := time.Date(2026, 12, 14, 17, 30, 5, 0, time.Local), append([]byte("\x89PNG\r\n\x1a\n"), "rest"...)
+	a, err := s.SavePasted(png, at)
+	must(t, err)
+	b, err := s.SavePasted(png, at)
+	must(t, err)
+	if a.Name != "Pasted 2026-12-14 17-30-05" || b.Name != "Pasted 2026-12-14 17-30-05 (2)" || filepath.Dir(a.Path) != filepath.Join(s.folder, "pasted") || a.Size != 12 {
+		t.Fatal(a, b)
+	}
+	// It is a photo like the others.
+	if l := Photos([]string{a.Path, b.Path}); len(l) != 2 || l[0] != a {
+		t.Error(l)
+	}
+	if got, _ := os.ReadFile(b.Path); string(got) != string(png) {
+		t.Error(got)
+	}
+	if _, err := s.SavePasted([]byte("GIF89a"), at); err == nil {
+		t.Error("saved something that is not a PNG")
+	}
+	if l, _ := os.ReadDir(filepath.Join(s.folder, "pasted")); len(l) != 2 {
+		t.Error("left over:", l)
 	}
 }

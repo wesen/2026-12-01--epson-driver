@@ -4,6 +4,8 @@ import type { EpsonLevel, Ink, PrintRoute } from './types';
 
 export type WorkspaceName = 'main' | 'demo';
 export interface FileInfo { path: string; name: string; size: number }
+/** What was on the clipboard: photo files, a picture (now a file), or nothing usable. */
+export interface Pasted { kind: 'files' | 'picture' | 'none'; files: FileInfo[] }
 export interface LoadedWorkspace { json: string | null; note: string | null }
 export interface ProfileFile { fileId: string; fileName: string; bytes: Uint8Array }
 export interface InstalledProfile { path: string; fileName: string; description: string; size: number }
@@ -38,6 +40,10 @@ export interface Api {
 
   photosChoose(): Promise<FileInfo[]>;
   photosRegister(paths: string[]): Promise<FileInfo[]>;
+  /** Photo files from the clipboard, or a picture there, saved as a file first. */
+  photosPaste(): Promise<Pasted>;
+  /** Put a picture on the clipboard. */
+  imageCopy(png: Uint8Array): Promise<void>;
   photoRead(path: string): Promise<Uint8Array>;
   photoExists(paths: string[]): Promise<boolean[]>;
   thumbRead(key: string): Promise<Uint8Array | null>;
@@ -73,7 +79,7 @@ export interface Api {
 }
 
 export const API_NAMES: (keyof Api)[] = [
-  'workspaceLoad', 'workspaceSave', 'workspaceCurrent', 'photosChoose', 'photosRegister', 'photoRead', 'photoExists', 'thumbRead', 'thumbWrite',
+  'workspaceLoad', 'workspaceSave', 'workspaceCurrent', 'photosChoose', 'photosRegister', 'photosPaste', 'imageCopy', 'photoRead', 'photoExists', 'thumbRead', 'thumbWrite',
   'profileChoose', 'profilesInstalled', 'profileImportPath', 'profileRead', 'profileStore', 'saveText', 'openText', 'copyText', 'savePath', 'savePdf', 'chooseFolder',
   'queues', 'ink', 'toolsCheck', 'printersFind', 'printerTool', 'printerJobs', 'printerJobCancel', 'pageBegin', 'pageBand', 'pageFinish', 'pageCancel'
 ];
