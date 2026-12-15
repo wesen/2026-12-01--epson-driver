@@ -1,10 +1,11 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, session, type MenuItemConstructorOptions } from 'electron';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Api, FileInfo, FoundPrinter, InstalledProfile, LoadedWorkspace, MenuCommand, ProfileFile, WorkspaceName } from '@shared/ipc';
-import { BadRequest, bytes, list, name, oneOf, str } from './check';
+import type { Api, FileInfo, FoundPrinter, Pasted, InstalledProfile, LoadedWorkspace, MenuCommand, PrinterJob, PrintResult, ProfileFile, WorkspaceName } from '@shared/ipc';
+import { BadRequest, bytes, int, list, name, oneOf, str } from './check';
 import { Backend } from './backend';
+import { isPng, readPhotos } from './clipboard';
 import { isPrinterUri, readInk } from './ink';
 import { epsonTool, findTools } from './print/epson';
 import { PrintJobs } from './print/jobs';
@@ -52,6 +53,17 @@ const api: { [K in keyof Api]: (...a: never[]) => ReturnType<Api[K]> } = {
 
   photosChoose: async () => register(await pick('Import photos', PHOTO_TYPES, 'Photos', true)),
   photosRegister: (paths: string[]) => register(list(paths).map(p => str(p))),
+  photosPaste: async (): Promise<Pasted> => {
+    const c = await readPhotos(await clipboard.read());
+    if (!c) return { kind: 'none', files: [] };
+    if ('files' in c) return { kind: 'files', files: await register(c.files) };
+    const f = await backend.call<FileInfo>('POST', '/api/photos/pasted', c.png); photos.add(f.path);
+    return { kind: 'picture', files: [f] };
+  },
+  imageCopy: async (png: Uint8Array) => {
+    const b = bytes(png, 1 << 30); if (!isPng(b)) throw new BadRequest('Expected a PNG.');
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([b as Uint8Array<ArrayBuffer>], { type: 'image/png' }) })]);
+  },
   photoRead: async (p: string) => { if (!photos.has(str(p))) throw new BadRequest('This file is not one of your photos.'); const b = await backend.bytes('POST', '/api/photos/read', { path: p }); if (!b) throw new Error('The file is gone.'); return b; },
   photoExists: async (paths: string[]) => { const l = list(paths).map(p => str(p)), there = await backend.call<boolean[]>('POST', '/api/photos/exist', { paths: l }); return l.map((p, i) => photos.has(p) && there[i]); },
   thumbRead: (k: string) => backend.bytes('GET', '/api/thumb?key=' + name(k)),
@@ -96,6 +108,8 @@ const api: { [K in keyof Api]: (...a: never[]) => ReturnType<Api[K]> } = {
     const info = await tools(f, py);
     return info.ok ? epsonTool(t, uri, info) : { state: 'failed' as const, message: info.message, details: '' };
   },
+  printerJobs: (uri: string) => { if (!isPrinterUri(str(uri))) throw new BadRequest('Set the printer’s address first.'); return backend.call<PrinterJob[]>('POST', '/api/printer/jobs', { uri }); },
+  printerJobCancel: (uri: string, job: number, name: string) => { if (!isPrinterUri(str(uri))) throw new BadRequest('Set the printer’s address first.'); return backend.call<PrintResult>('POST', '/api/printer/cancel-job', { uri, job: int(job, 0, 2 ** 31 - 1), name: str(name, 1000) }); },
   pageBegin: (s: Parameters<Api['pageBegin']>[0], f: string, py: string) => jobs.begin(s, () => tools(f, py)),
   pageBand: (id: string, b: Uint8Array) => jobs.band(id, b),
   pageFinish: (id: string) => jobs.finish(id, p => { if (win && !win.isDestroyed()) win.webContents.send('ps:progress', id, p); }),

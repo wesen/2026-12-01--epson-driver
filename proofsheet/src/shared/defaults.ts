@@ -3,7 +3,7 @@
  * Profiles belong to Epson and Canon, so none come with Proofsheet. They are found where the
  * printer software puts them.
  */
-import { EPSON_PIXELS } from './catalog';
+import { EPSON_FEEDERS, EPSON_PIXELS } from './catalog';
 import type { InstalledProfile } from './ipc';
 import type { Catalog, Media, Paper, Printer } from './types';
 import { inch } from './units';
@@ -11,16 +11,17 @@ import { inch } from './units';
 // ---- Epson papers in the ET-8550 -------------------------------------------------------------------
 const epsonPaper = (id: string, name: string, surface: string, black: string, known = true): Paper => ({
   id: 'et-' + id, name: 'Epson ' + name, short: name, surface, black, oba: null, platen: '', dry: 0, borderless: false,
-  feeds: ['et-rear'], sizes: Object.keys(EPSON_PIXELS), ...(known ? { driverName: id } : {}), profiles: {}
+  feeds: Object.keys(EPSON_FEEDERS).filter(f => !EPSON_FEEDERS[f].not?.includes(id)), sizes: Object.keys(EPSON_PIXELS), ...(known ? { driverName: id } : {}), profiles: {}
 });
 export const EPSON_PAPERS = [
   epsonPaper('premium-glossy', 'Premium Glossy', 'Glossy', 'PK'), epsonPaper('premium-semigloss', 'Premium Semigloss', 'Semigloss', 'PK'),
   // The direct route's tool has no setting for Luster yet.
   epsonPaper('premium-luster', 'Premium Luster', 'Luster', 'PK', false), epsonPaper('photo-paper-glossy', 'Photo Paper Glossy', 'Glossy', 'PK'),
   epsonPaper('ultra-glossy', 'Ultra Glossy', 'Glossy', 'PK'), epsonPaper('matte', 'Matte', 'Matte', 'MK'),
-  epsonPaper('velvet-fine-art', 'Velvet Fine Art', 'Matte', 'MK'), epsonPaper('photo-quality-ink-jet', 'Photo Quality Ink Jet', 'Matte', 'MK')
+  epsonPaper('velvet-fine-art', 'Velvet Fine Art', 'Matte', 'MK'), epsonPaper('photo-quality-ink-jet', 'Photo Quality Ink Jet', 'Matte', 'MK'),
+  { ...epsonPaper('plain', '', 'Plain', ''), name: 'Plain paper', short: 'Plain paper' }
 ];
-/** The end of Epson's profile names. */
+/** The end of Epson's profile names. Plain paper has no profile that we know of. */
 const EPSON_LABELS: Record<string, string> = {
   'et-premium-glossy': 'Premium Glossy', 'et-premium-semigloss': 'Premium Semigloss', 'et-premium-luster': 'Premium Luster', 'et-photo-paper-glossy': 'Photo Glossy',
   'et-ultra-glossy': 'Ultra Glossy', 'et-matte': 'Matte', 'et-velvet-fine-art': 'Velvet Fine Art', 'et-photo-quality-ink-jet': 'Photo Quality Ink Jet'
@@ -46,6 +47,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const matte = (surface: string) => /matte|canvas/i.test(surface);
 export const canonPaper = (c: (typeof CANON_PAPERS)[number]): Paper => ({
   id: 'ca-' + slug(c.label), name: 'Canon ' + c.label, short: c.label.replace(/^Photo Paper /, ''), surface: c.surface, black: matte(c.surface) ? 'MK' : 'PK', oba: null, platen: '', dry: 0, borderless: false,
+  // Nobody says if they fit into the cassettes. Whoever knows can tick them in the paper editor.
   feeds: ['et-rear', 'auto'], sizes: Object.keys(EPSON_PIXELS), profiles: {},
   // Luster's own setting is missing in the tool, so the closest one it knows is used.
   ...(c.like ? { driverName: c.like === 'premium-luster' ? 'premium-semigloss' : c.like } : {})
@@ -72,7 +74,7 @@ export function planDefaults(cat: Catalog, installed: InstalledProfile[], queues
   const epson = new Map<string, InstalledProfile>();
   for (const p of EPSON_PAPERS) {
     paper(p);
-    const got = installed.find(x => new RegExp(`^EPSON ET-8550\\b.* ${EPSON_LABELS[p.id]}$`, 'i').test(x.description.trim()));
+    const label = EPSON_LABELS[p.id], got = label && installed.find(x => new RegExp(`^EPSON ET-8550\\b.* ${label}$`, 'i').test(x.description.trim()));
     if (got) { epson.set(p.id, got); if (cat.printers.et8550) add({ paper: p.id, printer: 'et8550', path: got.path }); }
   }
   for (const c of CANON_PAPERS) {

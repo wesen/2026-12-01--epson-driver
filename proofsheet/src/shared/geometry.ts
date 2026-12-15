@@ -29,6 +29,9 @@ export function feederMargin(cat: Catalog, source: string): Margins {
   return cat.feeders[source]?.margin ?? { t: inch(0.125), b: inch(0.125), l: inch(0.125), r: inch(0.125) };
 }
 
+/** Does a feeder take a size? */
+export const feederTakes = (cat: Catalog, feeder: string, media: string) => cat.feeders[feeder]?.sizes?.includes(media) ?? true;
+
 /** The margins that really apply: at least what the feeder needs. */
 export function effectiveMargins(cx: Ctx, sh: Sheet): Margins {
   if (sh.borderless && borderlessState(cx, sh).ok) return { t: 0, b: 0, l: 0, r: 0 };
@@ -89,7 +92,7 @@ export function fixSheet(cx: Pick<Ctx, 'catalog' | 'printer' | 'units' | 'photos
   const P = cx.catalog.papers[sh.paper]; if (!P) return;
   const media = cx.catalog.media, M = media[sh.media];
   if (!M || M.w > cx.printer.maxW) sh.media = P.sizes.find(k => media[k] && media[k].w <= cx.printer.maxW) ?? 'letter';
-  const feeds = P.feeds.filter(f => cx.printer.feeders.includes(f)), isRoll = (f: string) => !!cx.catalog.feeders[f]?.roll;
+  const feeds = P.feeds.filter(f => cx.printer.feeders.includes(f) && feederTakes(cx.catalog, f, sh.media)), isRoll = (f: string) => !!cx.catalog.feeders[f]?.roll;
   const usable = feeds.length ? feeds : P.feeds;
   if (media[sh.media]?.roll) sh.source = usable.find(isRoll) ?? cx.printer.feeders.find(isRoll) ?? 'roll';
   else if (isRoll(sh.source) || !usable.includes(sh.source)) sh.source = usable.find(f => !isRoll(f)) ?? cx.printer.feeders.find(f => !isRoll(f)) ?? sh.source;

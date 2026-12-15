@@ -8,6 +8,8 @@ import { useAct, useApp } from '../store';
 import { selectArrange } from '../store/selectors';
 import { arrangeActions as arr } from '../store/slices/data';
 import { importDropped } from '../store/thunks/app';
+import { openMenu, shortcut } from '../components/Menu';
+import { copyPicture, partArranged, pastePhotos } from '../store/thunks/clipboard';
 import { arrangePaper, sendArranged } from '../store/thunks/sheets';
 
 const SCREEN = { paper: null, intent: 'rel', bpc: true, proof: false, gamut: false, bw: null } as const;
@@ -79,7 +81,11 @@ export function ArrangeCenter() {
       {!r.sheets.length ? <div className="empty">{r.un.length ? 'None of the selected prints fit this paper. Pick a bigger sheet, smaller sizes, or turn on shrinking.' : 'Select photos on the left to arrange them.'}</div> : box.w > 20 && z > 0 ? <div className="bins">{r.sheets.map((s, i) => <div key={i} className="bin">
         <div className="pg" style={{ width: s.W * z, height: s.H * z, background: '#fbfbf8' }}>{s.items.map((it, k) => {
           const f = fitBox(photos.byId[it.id].px, it, A.fill, true), show = (it.s < 0.995 || it.lock) && it.w * z > 50;
-          return <div key={k}><div data-photo={it.id} style={{ position: 'absolute', left: f.x * z, top: f.y * z, width: f.w * z, height: f.h * z }}><Tile photo={photos.byId[it.id]} req={{ photo: it.id, w: Math.max(1, Math.round(f.w * z * 1.5)), h: Math.max(1, Math.round(f.h * z * 1.5)), crop: f.crop, rot: f.rot, adj: adj[it.id] ?? [], view: SCREEN }} /></div>
+          const missing = photos.byId[it.id].missing, menu = (e: React.MouseEvent) => openMenu(e, [
+            { id: 'mCopyPic', label: 'Copy picture', disabled: missing, run: () => act((d, get) => void d(copyPicture(it.id, partArranged(f.crop, f.rot, get(), it.id)))) },
+            { id: 'mCopy', label: 'Copy whole photo', disabled: missing, run: () => void act(copyPicture(it.id)) }, null,
+            { id: 'mPaste', label: 'Paste photos', keys: shortcut('V'), run: () => void act(pastePhotos()) }]);
+          return <div key={k}><div data-photo={it.id} onContextMenu={menu} style={{ position: 'absolute', left: f.x * z, top: f.y * z, width: f.w * z, height: f.h * z }}><Tile photo={photos.byId[it.id]} req={{ photo: it.id, w: Math.max(1, Math.round(f.w * z * 1.5)), h: Math.max(1, Math.round(f.h * z * 1.5)), crop: f.crop, rot: f.rot, adj: adj[it.id] ?? [], view: SCREEN }} /></div>
             {show ? <span className="badge" style={{ left: it.x * z + 4, top: it.y * z + 4 }}>{it.lock ? <LockIcon on /> : null}{it.s < 0.995 ? Math.round(it.s * 100) + '%' : ''}</span> : null}</div>;
         })}</div>
         <div className="cp"><b>Sheet {i + 1}</b><span>{s.items.length} print{s.items.length === 1 ? '' : 's'} · {Math.round((s.items.reduce((a, it) => a + it.w * it.h, 0) / (s.W * s.H)) * 100)}%{M?.roll ? ` · ${len(s.H, units)} long` : ''}</span></div>

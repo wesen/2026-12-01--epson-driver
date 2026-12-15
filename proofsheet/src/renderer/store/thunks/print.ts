@@ -1,6 +1,6 @@
 /** Printing, saving to files, and recording. */
 import { nanoid } from '@reduxjs/toolkit';
-import { EPSON_PIXELS, newSheet, OPS } from '@shared/catalog';
+import { EPSON_FEEDERS, EPSON_PIXELS, levelOf, newSheet, OPS } from '@shared/catalog';
 import { checkSheet, hasErrors } from '@shared/checks';
 import { adjustmentsFor, type Ctx } from '@shared/geometry';
 import type { PageSpec, PrintProgress, PrintResult } from '@shared/ipc';
@@ -40,7 +40,20 @@ export function rasterFor(cx: Ctx, sh: Sheet, page: { W: number; H: number }, ta
 const reports = new Map<string, (p: PrintProgress) => void>();
 export const reported = (id: string, p: PrintProgress) => reports.get(id)?.(p);
 
-async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, title: string, progress: (part: number, sending?: boolean) => void, report: (p: PrintProgress) => void): Promise<PrintResult> {
+/** Pages that are under way, by the id of their card. page: the page was handed over, and this is its id. */
+interface Running { stop: boolean; page: string | null }
+const running = new Map<string, Running>();
+/** Stop a page. The answer comes as the result of the print. */
+export const cancelJob = (id: string): Thunk<Promise<void>> => async d => {
+  const r = running.get(id); if (!r || r.stop) return;
+  r.stop = true; d(jobsActions.canceling({ id, on: true }));
+  if (!r.page) return;      // renderPage looks at `stop`
+  const again = () => { r.stop = false; d(jobsActions.canceling({ id, on: false })); };
+  try { if (!(await window.proofsheet.pageCancel(r.page))) again(); } catch (e) { again(); d(problem(e)); }
+};
+const CANCELED = new Error('Canceled');
+
+async function renderPage(s: RootState, run: Running, sh: Sheet, page: Page, target: Target, title: string, progress: (part: number, sending?: boolean) => void, report: (p: PrintProgress) => void): Promise<PrintResult> {
   const cx = selectCtx(s), r = rasterFor(cx, sh, page, target), route = cx.printer.route, profile = selectProfile(s, sh), api = window.proofsheet;
   if (r.width > MAX_PAGE || r.height > MAX_PAGE) throw new Error('This page is too long for that resolution. Choose 360 ppi or a shorter page.');
   const color: PageColor = sh.color.mode === 'app' && profile ? { mode: 'paper', paper: profile.fileId, intent: sh.color.intent, bpc: sh.color.bpc } : { mode: 'srgb' };
@@ -50,7 +63,7 @@ async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, t
     // Paper numbers go out untagged, so that nothing converts them again.
     spec = { kind: 'cups', queue: route.queue, options: [route.options, color.mode === 'paper' ? route.noColorOptions : ''].join(' ').trim(), copies: target.copies, media: { w: page.W, h: page.H } };
     embed = color.mode === 'paper' ? null : 'sRGB';
-  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun, python: !!route.python };
+  } else if (target.kind === 'print' && route.kind === 'epson') spec = { kind: 'epson', uri: route.uri, paper: s.catalog.papers[sh.paper].driverName ?? '', size: sh.media, feeder: EPSON_FEEDERS[sh.source]?.job ?? '', level: levelOf(s.catalog.papers[sh.paper], cx.printer, sh.out), copies: target.copies, bw: sh.color.mode === 'bw' ? sh.color.bw : null, dryRun: target.dryRun, python: !!route.python };
   else throw new Error('This printer has no connection. Save a file, or record the print only.');
 
   // Load only as much of each photo as the page needs.
@@ -69,16 +82,19 @@ async function renderPage(s: RootState, sh: Sheet, page: Page, target: Target, t
     await Promise.all(Array.from({ length: together }, async (_, h) => { for (let p; (p = todo.shift());) await helpers.hold(p.key, await helpers.call(h, 'full', { source: await sourceOf(p.photo), max: p.max })); }));
     // The helpers work ahead. The parts go out in order.
     const ahead = new Map<number, Promise<Uint8Array>>(); let asked = 0;
+    const go = () => { if (run.stop) throw CANCELED; };
     for (let n = 0; n < bands; n++) {
+      go();
       for (; asked < bands && asked < n + helpers.count + 2; asked++) ahead.set(asked, helpers.call(asked, 'band', { page, scale: r.scale, width: r.width, height: r.height, ox: r.ox, oy: r.oy, y0: asked * BAND, rows: Math.min(BAND, r.height - asked * BAND), color, sharpen: sh.out.sharpen }));
       const b = await ahead.get(n)!; ahead.delete(n);
       await api.pageBand(id, b); progress(Math.min(1, ((n + 1) * BAND) / r.height));
     }
     helpers.end();      // printing takes minutes; the memory is not needed for that
-    finishing = true; progress(1, true); reports.set(id, report);
+    go(); finishing = true; run.page = id; progress(1, true); reports.set(id, report);
     return await api.pageFinish(id);
   } catch (e) {
     if (id && !finishing) await api.pageCancel(id).catch(() => undefined);
+    if (e === CANCELED) return { state: 'canceled', message: `Canceled. Nothing was ${target.kind === 'file' ? 'saved' : 'printed'}.`, details: '', pages: 0 };
     throw e;
   } finally { if (id) reports.delete(id); helpers.end(); }
 }
@@ -95,40 +111,51 @@ function makeRecord(s: RootState, sh: Sheet, page: Page, o: Partial<HistoryRecor
 }
 const routeName = (s: RootState, t: Target): JobInfo['route'] => (t.kind === 'record' ? 'record' : t.kind === 'file' ? 'file' : s.catalog.printers[s.catalog.printer].route.kind === 'epson' ? 'epson' : 'cups');
 
-/** How long the last sheet of this size, paper and quality took on this printer. */
-export function lastTime(s: RootState, sh: Sheet): number | null {
-  const bw = (x: Sheet) => x.color.mode === 'bw';
-  return s.history.records.find(r => r.job.seconds && r.job.state === 'done' && r.job.copies === 1 && r.printer === s.catalog.printer && r.sheet.media === sh.media && r.sheet.paper === sh.paper && r.sheet.out.quality === sh.out.quality && bw(r.sheet) === bw(sh))?.job.seconds ?? null;
+/** How long the last job with this size, paper, quality and number of copies took on this printer. */
+export function lastTime(s: RootState, sh: Sheet, copies: number): number | null {
+  const bw = (x: Sheet) => x.color.mode === 'bw', P = s.catalog.papers[sh.paper], level = (x: Sheet) => levelOf(P, s.catalog.printers[s.catalog.printer], x.out);
+  return s.history.records.find(r => r.job.seconds && r.job.state === 'done' && r.job.copies === copies && r.printer === s.catalog.printer && r.sheet.media === sh.media && r.sheet.paper === sh.paper && r.sheet.out.quality === sh.out.quality && level(r.sheet) === level(sh) && bw(r.sheet) === bw(sh))?.job.seconds ?? null;
 }
 
 /**
  * Do it, and write it down. A failed job leaves no record. A saved file is not a print, so it isn't recorded either.
  * s: everything as it was at the start. The user may change it while the job runs, but the record says what was printed.
  */
-async function output(d: Parameters<Thunk>[0], get: () => RootState, s: RootState, sh: Sheet, page: Page, target: Target, title: string, kind: 'print' | 'strip', more: () => Partial<HistoryRecord>): Promise<HistoryRecord | null> {
+async function output(d: Parameters<Thunk>[0], get: () => RootState, s: RootState, sh: Sheet, page: Page, target: Target, title: string, kind: 'print' | 'strip', more: (job: JobInfo) => Partial<HistoryRecord>): Promise<HistoryRecord | null> {
+  // What is written down is what was printed, also when the paper does not have the chosen level.
+  if (routeName(s, target) === 'epson') sh = { ...sh, out: { ...sh.out, level: levelOf(s.catalog.papers[sh.paper], s.catalog.printers[s.catalog.printer], sh.out) } };
   let job: JobInfo = { route: routeName(s, target), state: 'done', message: 'Recorded only. Proofsheet did not print it.', copies: target.kind === 'print' ? target.copies : 1 };
   if (target.kind !== 'record') {
-    const id = nanoid(), from = Date.now(), route = s.catalog.printers[s.catalog.printer].route.kind;
-    d(jobsActions.started({ id, title, from, to: target.kind === 'file' ? 'file' : target.dryRun ? 'test' : route === 'cups' ? 'queue' : 'printer', last: target.kind === 'print' && !target.dryRun ? lastTime(s, sh) : null }));
+    const id = nanoid(), from = Date.now(), printer = s.catalog.printers[s.catalog.printer], route = printer.route.kind, run: Running = { stop: false, page: null };
+    running.set(id, run);
+    d(jobsActions.started({ id, title, from, to: target.kind === 'file' ? 'file' : target.dryRun ? 'test' : route === 'cups' ? 'queue' : 'printer', copies: job.copies, direct: target.kind === 'print' && !target.dryRun && printer.route.kind === 'epson' && !printer.route.python ? printer.id : null, last: target.kind === 'print' && !target.dryRun ? lastTime(s, sh, target.copies) : null }));
     let last = 0;
     try {
-      const r = await renderPage(s, sh, page, target, title, (part, sending) => { if (sending || part - last > 0.02) { last = part; d(jobsActions.progressed({ id, part, phase: sending ? 'sending' : undefined })); } }, p => d(jobsActions.reported({ id, progress: p, at: Date.now() })));
+      const r = await renderPage(s, run, sh, page, target, title, (part, sending) => { if (sending || part - last > 0.02) { last = part; d(jobsActions.progressed({ id, part, phase: sending ? 'sending' : undefined })); } }, p => d(jobsActions.reported({ id, progress: p, at: Date.now() })));
       const until = Date.now();
       d(jobsActions.ended({ id, phase: r.state, message: r.message, details: r.details, until }));
+      const pages = r.pages ?? 0;
+      if (r.state === 'canceled' && !pages) return null;      // the card says it
       if (r.state === 'failed' || target.kind === 'file' || (target.kind === 'print' && target.dryRun)) { d(toast(r.message, true)); return null; }
-      job = { ...job, state: r.state, message: r.message, seconds: Math.round((until - from) / 1000) };
+      job = { ...job, state: r.state, message: r.message, seconds: Math.round((until - from) / 1000), ...(r.state === 'canceled' ? { copies: Math.min(pages, job.copies) } : {}) };
     } catch (e) {
       d(jobsActions.ended({ id, phase: 'failed', message: (e as Error).message, details: '', until: Date.now() })); d(problem(e)); return null;
-    }
+    } finally { running.delete(id); }
   }
   // The number is taken last, right before the record is kept. Another job may have ended meanwhile.
-  const thumb = await pageThumb(page), record = makeRecord(s, sh, page, { id: nextRecordId(get().history, kind), kind, thumb, job, ...more() });
+  const thumb = await pageThumb(page), record = makeRecord(s, sh, page, { id: nextRecordId(get().history, kind), kind, thumb, job, ...more(job) });
   if (job.state === 'unclear') record.notes = `Not sure it printed: ${job.message}`;
+  if (job.state === 'canceled') record.notes = job.message;
   d(printRecorded({ record, sheetsUsed: job.copies }));
   d(uiActions.recordSelected(record.id));
   return record;
 }
 
+/** The edition numbers of the first pages, when the others were not printed. ids: the photo of each picture on a page. */
+export function numbersOf(numbers: EditionNumber[], ids: string[], pages: number): EditionNumber[] {
+  const left = printsOf(ids, pages);
+  return numbers.filter(e => { const n = left.get(e.img) ?? 0; left.set(e.img, n - 1); return n > 0; });
+}
 /** Edition numbers of prints that are still under way. */
 let taken: EditionNumber[] = [];
 
@@ -143,10 +170,10 @@ export const printSheets = (ids: string[], target: Target, edition: { of: number
     let numbers: EditionNumber[] | null = null, r: HistoryRecord | null;
     if (edition) try { numbers = editionNumbers(s, printsOf(page.items.map(i => i.photo), target.kind === 'print' ? target.copies : 1), edition.of, taken); } catch (e) { d(problem(e)); break; }
     const mine = numbers ?? []; taken = [...taken, ...mine];
-    try { r = await output(d, get, s, sh, page, target, `Proofsheet ${name}`, 'print', () => ({ edition: numbers })); } finally { taken = taken.filter(e => !mine.includes(e)); }
-    if (r) { done.push(r); if (r.job.state === 'unclear') break; } else if (target.kind === 'print') break;
+    try { r = await output(d, get, s, sh, page, target, `Proofsheet ${name}`, 'print', job => ({ edition: numbers && numbersOf(numbers, page.items.map(i => i.photo), job.copies) })); } finally { taken = taken.filter(e => !mine.includes(e)); }
+    if (r) { done.push(r); if (r.job.state !== 'done') break; } else if (target.kind === 'print') break;
   }
-  if (done.length === 1) { const r = done[0]; d(toast(r.job.state === 'unclear' ? `${r.id}: ${r.job.message}` : `${r.id} recorded${r.edition ? ' · edition ' + r.edition.map(e => e.n + '/' + e.of).join(', ') : ''}`, r.job.state === 'unclear')); }
+  if (done.length === 1) { const r = done[0]; d(toast(r.job.state !== 'done' ? `${r.id}: ${r.job.message}` : `${r.id} recorded${r.edition ? ' · edition ' + r.edition.map(e => e.n + '/' + e.of).join(', ') : ''}`, r.job.state !== 'done')); }
   else if (done.length) d(toast(`${done.length} sheets recorded`));
 };
 
@@ -170,7 +197,7 @@ export const printStrip = (target: Target): Thunk<Promise<void>> => async (d, ge
     status: 'test', imgs: [{ id: T.img!, name, adj: own }],
     strip: { op: OPS[T.a.op as Op].name + (T.b.op !== 'none' ? ' × ' + OPS[T.b.op].name : ''), step: T.a.step, count: patches(T).list.length, region: T.region === 'detail' ? 'detail' : 'whole photo', pick: null, setup: structuredClone(T) }
   }));
-  if (r) d(toast(r.job.state === 'unclear' ? `${r.id}: ${r.job.message}` : `${r.id} recorded. Pick a patch once it dries.`, r.job.state === 'unclear'));
+  if (r) d(toast(r.job.state !== 'done' ? `${r.id}: ${r.job.message}` : `${r.id} recorded. Pick a patch once it dries.`, r.job.state !== 'done'));
 };
 export const applyPick = (): Thunk => (d, get) => {
   const s = get(), T = s.strip, pk = patches(T).list[s.ui.pick]; if (!pk || !T.img || !pk.adj.length) return;

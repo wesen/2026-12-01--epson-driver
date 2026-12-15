@@ -1,6 +1,6 @@
 /** Arrange: pack prints onto few sheets. */
 import { PSIZES, PSIZE_IDS } from './catalog';
-import { feederMargin, type Ctx } from './geometry';
+import { feederMargin, feederTakes, type Ctx } from './geometry';
 import type { ArrangeSettings, Box, Margins, PackedItem, PrintSizeId } from './types';
 import { inch, type Um } from './units';
 
@@ -66,7 +66,7 @@ export interface ArrangeResult {
 export function arrange(cx: Ctx, A: ArrangeSettings): ArrangeResult {
   const { catalog } = cx, M = catalog.media[A.media] ?? catalog.media.letter, roll = !!M.roll, P = catalog.papers[A.paper];
   const isRoll = (f: string) => !!catalog.feeders[f]?.roll;
-  const src = (roll ? cx.printer.feeders.find(isRoll) ?? 'roll' : P?.feeds.find(f => !isRoll(f) && cx.printer.feeders.includes(f)) ?? P?.feeds.find(f => !isRoll(f))) ?? cx.printer.feeders[0];
+  const src = (roll ? cx.printer.feeders.find(isRoll) ?? 'roll' : P?.feeds.find(f => !isRoll(f) && cx.printer.feeders.includes(f) && feederTakes(catalog, f, A.media)) ?? P?.feeds.find(f => !isRoll(f))) ?? cx.printer.feeders[0];
   const sm = feederMargin(catalog, src);
   const m = { t: Math.max(A.margin, sm.t), b: Math.max(A.margin, sm.b), l: Math.max(A.margin, sm.l), r: Math.max(A.margin, sm.r) };
   const W = M.w, H = roll ? inch(60) : M.h!, bw = W - m.l - m.r, bh = H - m.t - m.b;

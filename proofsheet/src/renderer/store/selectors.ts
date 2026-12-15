@@ -15,7 +15,9 @@ export const selectSheetById = (s: S, id: string) => s.sheets.list.find(x => x.i
 export const selectPaper = (s: S) => s.catalog.papers[selectSheet(s).paper];
 /** Layout of any sheet. Kept as long as neither the sheet nor the catalog changes. */
 export const selectLayout = createSelector([selectCtx, (_s: S, sh: Sheet) => sh], layoutOf);
-export const selectChecks = createSelector([selectCtx, (_s: S, sh: Sheet) => sh, (s: S) => s.lots], checkSheet);
+/** The paper that is set on the chosen printer, as it said last. undefined: not asked. */
+export const selectLoaded = (s: S) => { const r = s.devices.ink[s.catalog.printer]; return r?.ok ? r.loaded : undefined; };
+export const selectChecks = createSelector([selectCtx, (_s: S, sh: Sheet) => sh, (s: S) => s.lots, selectLoaded], checkSheet);
 export const selectArrange = createSelector([selectCtx, (s: S) => s.arrange], arrange);
 export const selectStripSheet = createSelector([selectCtx, (s: S) => s.sheets.list, (s: S) => s.strip.img, selectSheet], sheetFor);
 export const selectStrip = createSelector([selectCtx, (s: S) => s.strip, (s: S) => s.sheets.list, selectStripSheet, (s: S) => s.ui.revealed], stripLayout);

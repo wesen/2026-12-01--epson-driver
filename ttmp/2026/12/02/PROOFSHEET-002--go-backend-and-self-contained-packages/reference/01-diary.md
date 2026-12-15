@@ -2246,3 +2246,248 @@ The answers name a commit, so the push had to come first.
 
 - Build: run 47226664329.
 - Answers: 4792987494, 4792987717, 4792988016.
+
+## Step 31: The app runs on a Linux computer, and finds the real ET-8550
+
+The app was built from `main` (6574f0a) and started on a Linux computer with a real screen, for the first time.
+It finds the ET-8550 on the network in 3 seconds and reads its ink levels. Nothing was printed, and no code changed.
+
+Two things stood in the way of the start: the Electron program was not there after `npm ci`, and Chromium's sandbox
+helper is not set up on this computer. The app now runs without the Chromium sandbox, until the user sets the helper up.
+
+### Prompt Context
+
+**User prompt (verbatim):** "build and start and see if you can find our ET8550"
+
+**Assistant interpretation:** Build the app here, start it, and check that it finds the printer on the network. Do not print.
+
+**Inferred user intent:** Know if the app can be used from this Linux computer with the real printer.
+
+**Commit (code):** N/A — no code changed. Built from 6574f0a.
+
+### What I did
+
+- `npm ci`, `npm run build`, then `npx --no-install install-electron` in `proofsheet/`.
+- Asked the Go program alone: `GET /api/printer/discover`, then `POST /api/printer/state`.
+- Clicked through the built app with Playwright and an empty, temporary data folder: "Find the printer…", "Read ink levels".
+- Started the app for the user with the normal data folder: `npm start -- --noSandbox`.
+
+### Why
+
+The Go program was asked first, so that a network problem and a problem of the window can be told apart.
+The temporary data folder keeps test clicks out of the user's data.
+
+### What worked
+
+| Check | Result |
+|---|---|
+| Build, Go and app | passed |
+| `avahi-browse` (the system's own search) | one ET-8550 |
+| Go program: discover | the same ET-8550, as `ipps`, in 3.0 s |
+| Go program: state | idle, no warnings |
+| App: "Find the printer…" | "Found EPSON ET-8550 Series" after 3069 ms. The address is saved |
+| App: "Read ink levels" | MB 83, PB 60, C 67, Y 62, M 63, GY 35 |
+| Errors in the console of the window | none |
+
+### What didn't work
+
+- After `npm ci`, `node_modules/electron/dist` did not exist. `install-electron` made it.
+- `npm start` stopped with exit code 1:
+
+```
+FATAL:sandbox/linux/suid/client/setuid_sandbox_host.cc:172] The SUID sandbox helper binary was found, but is not
+configured correctly. Rather than run without sandboxing I'm aborting now. You need to make sure that
+…/proofsheet/node_modules/electron/dist/chrome-sandbox is owned by root and has mode 4755.
+```
+
+- The first test script waited 30 s for a disabled button: `getByRole('button', { name: 'Edit…' }).first()` is the one
+  for presets, behind the dialog. This was a mistake in the script, not in the app.
+
+### What I learned
+
+- The sandbox problem in the README (Ubuntu 24.04 and others) also comes up when running from the repository.
+  Here `kernel.apparmor_restrict_unprivileged_userns` is 1.
+- Finding always takes the full 3 seconds, because the Go program waits for more printers to answer.
+
+### What was tricky to build
+
+- Nothing was built. The tests in `tests/e2e` could not be used as they are: they use a fake network on purpose.
+
+### What warrants a second pair of eyes
+
+- `--noSandbox` turns off a protection of Chromium. It was used for this start only. It is in no file.
+
+### What should be done in the future
+
+- The user may set up the helper once (needs `sudo`). Then `npm start` works without the flag. Installing Electron again undoes it.
+- Say in the README, under "Work on it", what Linux needs: `install-electron`, and the sandbox helper.
+- The Linux package from GitHub was not tried here. Only the app built from the repository was.
+
+### Code review instructions
+
+- Nothing to review. To see it again: `npm start -- --noSandbox` in `proofsheet/`, then "Find the printer…".
+
+### Technical details
+
+- Linux 6.8, X11, Node 24.18.0, Go 1.25.5, Electron 45.3.4.
+- The address and the network name of the printer are left out, because the repository is public.
+
+## Step 32: Why the app shows only the rear feeder
+
+The user noticed that the app does not find the printer's feeders. This is right: the app never asks for them.
+The ET-8550 has one fixed feeder in the app, and every print job says "rear feeder". The printer itself reports all
+its feeders, and even the paper in them. This step only looked. No code changed, and nothing was printed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "it doesn't seem to find the feeders for the printer?"
+
+**Assistant interpretation:** Find out why the cassettes are missing in the app, and if the printer tells about them.
+
+**Inferred user intent:** Choose the feeder in the app, or at least see what is loaded.
+
+**Commit (code):** N/A — no code changed. Looked at 6574f0a.
+
+### What I did
+
+- Read where feeders come from in the app and in the Go program.
+- Asked the printer for all its attributes with `ipptool` (Get-Printer-Attributes, only reads).
+- Looked in the notes of EPSON-001 for the codes of the cassettes.
+
+### Why
+
+Three things can be missing: the question to the printer, the choice in the app, or the code in the print job.
+
+### What worked
+
+What the printer reports:
+
+| `media-source` | Paper set on the printer |
+|---|---|
+| `rear` | Letter, Luster |
+| `main` | Letter, plain |
+| `photo` | 4×6, photo paper |
+| `manual` | Nothing reported |
+| `disc` | 12 cm disc |
+| `auto` | — |
+
+What the app does:
+
+| Place | Feeder |
+|---|---|
+| `src/shared/catalog.ts`, `realCatalog` | The ET-8550 has `['et-rear']`, written in the code |
+| `backend/printing/printing.go`, `Status` | Asks for state and inks, not for paper or feeders |
+| `backend/escpr/job.go`, `head` | `PP 00 01 00`, rear feeder, in every job |
+| `src/main/print/jobs.ts`, `begin` | Does not pass the chosen feeder on |
+
+### What didn't work
+
+- The codes of the two cassettes are not written down anywhere in the repository. Only rear (`01 00`) and
+  automatic (`01 fe`) are. `artifacts/`, where the captures were, does not exist on this computer.
+
+### What I learned
+
+- The design of PROOFSHEET-001 limits the direct route to the rear feeder on purpose.
+- The printer dialog still lets the user tick "Printer's choice" for the ET-8550. For papers that allow it, the sheet then
+  says so, but the job still says rear feeder. Found by reading, not tried.
+
+### What was tricky to build
+
+- Nothing was built.
+
+### What warrants a second pair of eyes
+
+- The paper in the table is what is set on the printer's screen. It may differ from what is really in the feeder.
+
+### What should be done in the future
+
+- If the user wants it, in a new ticket: read the feeders and their paper, get the cassette codes from Epson's filter,
+  pass the feeder on to the job, and test each feeder with one sheet when the user says so.
+- Until then, do not offer "Printer's choice" for the direct route.
+
+### Code review instructions
+
+- Read the four places in the second table.
+
+### Technical details
+
+- Attributes: `media-source-supported`, `media-ready`, `media-col-ready`, `printer-input-tray`.
+- `PP` is followed by three bytes: 0, then the code of the feeder.
+
+## Step 33: The codes of all feeders, from Epson's Linux driver
+
+The user asked whether the drivers and the reverse engineering are at hand here. Epson's Linux driver is: it is linked
+to this repository and was fetched. It was run offline for each feeder, which gave the codes that Step 32 did not have.
+
+The Mac driver, Epson Print Layout, and the raw captures are not on this computer. They are not needed for the feeders.
+Nothing was printed, and no code of the app changed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "do you have access to the drivers and how they were reverse engineered? or does our colleague still have that?"
+
+**Assistant interpretation:** Say what is here, what is only on the other computer, and if the cassette codes can be found here.
+
+**Inferred user intent:** Know if the cassettes can be added from this computer, or if someone else must help.
+
+**Commit (code):** N/A — no code changed. The app is still that of 6574f0a.
+
+### What I did
+
+- `git submodule update --init`: Epson's Linux driver 1.2.24 (e2fb369), `escpr2-tools` (b93bf6a), Gutenprint (ef2690a).
+- `docker build --platform linux/amd64 -t epson-escpr2-capture:local containers/escpr2-capture`
+- Ran Epson's filter without a network, once for each feeder, with everything else the same. Looked at the `PP` command.
+- Three inputs: white Letter on plain paper, white 4×6 on glossy paper, and 4×6 with a picture.
+
+### Why
+
+The source names the feeders, but the number for each is made in a closed library. Running the driver shows the real bytes.
+
+### What worked
+
+| Feeder | Name in Epson's driver | `PP` bytes | In the driver's list for the ET-8550 |
+|---|---|---|---|
+| Rear feeder | `RearPaperFeed` | `00 01 00` | yes |
+| Cassette 1 | `Cassette1` | `00 01 01` | yes |
+| Cassette 2 | `Cassette2` | `00 01 02` | yes |
+| Automatic | `Auto` | `00 01 ff` | yes |
+| Rear, by hand | `Rear` | `00 02 00` | no |
+| Disc tray | `DiskTray` | `00 02 01` | no |
+
+- The codes are the same for all three inputs.
+- With the picture, each job has 9,999,445 bytes. Compared with the rear feeder, only the bytes at 92 and 93 differ.
+- The bytes for the rear feeder are those that the Go program sends now.
+
+### What didn't work
+
+- With the white pages, the jobs had only 253 bytes: a white page has no picture data. So the test was repeated with a picture.
+
+### What I learned
+
+- Step 32 said the missing codes were a gap. The linked driver fills it, also on a new computer.
+- Automatic is `01 ff` here, but `01 fe` in the nozzle check of Epson's Mac program. Why is not known.
+
+### What was tricky to build
+
+- Script 22 of EPSON-001 writes into the repository, as root on Linux. A small script in a temporary folder was used instead,
+  with the driver's folder read-only.
+
+### What warrants a second pair of eyes
+
+- The codes are what Epson's driver sends. That the printer then takes paper from that cassette has not been tried.
+- That cassette 1 is `photo` and cassette 2 is `main` in the printer's own list fits the loaded paper, but is not proven.
+
+### What should be done in the future
+
+- If the user wants the feeders in the app: a new ticket, with these codes in the Go tests.
+- One test sheet for each cassette, when the user says so.
+
+### Code review instructions
+
+- `upstream/epson-inkjet-printer-escpr2/src/filter.c`, at "InputSlot", and the ET-8550 file in `ppd/`.
+
+### Technical details
+
+- Filter call, as in script 22: `epson-escpr2 "EPSON ET-8550 Series" W H 360 COLOR SIZE MEDIA None SLOT 0 0 0 Off 1 16 0`
+- Sizes: `Letter` 2976×3876 with `PLAIN_NORMAL`, `T4X6FULL` 1440×2160 with `PMPHOTO_HIGH`.
+- `artifacts/` with the captures is ignored by git, so it exists only where the work of EPSON-001 was done.

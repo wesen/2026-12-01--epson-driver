@@ -1,6 +1,6 @@
 /** The window's side of the color worker: calls, loaded photos, thumbnails, and a cache of drawn tiles. */
 import type { Photo } from '@shared/types';
-import type { Call, Calls, Source, TileRequest } from './protocol';
+import type { Call, Calls, PictureRequest, Source, TileRequest } from './protocol';
 
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const waiting = new Map<number, { ok: (v: never) => void; no: (e: Error) => void }>();
@@ -12,6 +12,13 @@ worker.onmessage = (e: MessageEvent<{ id: number; out?: never; error?: string }>
 };
 export function call<K extends Call>(name: K, arg: Calls[K]['in'], move: Transferable[] = []): Promise<Calls[K]['out']> {
   return new Promise((ok, no) => { const id = next++; waiting.set(id, { ok: ok as (v: never) => void, no }); worker.postMessage({ id, call: name, arg }, move); });
+}
+
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
+/** A photo as PNG in sRGB: whole, or as a page shows it. */
+export async function pictureOf(p: Photo, part?: Omit<PictureRequest, 'source'>): Promise<Uint8Array> {
+  const source = await sourceOf(p), b = await call('picture', { source, ...(part ?? { crop: WHOLE, rot: false, adj: [], bw: null }) }, source.kind === 'bytes' ? [source.bytes.buffer] : []);
+  return new Uint8Array(await b.arrayBuffer());
 }
 
 export async function sourceOf(p: Photo): Promise<Source> {

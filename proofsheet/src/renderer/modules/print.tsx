@@ -1,7 +1,8 @@
 import { useState, type DragEvent } from 'react';
-import { BW_RANGES, CAPTION_PT, GROUPS_TEXT, opLabel } from '@shared/catalog';
+import { BW_RANGES, CAPTION_PT, GROUPS_TEXT, LEVEL_NAMES, levelOf, levelsOf, opLabel } from '@shared/catalog';
 import { hasErrors } from '@shared/checks';
-import { adjustmentsFor, borderlessState, ppiOf, sheetSize } from '@shared/geometry';
+import { loadedIn, loadedText } from '@shared/loaded';
+import { adjustmentsFor, borderlessState, feederTakes, ppiOf, sheetSize } from '@shared/geometry';
 import { captions, cropMarks } from '@shared/page';
 import type { ColorMode, Intent, PageText, Sheet } from '@shared/types';
 import { IN, len, size } from '@shared/units';
@@ -16,6 +17,8 @@ import { uiActions as ui$ } from '../store/slices/ui';
 import { chooseAndImport, importDropped, findEt8550, importPreset, readInk, switchWorkspace, toast } from '../store/thunks/app';
 import { applyPreset, editInArrange, sheetPaper, toStrip } from '../store/thunks/sheets';
 import { saveNow } from '../boot';
+import { openMenu, shortcut, type MenuItem } from '../components/Menu';
+import { copyPicture, partOnPage, pastePhotos } from '../store/thunks/clipboard';
 
 // ---- left -----------------------------------------------------------------------------------------------
 export function PrintLeft() {
@@ -51,13 +54,14 @@ export function PrintLeft() {
 // ---- right ------------------------------------------------------------------------------------------------
 export function Inks({ printer, find = false }: { printer: string; find?: boolean }) {
   const p = useApp(s => s.catalog.printers[printer]), read = useApp(s => s.devices.ink[printer]), act = useAct();
-  const inks = p.demoInk ?? (read?.ok ? read.inks : null);
+  const inks = p.demoInk ?? (read?.ok ? read.inks : null), cat = useApp(s => s.catalog), units = useApp(s => s.settings.units), direct = p.route.kind === 'epson';
   return <>
     <Row label="Inks">{inks
       ? <div className="inks" role="img" aria-label={'Ink levels: ' + inks.map(i => `${i.name} ${i.level ?? 'unknown'}`).join(', ')}>{inks.map(i => <span key={i.name} title={`${i.name} ${i.level === null ? 'unknown' : i.level + '%'}`}><i style={{ height: `${i.level ?? 0}%`, background: i.color }} /></span>)}</div>
       : <span className="mut">{read?.ok === null ? 'Asking the printer…' : read && !read.ok ? read.message : 'Not read yet'}</span>}</Row>
     {find && p.route.kind === 'epson' && !p.route.uri ? <div><Btn id="findPrinter" onClick={() => void act(findEt8550(printer))}>Find the printer…</Btn></div> : null}
-    {p.demoInk ? null : <div><Btn disabled={p.route.kind === 'none' || read?.ok === null} onClick={() => void act(readInk(printer))}>Read ink levels</Btn>{read?.ok && read.state ? <span className="mut"> {read.state}</span> : null}</div>}
+    {p.demoInk ? null : <div><Btn disabled={p.route.kind === 'none' || read?.ok === null} onClick={() => void act(readInk(printer))}>{direct ? 'Read ink and paper' : 'Read ink levels'}</Btn>{read?.ok && read.state ? <span className="mut"> {read.state}</span> : null}</div>}
+    {direct && read?.ok && read.loaded.length ? <div data-loaded style={{ display: 'grid', gap: 4 }}><Mut>Paper, as set on the printer:</Mut><KV rows={p.feeders.filter(f => f !== 'auto').map(f => { const l = loadedIn(f, read.loaded); return [cat.feeders[f]?.name ?? f, l ? loadedText(cat, l, units) : 'Not set']; })} /></div> : null}
     {inks?.filter(i => i.level !== null && i.level < 20).map(i => <div key={i.name} className="warn">{i.name === 'Y' ? 'Yellow' : i.name} is at {i.level}%. A new cartridge mid-edition can shift color.</div>)}
   </>;
 }
@@ -69,7 +73,7 @@ function PaperPanel() {
     <Select id="pPaper" label="Paper" value={sheet.paper} options={Object.values(cx.catalog.papers).map(p => [p.id, p.name] as const)} onChange={v => act(sheetPaper(v))} />
     <div className="btns"><Btn onClick={() => act(ui$.dialogOpened({ kind: 'paper', id: sheet.paper, printer: cx.printer.id }))}>Edit paper…</Btn><Btn onClick={() => act(ui$.dialogOpened({ kind: 'paper', id: null, printer: cx.printer.id }))}>New paper…</Btn></div>
     <Select id="pMedia" label="Size" value={sheet.media} options={Object.values(cx.catalog.media).map(m => [m.id, m.label + (P?.sizes.includes(m.id) && m.w <= cx.printer.maxW ? '' : ' (not stocked)'), m.w > cx.printer.maxW] as const)} onChange={v => set({ media: v })} />
-    <Select id="pSrc" label="Feed" value={sheet.source} options={cx.printer.feeders.map(f => [f, cx.catalog.feeders[f]?.name ?? f] as const)} onChange={v => set({ source: v })} />
+    <Select id="pSrc" label="Feed" value={sheet.source} options={cx.printer.feeders.map(f => { const name = cx.catalog.feeders[f]?.name ?? f, why = P && !P.feeds.includes(f) ? ' (not for this paper)' : feederTakes(cx.catalog, f, sheet.media) ? '' : ' (not for this size)'; return [f, name + why, !!why] as const; })} onChange={v => set({ source: v })} />
     {M?.roll ? <LenSlider id="pRoll" label="Length" value={sheet.rollLen} maxIn={60} onChange={v => set({ rollLen: v })} />
       : <Seg label="Orientation" value={sheet.orient} options={[['portrait', 'Portrait'], ['landscape', 'Landscape']]} onChange={v => set({ orient: v })} />}
     <Check id="pBl" label={<>Borderless{bl.ok ? null : <span className="mut"> · {bl.why}</span>}</>} on={sheet.borderless && bl.ok} disabled={!bl.ok} onChange={v => set({ borderless: v })} />
@@ -158,10 +162,12 @@ function ColorPanel() {
 }
 
 function JobPanel() {
-  const act = useAct(), sheet = useApp(selectSheet), printer = useApp(selectPrinter), o = sheet.out, direct = printer.route.kind === 'epson', set = (c: Parameters<typeof sh$.outChanged>[0]) => act(sh$.outChanged(c));
+  const act = useAct(), sheet = useApp(selectSheet), printer = useApp(selectPrinter), P = useApp(s => s.catalog.papers[sheet.paper]), o = sheet.out, direct = printer.route.kind === 'epson', levels = levelsOf(P, printer), set = (c: Parameters<typeof sh$.outChanged>[0]) => act(sh$.outChanged(c));
   return <Panel id="job" title="Print job">
-    {direct ? <Mut>The direct ET-8550 route always prints at 360 ppi with its highest tested quality. The choices below apply to saved files.</Mut> : null}
-    {direct ? null : <Seg label="Quality" value={o.quality} options={[['high', 'High'], ['max', 'Max']]} onChange={v => set({ quality: v })} />}
+    {direct ? <>
+      <Seg label="Quality" value={levelOf(P, printer, o)} options={levels.map(l => [l, LEVEL_NAMES[l]] as const)} onChange={v => set({ level: v })} />
+      <Mut>{levels.length > 1 ? '' : `There is only one quality for ${printer.route.kind === 'epson' && printer.route.python ? 'the older Python tools' : P?.short ?? 'this paper'}. `}The direct ET-8550 route always prints at 360 ppi. The resolution below is for saved files.</Mut>
+    </> : <Seg label="Quality" value={o.quality} options={[['high', 'High'], ['max', 'Max']]} onChange={v => set({ quality: v })} />}
     <Seg label="Resolution" value={o.ppi} options={[[360, '360 ppi'], [720, '720 ppi']]} onChange={v => set({ ppi: v })} />
     <Select id="jSharp" label="Sharpening" value={o.sharpen} options={[['off', 'Off'], ['low', 'Low'], ['standard', 'Standard'], ['high', 'High']]} onChange={v => set({ sharpen: v as typeof o.sharpen })} />
   </Panel>;
@@ -206,12 +212,18 @@ function SheetView({ intent, box }: { intent?: Intent; box: { w: number; h: numb
   const dnd = (cell: number) => ({ onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(cell); }, onDragLeave: () => setOver(null), onDrop: (e: DragEvent) => void drop(e, cell) });
   const path = sheet.layout.cropMarks ? lo.items.flatMap(cropMarks).map(l => `M${l.x0 * z} ${l.y0 * z}L${l.x1 * z} ${l.y1 * z}`).join('') : '';
   const pos = (b: { x: number; y: number; w: number; h: number }) => ({ left: b.x * z, top: b.y * z, width: b.w * z, height: b.h * z });
+  const paste = (cell?: number): MenuItem => ({ id: 'mPaste', label: cell === undefined ? 'Paste photos' : 'Paste here', keys: shortcut('V'), run: () => void act(pastePhotos(cell)) });
+  const itemMenu = (e: React.MouseEvent, idx: number, id: string) => {
+    act(ui$.cellSelected(idx));
+    const missing = photos.byId[id].missing, run = (whole: boolean) => act((d, get) => { const p = partOnPage(get(), idx); if (p) void d(copyPicture(p.id, whole ? undefined : p.part)); });
+    openMenu(e, [{ id: 'mCopyPic', label: 'Copy picture', keys: shortcut('C'), disabled: missing, run: () => run(false) }, { id: 'mCopy', label: 'Copy whole photo', disabled: missing, run: () => run(true) }, null, paste()]);
+  };
   return <div className="page" id={intent === 'per' ? 'page2' : 'page'} data-proof={on} style={{ left: Math.max(24, (box.w - pw) / 2), top: Math.max(24, (box.h - ph) / 2), width: pw, height: ph, background: bg, marginRight: 24, marginBottom: 24 }} onDragOver={e => e.preventDefault()} onDrop={e => void drop(e, null)}>
     {ui.guides ? <div className="guide" style={{ left: lo.m.l * z, top: lo.m.t * z, right: lo.m.r * z, bottom: lo.m.b * z }} /> : null}
-    {sheet.layout.kind === 'grid' ? lo.cells.filter(c => !c.id).map(c => <button key={'c' + c.idx} className={'cellb' + (over === c.idx ? ' over' : '')} data-cell={c.idx} style={pos(c.box)} {...dnd(c.idx)}
+    {sheet.layout.kind === 'grid' ? lo.cells.filter(c => !c.id).map(c => <button key={'c' + c.idx} className={'cellb' + (over === c.idx ? ' over' : '')} data-cell={c.idx} style={pos(c.box)} {...dnd(c.idx)} onContextMenu={e => { act(ui$.cellSelected(c.idx)); openMenu(e, [paste(c.idx)]); }}
       onClick={() => { if (ui.selImg && photos.byId[ui.selImg]) act(sh$.photoPlaced({ photo: ui.selImg, cell: c.idx })); act(ui$.cellSelected(c.idx)); }}>
       {c.box.w * z > 70 ? (ui.selImg && photos.byId[ui.selImg] ? <span>Click to place<br />{photos.byId[ui.selImg].name}</span> : 'Drop a photo') : '+'}</button>) : null}
-    {lo.items.map(it => <button key={'p' + it.idx} className={'pl pk' + (over === it.idx ? ' drop' : '')} data-cell={it.idx} data-photo={it.id} aria-label={photos.byId[it.id].name} style={pos(it)} {...dnd(it.idx)} onClick={() => act(ui$.cellSelected(it.idx))}>
+    {lo.items.map(it => <button key={'p' + it.idx} className={'pl pk' + (over === it.idx ? ' drop' : '')} data-cell={it.idx} data-photo={it.id} aria-label={photos.byId[it.id].name} style={pos(it)} {...dnd(it.idx)} onClick={() => act(ui$.cellSelected(it.idx))} onContextMenu={e => itemMenu(e, it.idx, it.id)}>
       <Tile photo={photos.byId[it.id]} shareKey={view.gamut && !intent ? `${sheet.id}|${it.idx}` : undefined} req={{ photo: it.id, w: Math.round(Math.min(1400, it.w * z * dpr)), h: Math.round(Math.min(1400, it.h * z * dpr)), crop: it.crop, rot: it.rot, adj: adjustmentsFor(sheet, it.id, state.adjustments), view }} /></button>)}
     <PageTexts texts={captions(selectCtx(state), lo)} z={z} />
     {lo.items.filter(i => i.idx === ui.selCell).map(it => <div key="sel" className="selo" style={pos(it)} />)}
@@ -223,9 +235,9 @@ export function PrintCenter() {
   const act = useAct(), state = useApp(s => s), sheet = useApp(selectSheet), [ref, box] = useSize<HTMLDivElement>(), { ui, sheets } = state, proof = selectProofState(state, sheet), lo = selectLayout(state, sheet), P = state.catalog.papers[sheet.paper];
   const empty = !state.photos.order.length, compare = ui.compare && ui.proof && proof.ok;
   return <>
-    <div className={'stage' + (ui.zoom === 'fit' || ui.preview ? '' : ' scroll')} ref={ref} onClick={e => { if (!(e.target as HTMLElement).closest('button')) act(ui$.cellSelected(-1)); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.files.length) void act(importDropped(e.dataTransfer.files)); }}>
+    <div className={'stage' + (ui.zoom === 'fit' || ui.preview ? '' : ' scroll')} ref={ref} onClick={e => { if (!(e.target as HTMLElement).closest('button')) act(ui$.cellSelected(-1)); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.files.length) void act(importDropped(e.dataTransfer.files)); }} onContextMenu={e => openMenu(e, [{ id: 'mPaste', label: 'Paste photos', keys: shortcut('V'), run: () => void act(pastePhotos()) }])}>
       {compare ? <div className="cmp">{(['rel', 'per'] as Intent[]).map(i => <div key={i}><span className="lb">{i === 'rel' ? 'Relative' : 'Perceptual'}</span><SheetView intent={i} box={{ w: box.w / 2 - 1, h: box.h }} /></div>)}</div> : <SheetView box={box} />}
-      {empty && !compare ? <div className="hello" style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'auto', background: 'rgba(28,28,28,.94)', padding: 24, borderRadius: 8, display: 'grid', gap: 12, justifyItems: 'center' }}><h1>Start with your photos</h1><Mut>Drop files here, or import them.</Mut><div className="btns"><Btn pri onClick={() => void act(chooseAndImport())}>Import photos…</Btn><Btn onClick={() => void act(switchWorkspace('demo', saveNow))}>Try the demo</Btn></div></div></div> : null}
+      {empty && !compare ? <div className="hello" style={{ pointerEvents: 'none' }}><div style={{ pointerEvents: 'auto', background: 'rgba(28,28,28,.94)', padding: 24, borderRadius: 8, display: 'grid', gap: 12, justifyItems: 'center' }}><h1>Start with your photos</h1><Mut>Drop or paste files here, or import them.</Mut><div className="btns"><Btn pri onClick={() => void act(chooseAndImport())}>Import photos…</Btn><Btn onClick={() => void act(switchWorkspace('demo', saveNow))}>Try the demo</Btn></div></div></div> : null}
     </div>
     <div className="tbar">
       <button className="ib" aria-label="Previous sheet" onClick={() => { act(sh$.stepped(-1)); act(ui$.cellSelected(0)); }}><Icon d="M15 18l-6-6 6-6" /></button>

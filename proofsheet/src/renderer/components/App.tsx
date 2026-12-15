@@ -11,6 +11,8 @@ import { sheetsActions } from '../store/slices/sheets';
 import { MODULES, uiActions, type Module } from '../store/slices/ui';
 import { chooseAndImport, loadProfile, switchWorkspace } from '../store/thunks/app';
 import { reported } from '../store/thunks/print';
+import { copyPicture, partOnPage, pastePhotos } from '../store/thunks/clipboard';
+import { ContextMenu } from './Menu';
 import { Icon } from './controls';
 import { Film } from './Film';
 import { Jobs } from './Jobs';
@@ -48,10 +50,23 @@ export function App() {
       else if ((e.key === 'Delete' || e.key === 'Backspace') && !s.ui.preview) d(sheetsActions.cellCleared(s.ui.selCell));
     });
     document.addEventListener('keydown', keys);
+    // Ctrl+V and Ctrl+C, by key or from the Edit menu. Text fields keep them.
+    const field = (t: EventTarget | null) => t instanceof Element && !!t.closest('input:not([type=range]):not([type=checkbox]):not([type=radio]),select,textarea,[contenteditable]');
+    const paste = (e: ClipboardEvent) => act((d, get) => { if (field(e.target) || get().ui.dialog) return; e.preventDefault(); void d(pastePhotos()); });
+    const copy = (e: ClipboardEvent) => act((d, get) => {
+      const s = get(), f = document.activeElement;
+      if (field(e.target) || s.ui.dialog || getSelection()?.toString()) return;
+      // What has the focus, then the selected picture on the page, then the selected photo.
+      const photo = f?.closest<HTMLElement>('.ft[data-photo]')?.dataset.photo, cell = f?.closest<HTMLElement>('#page [data-photo][data-cell]')?.dataset.cell;
+      const onPage = photo ? null : partOnPage(s, cell !== undefined ? Number(cell) : s.ui.module === 'print' ? s.ui.selCell : -1), id = photo ?? onPage?.id ?? s.ui.selImg;
+      if (!id || !s.photos.byId[id]) return;
+      e.preventDefault(); void d(copyPicture(id, onPage?.part));
+    });
+    document.addEventListener('paste', paste); document.addEventListener('copy', copy);
     // A file dropped beside the targets must not replace the window's page.
     const stop = (e: DragEvent) => e.preventDefault();
     window.addEventListener('dragover', stop); window.addEventListener('drop', stop);
-    return () => { document.removeEventListener('keydown', keys); window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop); };
+    return () => { document.removeEventListener('paste', paste); document.removeEventListener('copy', copy); document.removeEventListener('keydown', keys); window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop); };
   }, [act]);
 
   if (!ui.ready || !sheet) return <><div className="empty" style={{ height: '100%', display: 'grid', placeItems: 'center' }}>Opening…</div><Dialogs /></>;
@@ -70,6 +85,6 @@ export function App() {
       <aside className="rp" id="rp" aria-label="Settings"><Right /></aside>
       <Film />
     </div>
-    <Dialogs />{ui.preview ? null : <><Jobs /><Toasts /></>}
+    <Dialogs /><ContextMenu />{ui.preview ? null : <><Jobs /><Toasts /></>}
   </>;
 }

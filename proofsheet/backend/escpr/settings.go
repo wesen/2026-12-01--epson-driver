@@ -27,20 +27,48 @@ var sizes = map[string]size{
 }
 
 type paper struct {
-	number       byte // what we send. From Epson's Mac driver
-	filterNumber byte // what Epson's Linux filter sends. Differs for two papers
-	quality      byte
-	noBW         bool // Epson does not allow Advanced B&W on it
+	number       byte            // what we send. From Epson's Mac driver, except for plain: from the Linux filter
+	filterNumber byte            // what Epson's Linux filter sends. Differs for two papers
+	levels       map[string]byte // the quality levels that Epson's driver has for it
+	noBW         bool            // Epson does not allow Advanced B&W on it
+	asFilter     bool            // goes out just as Epson's filter writes it, without our companion commands
 }
 
+// Quality levels. Every paper has High: it is what Epson's driver calls High, or the only level there is.
+const High = "high"
+
+var (
+	twoLevels   = map[string]byte{"standard": 1, High: 2}
+	threeLevels = map[string]byte{"standard": 0, High: 1, "best": 2}
+)
+
+// papers. A plain job with the companions and Advanced B&W gave no sheet, so plain goes out as Epson's filter has it.
 var papers = map[string]paper{
-	"premium-glossy":        {11, 11, 2, false},
-	"premium-semigloss":     {12, 12, 2, false},
-	"photo-paper-glossy":    {52, 52, 2, false},
-	"ultra-glossy":          {38, 38, 1, false},
-	"matte":                 {5, 5, 2, false},
-	"velvet-fine-art":       {25, 5, 2, false},
-	"photo-quality-ink-jet": {29, 5, 2, true},
+	"premium-glossy":        {number: 11, filterNumber: 11, levels: twoLevels},
+	"premium-semigloss":     {number: 12, filterNumber: 12, levels: twoLevels},
+	"photo-paper-glossy":    {number: 52, filterNumber: 52, levels: twoLevels},
+	"ultra-glossy":          {number: 38, filterNumber: 38, levels: threeLevels},
+	"matte":                 {number: 5, filterNumber: 5, levels: twoLevels},
+	"velvet-fine-art":       {number: 25, filterNumber: 5, levels: map[string]byte{High: 2}},
+	"photo-quality-ink-jet": {number: 29, filterNumber: 5, levels: twoLevels, noBW: true},
+	"plain":                 {number: 0, filterNumber: 0, levels: threeLevels, noBW: true, asFilter: true},
+}
+
+// MaxCopies in one job. The same limit as for print queues.
+const MaxCopies = 99
+
+type feeder struct {
+	code     byte     // in the PP command. From Epson's Linux driver
+	sizes    []string // nil: all. From the printer's own table, as is the next one
+	noVelvet bool     // Velvet Fine Art must not go in. Epson's driver says the same
+}
+
+// feeders that Epson's driver lists for the ET-8550.
+var feeders = map[string]feeder{
+	"rear":      {code: 0},
+	"cassette1": {code: 1, sizes: []string{"4x6", "5x7"}, noVelvet: true},
+	"cassette2": {code: 2, noVelvet: true},
+	"auto":      {code: 0xff}, // the printer chooses
 }
 
 // PageSize is the printable area of an upright sheet, in pixels at 360 dpi.
@@ -112,6 +140,22 @@ func (j Job) check() (size, error) {
 	p, ok := papers[j.Paper]
 	if !ok {
 		return s, fmt.Errorf("unknown paper %q", j.Paper)
+	}
+	f, ok := feeders[j.Feeder]
+	if !ok {
+		return s, fmt.Errorf("unknown feeder %q", j.Feeder)
+	}
+	if _, ok := p.levels[j.Quality]; !ok {
+		return s, fmt.Errorf("the paper %s has no quality %q", j.Paper, j.Quality)
+	}
+	if j.Copies < 1 || j.Copies > MaxCopies {
+		return s, fmt.Errorf("copies must be from 1 to %d", MaxCopies)
+	}
+	if f.sizes != nil && !slices.Contains(f.sizes, j.Size) {
+		return s, fmt.Errorf("the feeder %s does not take %s paper", j.Feeder, j.Size)
+	}
+	if f.noVelvet && j.Paper == "velvet-fine-art" {
+		return s, fmt.Errorf("the feeder %s does not take %s", j.Feeder, j.Paper)
 	}
 	if j.BW != nil {
 		if p.noBW {

@@ -1,4 +1,4 @@
-import type { AppSettings, ArrangeSettings, BwSettings, Catalog, ColorSettings, Feeder, GridLayout, Media, Op, OutputSettings, Paper, PrintSizeId, Printer, Sheet, StripSettings } from './types';
+import type { AppSettings, ArrangeSettings, BwSettings, Catalog, ColorSettings, EpsonLevel, Feeder, GridLayout, Media, Op, OutputSettings, Paper, PrintSizeId, Printer, Sheet, StripSettings } from './types';
 import { inch, type Um } from './units';
 
 const even = (v: number) => ({ t: inch(v), b: inch(v), l: inch(v), r: inch(v) });
@@ -36,21 +36,47 @@ export const EPSON_MARGIN: Um = Math.round((8.4 / 72) * 25400);
 /** Papers where a 4×6 Advanced B&W print was compared with Epson's, by eye. */
 export const EPSON_COMPARED = new Set(['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'matte']);
 /** Paper names that tools/epson_print.py knows. */
-export const PAPER_NAMES = ['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'ultra-glossy', 'matte', 'velvet-fine-art', 'photo-quality-ink-jet'] as const;
-export const EPSON_NO_BW = new Set(['photo-quality-ink-jet']);
+export const PYTHON_PAPERS = ['premium-glossy', 'premium-semigloss', 'photo-paper-glossy', 'ultra-glossy', 'matte', 'velvet-fine-art', 'photo-quality-ink-jet'] as const;
+/** The papers of the direct route (backend/escpr/settings.go). */
+export const PAPER_NAMES = [...PYTHON_PAPERS, 'plain'] as const;
+export const EPSON_NO_BW = new Set(['photo-quality-ink-jet', 'plain']);
+/** The quality levels that Epson's driver has for each paper. Every paper has High, and the older Python tools know only that. */
+export const EPSON_LEVELS: Record<(typeof PAPER_NAMES)[number], EpsonLevel[]> = {
+  'premium-glossy': ['standard', 'high'], 'premium-semigloss': ['standard', 'high'], 'photo-paper-glossy': ['standard', 'high'], 'ultra-glossy': ['standard', 'high', 'best'],
+  matte: ['standard', 'high'], 'velvet-fine-art': ['high'], 'photo-quality-ink-jet': ['standard', 'high'], plain: ['standard', 'high', 'best']
+};
+export const LEVEL_NAMES: Record<EpsonLevel, string> = { standard: 'Standard', high: 'High', best: 'Best' };
+export const levelsOf = (paper: Paper | undefined, printer: Printer): EpsonLevel[] => (printer.route.kind === 'epson' && !printer.route.python && EPSON_LEVELS[paper?.driverName as keyof typeof EPSON_LEVELS]) || ['high'];
+/** The level that a sheet prints with: the chosen one, or High if the paper does not have it. */
+export const levelOf = (paper: Paper | undefined, printer: Printer, out: OutputSettings): EpsonLevel => (out.level && levelsOf(paper, printer).includes(out.level) ? out.level : 'high');
+/** Copies in one job. */
+export const MAX_COPIES = 99;
 export const BW_RANGES = {
   brightness: [-25, 25], contrast: [-25, 25], shadow: [-25, 25], highlight: [-25, 25], maxDensity: [-50, 0], horizontal: [-75, 75], vertical: [-75, 75]
 } as const;
 
+/**
+ * The feeders that the direct route can use: the ones in Epson's driver for the ET-8550.
+ * job: the name in the print job (backend/escpr/settings.go). source: what the printer calls it. not: papers that must not go in.
+ */
+export const EPSON_FEEDERS: Record<string, { job: 'rear' | 'cassette1' | 'cassette2' | 'auto'; source: string; not?: string[] }> = {
+  'et-rear': { job: 'rear', source: 'rear' }, 'et-cassette1': { job: 'cassette1', source: 'photo', not: ['velvet-fine-art'] },
+  'et-cassette2': { job: 'cassette2', source: 'main', not: ['velvet-fine-art'] }, auto: { job: 'auto', source: 'auto' }
+};
+const epsonMargin = { t: EPSON_MARGIN, b: EPSON_MARGIN, l: EPSON_MARGIN, r: EPSON_MARGIN };
+/** In the order of EPSON_FEEDERS. The sizes are from the printer's own table. */
+export const EPSON_FEEDER_LIST: Feeder[] = [
+  { id: 'et-rear', name: 'Rear feeder', margin: epsonMargin },
+  { id: 'et-cassette1', name: 'Cassette 1', margin: epsonMargin, sizes: ['4x6', '5x7'] },
+  { id: 'et-cassette2', name: 'Cassette 2', margin: epsonMargin, sizes: ['4x6', '5x7', '8x10', 'letter', 'a4'] },
+  { id: 'auto', name: 'Printer’s choice', margin: even(0.125) }
+];
+
 /** Printers, feeders and sizes. The papers come from defaults.ts. */
 export function realCatalog(papers: Paper[]): Catalog {
-  const feeders: Feeder[] = [
-    { id: 'et-rear', name: 'Rear feeder', margin: { t: EPSON_MARGIN, b: EPSON_MARGIN, l: EPSON_MARGIN, r: EPSON_MARGIN } },
-    { id: 'auto', name: 'Printer’s choice', margin: even(0.125) },
-    { id: 'roll', name: 'Roll', margin: even(0.125), roll: true }
-  ];
+  const feeders: Feeder[] = [...EPSON_FEEDER_LIST, { id: 'roll', name: 'Roll', margin: even(0.125), roll: true }];
   const printers: Printer[] = [
-    { id: 'et8550', name: 'Epson ET-8550', route: { kind: 'epson', uri: '' }, maxW: inch(13), borderlessWidths: [], feeders: ['et-rear'], abw: true }
+    { id: 'et8550', name: 'Epson ET-8550', route: { kind: 'epson', uri: '' }, maxW: inch(13), borderlessWidths: [], feeders: Object.keys(EPSON_FEEDERS), abw: true }
   ];
   return {
     feeders: Object.fromEntries(feeders.map(f => [f.id, f])), printers: Object.fromEntries(printers.map(p => [p.id, p])),

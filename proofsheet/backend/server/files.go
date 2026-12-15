@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/wesen/proofsheet/backend/pages"
 	"github.com/wesen/proofsheet/backend/queue"
@@ -158,6 +159,19 @@ func files(mux *http.ServeMux, s *store.Store) {
 	mux.HandleFunc("PUT /api/workspace/current", func(w http.ResponseWriter, r *http.Request) { done(w, s.SetCurrent(r.URL.Query().Get("name"))) })
 
 	mux.HandleFunc("POST /api/photos", withAsked(func(w http.ResponseWriter, _ *http.Request, q asked) { answer(w, store.Photos(q.Paths)) }))
+	mux.HandleFunc("POST /api/photos/pasted", func(w http.ResponseWriter, r *http.Request) {
+		b, err := body(w, r, 1<<30+1)
+		if err != nil {
+			problem(w, 400, err)
+			return
+		}
+		f, err := s.SavePasted(b, time.Now())
+		if err != nil {
+			problem(w, 400, err)
+			return
+		}
+		answer(w, f)
+	})
 	mux.HandleFunc("POST /api/photos/exist", withAsked(func(w http.ResponseWriter, _ *http.Request, q asked) { answer(w, store.Exist(q.Paths)) }))
 	mux.HandleFunc("POST /api/photos/read", withAsked(func(w http.ResponseWriter, _ *http.Request, q asked) {
 		f, size, err := store.OpenPhoto(q.Path)

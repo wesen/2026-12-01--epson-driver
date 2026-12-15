@@ -27,6 +27,20 @@ folder: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`
 It needs the usual desktop libraries (GTK 3, NSS, ALSA, GBM). GitHub's test starts the app on Linux
 and prints to a pretend printer. **It has not been tried on a Linux computer with a real screen and printer yet.**
 
+## Copy and paste
+
+| To | Do |
+|---|---|
+| Bring in a screenshot or another picture | Copy it, then Ctrl+V (⌘V on a Mac) in Proofsheet. It is kept as a PNG file in the app's data folder, in `pasted/` |
+| Bring in photo files | Copy them in the file manager, then Ctrl+V. They stay where they are |
+| Put a photo on an empty cell | Right click the cell → **Paste here** |
+| Copy a whole photo | Right click it in the strip at the bottom → **Copy photo**, or click it and press Ctrl+C |
+| Copy a picture as the page shows it | Right click it on the page → **Copy picture**, or click it and press Ctrl+C. Cropped and turned as there, with the print adjustments, and with Advanced B&W in its grays |
+
+Copied pictures are PNG in sRGB, at the photo's own resolution, up to 64 megapixels. The soft proof is not copied. Text
+fields keep Ctrl+C and Ctrl+V for text. Removing a pasted photo leaves its file in `pasted/`. Pasting files from the Finder
+on a Mac has not been tried.
+
 ## Printers
 
 | Printer | How | Needs |
@@ -37,6 +51,42 @@ and prints to a pretend printer. **It has not been tried on a Linux computer wit
 
 **One sheet has been printed with the Go program (Matte, 4×6, B&W).** It still has to be compared. The older
 Python tools (`tools/epson_print.py`, with Docker) can be chosen in the printer settings.
+
+### Feeders of the ET-8550
+
+| Feeder | Sizes | Not for |
+|---|---|---|
+| Rear feeder | 4×6, 5×7, 8×10, Letter, A4 | |
+| Cassette 1 | 4×6, 5×7 | Velvet Fine Art |
+| Cassette 2 | 4×6, 5×7, 8×10, Letter, A4 | Velvet Fine Art |
+| Printer's choice | All of these | |
+
+The app shows which paper is **set on the printer** for each feeder. The printer does not look at the paper itself. If a
+sheet differs, there is a warning before printing. **No sheet has been printed from a cassette with this app yet.**
+
+### Paper, quality and copies on the ET-8550
+
+| Paper | Quality |
+|---|---|
+| Plain paper, Ultra Glossy | Standard, High, Best |
+| Premium Glossy, Premium Semigloss, Photo Paper Glossy, Matte, Photo Quality Ink Jet | Standard, High |
+| Velvet Fine Art | One level |
+
+These are the levels of Epson's own driver. High is the normal one. One job can have up to 99 copies. Epson does not allow
+Advanced B&W on plain paper. **No sheet of plain paper, no other level than High, and no job with copies has been printed
+with this app yet.** The jobs are equal to those of Epson's Linux driver.
+
+### Canceling on the ET-8550
+
+| When | What happens |
+|---|---|
+| The sheet is being made | Nothing is printed |
+| The sheet is being sent or printed | The printer is asked to stop. The card says how many pages it reports. A sheet that it already took may still come out |
+| Later, or the job is from another program | Printer settings → **Waiting jobs…** lists all jobs at the printer. Each can be canceled |
+
+Only printed pages are written into History. **A cancel from this app has not been tried with the real printer yet.**
+
+What is still missing: [ROADMAP.md](ROADMAP.md).
 
 ## Work on it
 
@@ -91,4 +141,5 @@ Only version tags get them. Pull requests and `main` never do. Anyone can read t
 | `design` | The imported design. Keep it unchanged |
 | `tests` | `unit` and `e2e` |
 
-Designs and diaries: `ttmp/2026/12/02/PROOFSHEET-001…` (app) and `PROOFSHEET-002…` (Go, packages).
+Designs and diaries: `ttmp/2026/12/02/PROOFSHEET-001…` (app) and `PROOFSHEET-002…` (Go, packages),
+`ttmp/2026/12/14/PROOFSHEET-003…` (feeders) and `PROOFSHEET-004…` (plain paper, quality, copies, canceling).

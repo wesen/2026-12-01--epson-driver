@@ -6,7 +6,11 @@ export type Lab = [number, number, number];
 export type RGB = [number, number, number];
 
 // ---- printers and papers -------------------------------------------------
-export interface Feeder { id: string; name: string; margin: Margins; roll?: boolean }
+export interface Feeder {
+  id: string; name: string; margin: Margins; roll?: boolean;
+  /** Sizes that it takes. Missing: all. */
+  sizes?: string[];
+}
 export interface Media { id: string; label: string; w: Um; h?: Um; roll?: boolean }
 
 export type PrintRoute =
@@ -35,7 +39,7 @@ export interface Paper {
   /** Seconds between sheets. 0 means not set. */
   dry: number;
   borderless: boolean; feeds: string[]; sizes: string[];
-  /** Name in tools/epson_print.py, if the direct ET-8550 route knows this paper. */
+  /** One of PAPER_NAMES, if the direct ET-8550 route knows this paper. */
   driverName?: string;
   profiles: Record<string, PaperProfile>;
   demo?: boolean;
@@ -78,7 +82,10 @@ export interface BwSettings {
   horizontal: number; vertical: number; highlightPoint: 'off' | 'on' | 'full-page';
 }
 export interface ColorSettings { mode: ColorMode; intent: Intent; bpc: boolean; bw: BwSettings }
-export interface OutputSettings { quality: 'high' | 'max'; ppi: 360 | 720; sharpen: 'off' | 'low' | 'standard' | 'high' }
+/** Quality of the direct ET-8550 route. See EPSON_LEVELS. */
+export type EpsonLevel = 'standard' | 'high' | 'best';
+/** quality: for system print queues. level: for the direct ET-8550 route. Data from before there were levels has none, and means High. */
+export interface OutputSettings { quality: 'high' | 'max'; level?: EpsonLevel; ppi: 360 | 720; sharpen: 'off' | 'low' | 'standard' | 'high' }
 
 /** What a sheet needs to know about its ICC profile. */
 export type SheetProfile = Pick<PaperProfile, 'fileId' | 'description' | 'standIn'>;
@@ -110,7 +117,8 @@ export interface EditionNumber { img: string; n: number; of: number }
 export type Status = 'kept' | 'rejected' | 'proof' | 'test';
 export interface StripInfo { op: string; step: number; count: number; region: string; pick: string | null; setup: StripSettings }
 /** seconds: from the click to the end. */
-export interface JobInfo { route: 'epson' | 'cups' | 'file' | 'record'; state: 'done' | 'unclear'; message: string; copies: number; seconds?: number }
+/** canceled: `copies` were printed before that. */
+export interface JobInfo { route: 'epson' | 'cups' | 'file' | 'record'; state: 'done' | 'unclear' | 'canceled'; message: string; copies: number; seconds?: number }
 export interface HistoryRecord {
   id: string; kind: 'print' | 'strip'; t: number; printer: string; printerName: string; status: Status; reason: string; notes: string;
   sheet: Sheet; paperName: string; imgs: { id: string; name: string; adj: Adjustment[] }[]; lot: string;

@@ -7,7 +7,7 @@ import { DISPLAY_P3, SRGB, spaceOf, type Space } from '@shared/icc/space';
 import { applyBaked, bake, gamutField, softProof, toPaper, toSpace, type Baked } from '@shared/icc/transform';
 import { decode, shrink } from '../images/decode';
 import { paint } from '../images/paint';
-import type { BandRequest, Call, Calls, Source, TileRequest } from './protocol';
+import type { BandRequest, Call, Calls, PictureRequest, Source, TileRequest } from './protocol';
 
 interface Held { bitmap: ImageBitmap; space: string; px: [number, number]; name: string; icc: Uint8Array | null }
 const PROXY = 1400, small = new Map<string, Held>(), full = new Map<string, { bitmap: ImageBitmap; space: string }>(), spaces = new Map<string, Space>([['sRGB', SRGB]]), tables = new Map<string, Baked>();
@@ -112,6 +112,27 @@ function band(r: BandRequest): Uint8Array {
   return out;
 }
 
+/** Larger pictures are made smaller: a picture this big takes 256 MB while it is made. */
+const PICTURE_AREA = 64e6, PICTURE_SIDE = 16384;
+async function picture(r: PictureRequest): Promise<Blob> {
+  const h = await open(r.source);
+  try {
+    const b = h.bitmap, sw = r.crop.w * b.width, sh = r.crop.h * b.height, [w0, h0] = r.rot ? [sh, sw] : [sw, sh];
+    const s = Math.min(1, PICTURE_SIDE / Math.max(w0, h0), Math.sqrt(PICTURE_AREA / (w0 * h0))), w = Math.max(1, Math.round(w0 * s)), hh = Math.max(1, Math.round(h0 * s));
+    const c = new OffscreenCanvas(w, hh), x = c.getContext('2d', { willReadFrequently: true })!;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, w, hh); drawPart(x, b, r.crop, r.rot, 0, 0, w, hh);
+    // The same steps as for printing: adjustments on the photo's numbers, then sRGB, then the grays.
+    if (r.adj.length || h.space !== 'sRGB' || r.bw) {
+      const d = x.getImageData(0, 0, w, hh);
+      applyAdjustments(d.data, r.adj);
+      if (h.space !== 'sRGB') applyBaked(d.data, w, table('print|' + h.space, () => bake(65, toSpace(need(h.space), SRGB))), false);
+      if (r.bw) applyBw(d.data, bwTable(r.bw));
+      x.putImageData(d, 0, 0);
+    }
+    return await c.convertToBlob({ type: 'image/png' });
+  } finally { h.bitmap.close(); }
+}
+
 const handlers: { [K in Call]: (a: Calls[K]['in']) => Calls[K]['out'] | Promise<Calls[K]['out']> } = {
   async photo({ key, source }) {
     const h = await open(source), held = { ...h, bitmap: await shrink(h.bitmap, PROXY) };
@@ -126,7 +147,8 @@ const handlers: { [K in Call]: (a: Calls[K]['in']) => Calls[K]['out'] | Promise<
   tile,
   async full({ source, max }) { const h = await open(source); return { bitmap: await shrink(h.bitmap, max), icc: h.icc }; },
   async hold({ key, bitmap, icc }) { full.set(key, { bitmap, space: await photoSpace(icc) }); return null; },
-  band
+  band,
+  picture
 };
 
 self.onmessage = async (e: MessageEvent<{ id: number; call: Call; arg: never }>) => {

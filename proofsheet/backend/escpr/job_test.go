@@ -77,6 +77,12 @@ func load(t *testing.T) (c checksums) {
 	}
 	return c
 }
+
+// commands are the bytes before and after the picture of a job with one page.
+func (j Job) commands(k packing, companions bool) (before, after []byte) {
+	p := j.parts(k, companions, nil)
+	return p[0], p[2]
+}
 func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
 func TestTestPagesAreTheSameAsInPython(t *testing.T) {
@@ -96,7 +102,7 @@ func TestCompleteJobsEqualEpsonsFilter(t *testing.T) {
 	for key, want := range c.FilterRle {
 		size, paper, _ := strings.Cut(key, " ")
 		w, h, _ := PageSize(size)
-		before, after := Job{Paper: paper, Size: size}.commands(rle, false)
+		before, after := Job{Paper: paper, Size: size, Feeder: "rear", Quality: High, Copies: 1}.commands(rle, false)
 		job := append(append(before, picture(testPage(w, h), w, h)...), after...)
 		if sum(job) != want {
 			t.Errorf("%s differs", key)
@@ -111,7 +117,7 @@ func TestCommandsEqualThePythonTools(t *testing.T) {
 	}
 	for key, want := range c.ToolCommands {
 		f := strings.SplitN(key, " ", 3)
-		j := Job{Size: f[0], Paper: f[1]}
+		j := Job{Size: f[0], Paper: f[1], Feeder: "rear", Quality: High, Copies: 1}
 		switch f[2] {
 		case "color one-direction":
 			j.OneDirection = true
@@ -133,7 +139,7 @@ func TestCommandsEqualThePythonTools(t *testing.T) {
 // What is printed differs from the compared commands only in the two packing fields.
 func TestOnlyPackingFieldsDiffer(t *testing.T) {
 	for _, bw := range []*BW{nil, {Tone: "darker", HighlightPoint: "off"}} {
-		j := Job{Paper: "matte", Size: "4x6", BW: bw}
+		j := Job{Paper: "matte", Size: "4x6", Feeder: "rear", Quality: High, Copies: 1, BW: bw}
 		a, _ := j.commands(rle, true)
 		b, _ := j.commands(closed, true)
 		n := 0
@@ -215,11 +221,12 @@ func TestBadSettingsAreRefused(t *testing.T) {
 	ok := BW{Tone: "darker", HighlightPoint: "off"}
 	bad := func(f func(*BW)) *BW { b := ok; f(&b); return &b }
 	for i, j := range []Job{
-		{Paper: "matte", Size: "13x19"}, {Paper: "plain", Size: "4x6"}, {Paper: "photo-quality-ink-jet", Size: "4x6", BW: &ok},
+		{Paper: "matte", Size: "13x19"}, {Paper: "Plain", Size: "4x6"}, {Paper: "photo-quality-ink-jet", Size: "4x6", BW: &ok},
 		{Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.Tone = "" })}, {Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.HighlightPoint = "on" })},
 		{Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.Brightness = 26 })}, {Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.MaxDensity = 1 })},
 		{Paper: "matte", Size: "4x6", BW: bad(func(b *BW) { b.Vertical = -76 })},
 	} {
+		j.Feeder, j.Quality, j.Copies = "rear", High, 1
 		w, h, err := PageSize(j.Size)
 		if err != nil {
 			w, h = 1, 1
@@ -228,7 +235,7 @@ func TestBadSettingsAreRefused(t *testing.T) {
 			t.Errorf("case %d was accepted", i)
 		}
 	}
-	if _, err := (Job{Paper: "matte", Size: "4x6"}).Build(make([]byte, 3)); err == nil {
+	if _, err := (Job{Paper: "matte", Size: "4x6", Feeder: "rear", Quality: High, Copies: 1}).Build(make([]byte, 3)); err == nil {
 		t.Error("a tiny page was accepted")
 	}
 }

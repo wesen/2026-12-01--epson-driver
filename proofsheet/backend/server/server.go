@@ -57,6 +57,27 @@ func Handler(o Options) http.Handler {
 	}))
 	mux.HandleFunc("POST /api/printer/nozzle-check", withURI(func(w http.ResponseWriter, _ *http.Request, uri string) { answer(w, o.Printing.NozzleCheck(uri)) }))
 	mux.HandleFunc("POST /api/printer/clean", withURI(func(w http.ResponseWriter, _ *http.Request, uri string) { answer(w, o.Printing.CleanHead(uri)) }))
+	// What waits at the printer, from everyone.
+	mux.HandleFunc("POST /api/printer/jobs", withURI(func(w http.ResponseWriter, r *http.Request, uri string) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		jobs, err := o.Printing.Jobs(ctx, uri)
+		if err != nil {
+			problem(w, 502, err)
+			return
+		}
+		answer(w, jobs)
+	}))
+	mux.HandleFunc("POST /api/printer/cancel-job", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			URI  string `json:"uri"`
+			Job  int    `json:"job"`
+			Name string `json:"name"`
+		}
+		if read(w, r, &q) {
+			answer(w, o.Printing.CancelJob(q.URI, q.Job, q.Name))
+		}
+	})
 	if o.Store != nil {
 		files(mux, o.Store)
 	}
@@ -73,6 +94,8 @@ func Handler(o Options) http.Handler {
 			problem(w, 400, err)
 			return
 		}
+		canceled, done := o.Printing.Expect(spec.ID) // before the page is read, so that it can be canceled from the start
+		defer done()
 		want := 3 * spec.Width * spec.Height
 		page := make([]byte, want)
 		if _, err := io.ReadFull(r.Body, page); err != nil {
@@ -84,7 +107,15 @@ func Handler(o Options) http.Handler {
 			return
 		}
 		s := newLines(w)
-		s.last(o.Printing.Print(spec, page, s.progress))
+		s.last(o.Printing.Print(canceled, spec, page, s.progress))
+	})
+	mux.HandleFunc("POST /api/print/cancel", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			ID string `json:"id"`
+		}
+		if read(w, r, &q) {
+			answer(w, map[string]bool{"found": o.Printing.Cancel(q.ID)})
+		}
 	})
 	return guard(o, mux)
 }
@@ -162,12 +193,19 @@ func withURI(f func(http.ResponseWriter, *http.Request, string)) http.HandlerFun
 		var q struct {
 			URI string `json:"uri"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&q); err != nil {
-			problem(w, 400, err)
-			return
+		if read(w, r, &q) {
+			f(w, r, q.URI)
 		}
-		f(w, r, q.URI)
 	}
+}
+
+// read a short question. False: it was not understood, and that is answered.
+func read(w http.ResponseWriter, r *http.Request, to any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(to); err != nil {
+		problem(w, 400, err)
+		return false
+	}
+	return true
 }
 func answer(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
