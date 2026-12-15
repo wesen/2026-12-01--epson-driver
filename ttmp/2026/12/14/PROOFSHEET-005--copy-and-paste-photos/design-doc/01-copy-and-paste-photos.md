@@ -9,7 +9,19 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://proofsheet/backend/store/pasted.go
+      Note: Keeps a pasted picture as a file
+    - Path: repo://proofsheet/src/main/clipboard.ts
+      Note: Reads file names and pictures from the clipboard
+    - Path: repo://proofsheet/src/renderer/color/worker.ts
+      Note: 'picture: the copied picture'
+    - Path: repo://proofsheet/src/renderer/components/Menu.tsx
+      Note: The right-click menu
+    - Path: repo://proofsheet/src/renderer/store/thunks/clipboard.ts
+      Note: Paste and copy in the window
+    - Path: repo://proofsheet/tests/e2e/clipboard.spec.ts
+      Note: Tests with their own clipboard
 ExternalSources: []
 Summary: Paste photos into Proofsheet, and copy photos and pictures out of it
 LastUpdated: 2026-12-14T19:48:02.716774226-05:00
@@ -106,6 +118,17 @@ in Adobe RGB is converted. The soft proof is not copied: it is a view, not the p
 | Paste and copy in the app | Playwright: a picture and a file on the clipboard, Ctrl+V, the menu, Ctrl+C. The copied picture is compared pixel by pixel |
 | Text fields | Ctrl+V into a field pastes text, and imports nothing |
 
-## 7. What stays open
+## 7. What turned out differently
+
+| Plan | What was built | Why |
+|---|---|---|
+| The main part reads the clipboard with Electron's old functions | It uses `clipboard.read()`, which gives items with MIME types. Other formats are named `electron application/osclipboard;format="…"` | Electron 45 has no `availableFormats`, `readImage` or `readBuffer` |
+| Tests run in their own X server and put back what was on the clipboard | On Linux they run in their own X server. Elsewhere they run only in CI | Their own X server leaves nothing to put back |
+| | A picture larger than 64 megapixels is copied smaller | It takes 256 MB while it is made |
+| | An empty cell offers "Paste here" | A dropped file goes onto the cell too |
+| | Arrange pages have the menu too | They show pictures as well |
+| Ctrl+C copies the selected picture, or else the selected photo | What has the focus first | After a click on a photo in the strip, the page still has a selected cell |
+
+## 8. What stays open
 
 - Pasting file names on a Mac is written from Electron's documentation. It can only be tried on a Mac.

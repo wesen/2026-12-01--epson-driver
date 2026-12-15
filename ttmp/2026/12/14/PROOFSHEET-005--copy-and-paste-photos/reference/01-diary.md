@@ -266,3 +266,66 @@ The copied pictures were compared pixel by pixel with what they should be, in a 
 - On Linux the tests start `Xvfb -displayfd 3 -nolisten tcp` and give the app `DISPLAY` of that server, `WAYLAND_DISPLAY=` and
   `XDG_SESSION_TYPE=x11`. Elsewhere they run only when `CI` is set. CI runs only the packaged-app test today.
 - The screenshots: `/tmp/claude-1000/s/581677490080/scratchpad/shots5/` (strip, page, arrange).
+
+## Step 4: README, and what turned out differently
+
+The README has a section "Copy and paste": what to do for each task, and what was not tried. Part 7 of the design lists what
+turned out differently from the plan. The design is linked to the main files.
+
+The tests were the try in the app. Trying it in the user's own window would have changed the user's clipboard, so it was not
+done.
+
+### Prompt Context
+
+**User prompt (verbatim):** same as Step 1
+
+**Assistant interpretation:** Phase 4 of the tasks.
+
+**Inferred user intent:** Same as Step 1.
+
+**Commit (code):** 00fe628 — "Describe copy and paste in the README"
+
+### What I did
+
+- `proofsheet/README.md`: a table "To / Do", the limits, and that the Finder was not tried.
+- Design part 7, "What turned out differently". `docmgr doc relate` for six files.
+- Looked for older tests that press Ctrl+C or Ctrl+V or right click, or check the two changed texts: none.
+
+### Why
+
+- The user finds the feature in the README. The next agent finds the reasons in the design.
+
+### What worked
+
+- `grep` for `Control+C`, `Control+V`, `button: 'right'` and the old texts in `tests/`: no other test uses them.
+
+### What didn't work
+
+- Nothing.
+
+### What I learned
+
+- Nothing.
+
+### What was tricky to build
+
+- Nothing.
+
+### What warrants a second pair of eyes
+
+- Nothing new. See Step 3.
+
+### What should be done in the future
+
+- Try pasting files from the Finder on a Mac.
+- Say when a copied picture was made smaller.
+
+### Code review instructions
+
+- `git diff print-choices..copy-paste -- proofsheet`
+
+### Technical details
+
+- Branch `copy-paste`, from `print-choices`. Not pushed.
+- Tests run for this ticket: Go `store` and `server`, `tests/unit/clipboard.test.ts`, `tests/e2e/clipboard.spec.ts`,
+  `npm run typecheck`. The complete suite was not run.
